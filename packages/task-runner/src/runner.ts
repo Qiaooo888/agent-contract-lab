@@ -131,6 +131,7 @@ async function terminateSimulation(
       await capability.cancelIntercept(reason);
       return;
     } catch (error) {
+      unusableToolAdapters.add(adapter);
       cancellationError = error;
     }
   }

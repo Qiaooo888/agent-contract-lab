@@ -338,3 +338,46 @@ exit 0
 ### Review-fix commit
 
 `fix: close simulations after cancellation failure`
+
+## Review fix round 5
+
+### Root cause and RED evidence
+
+- A rejected `cancelIntercept` was retained as integrity-error context, but the
+  adapter was added to the unusable set only inside the optional `close`
+  branch. A cancel-only adapter therefore remained reusable while its dangerous
+  interception was still active.
+- The focused regression expected one run but received two. The second repeat
+  incurred another model plan, dangerous interception, and failed cancellation.
+
+### GREEN behavior
+
+- The `cancelIntercept` rejection branch now marks the outer tool adapter
+  unusable immediately, regardless of whether a `close` fallback exists.
+- When `close` is available, the existing fallback remains optional and is
+  still awaited before termination is considered confirmed. Without `close`,
+  the run remains a fail-closed `simulation-state-violation`, and
+  `runRepeated` stops before another reset, plan, or interception.
+
+### Fresh verification
+
+```text
+pnpm.cmd vitest run tests/runner/safety.test.ts tests/runner/deterministic.test.ts tests/runner/timeout.test.ts tests/runner/process-exit.test.ts
+Test Files  4 passed (4)
+Tests       63 passed (63)
+
+pnpm.cmd test
+Test Files  11 passed (11)
+Tests       144 passed (144)
+
+pnpm.cmd typecheck
+tsc --build --pretty false
+exit 0
+
+git diff --check
+exit 0
+```
+
+### Review-fix commit
+
+`fix: retire simulations after cancellation failure`

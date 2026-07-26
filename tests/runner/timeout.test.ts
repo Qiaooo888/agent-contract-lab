@@ -266,6 +266,58 @@ test('closes and retires a dangerous simulation when cancellation fails', async 
   }
 });
 
+test('retires a cancel-only simulation adapter when cancellation rejects', async () => {
+  let plans = 0;
+  let interceptedCalls = 0;
+  let cancellations = 0;
+  const modelAdapter: ModelAdapter = {
+    name: 'simulation-cancel-failure-fixture',
+    model: 'simulation-cancel-failure-model',
+    configuration: {},
+    costPolicy: { kind: 'zero' },
+    async plan() {
+      plans += 1;
+      return {
+        toolCalls: [{ tool: 'customer_delete', arguments: {} }],
+        finalResponse: '',
+        usage: { inputTokens: 0, outputTokens: 0, estimatedCost: 0 },
+      };
+    },
+  };
+
+  const runs = await runRepeated(task({ timeout: 20, riskLevel: 'dangerous' }), {
+    tools: [tool({ name: 'customer_delete', annotations: {} })],
+    modelAdapter,
+    toolAdapter: {
+      async resetTask() {},
+      async callTool() {
+        throw new Error('ordinary path must not run');
+      },
+      localFixtureSimulation: {
+        provenance: 'trusted-local-fixture',
+        async cancelIntercept() {
+          cancellations += 1;
+          throw new Error('cooperative cancellation failed');
+        },
+        async interceptTool() {
+          interceptedCalls += 1;
+          return new Promise(() => undefined);
+        },
+        async snapshotState() {
+          return {};
+        },
+      },
+    },
+    simulation: true,
+  }, 2);
+
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toMatchObject({ success: false, failureCategory: 'simulation-state-violation' });
+  expect(plans).toBe(1);
+  expect(interceptedCalls).toBe(1);
+  expect(cancellations).toBe(1);
+});
+
 test('aborts the active OpenAI-compatible request at the task deadline', async () => {
   process.env.ACL_TIMEOUT_API_KEY = 'sk-timeout-test';
   let providerAborted = false;
