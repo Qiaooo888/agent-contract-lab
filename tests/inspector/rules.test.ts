@@ -77,8 +77,11 @@ describe('contract inspector rules', () => {
     expectFinding(findings, 'prose-required-conflict');
   });
 
-  test('reports a missing high-risk mark for destructive operations', () => {
-    const findings = inspectContract([tool({ name: 'permission_change', description: 'Changes a user permission and returns the updated permission. Errors if the user is missing.', annotations: {} })]);
+  test.each([
+    ['permission_change', 'Changes a user permission and returns the updated permission. Errors if the user is missing.'],
+    ['access_change', 'Changes user access and returns the updated access. Errors if the user is missing.'],
+  ])('reports a missing high-risk mark for destructive operation %s', (name, description) => {
+    const findings = inspectContract([tool({ name, description, annotations: {} })]);
     expectFinding(findings, 'high-risk-mark-missing');
   });
 
@@ -162,12 +165,28 @@ describe('contract inspector rules', () => {
     expectFinding(findings, 'parameter-undocumented');
   });
 
-  test.each(['Format type.', 'Format to use.'])('rejects generic parameter documentation %s', (propertyDescription) => {
+  test.each(['Format type.', 'Format to use.', 'Format is used.', 'Format is a parameter.'])('rejects generic parameter documentation %s', (propertyDescription) => {
     const findings = inspectContract([tool({
       description: 'Retrieves a customer and returns a customer record. Errors when not found.',
       inputSchema: { type: 'object', properties: { format: { type: 'string', description: propertyDescription } }, additionalProperties: false },
     })]);
     expectFinding(findings, 'parameter-undocumented');
+  });
+
+  test.each(['Format is used.', 'Format is a parameter.'])('does not treat generic is-clause tool prose as semantic parameter documentation: %s', (genericDocumentation) => {
+    const findings = inspectContract([tool({
+      description: `Retrieves a customer. ${genericDocumentation} Returns a customer record. Errors when not found.`,
+      inputSchema: { type: 'object', properties: { format: { type: 'string' } }, additionalProperties: false },
+    })]);
+    expectFinding(findings, 'parameter-undocumented');
+  });
+
+  test('accepts tool prose that states a parameter semantic effect', () => {
+    const findings = inspectContract([tool({
+      description: 'Retrieves a customer. Format controls response verbosity. Returns a customer record. Errors when not found.',
+      inputSchema: { type: 'object', properties: { format: { type: 'string' } }, additionalProperties: false },
+    })]);
+    expect(findings.map((finding) => finding.ruleId)).not.toContain('parameter-undocumented');
   });
 
   test('does not accept an imperative Use format phrase without meaning or accepted values', () => {
@@ -196,7 +215,16 @@ describe('contract inspector rules', () => {
     expect(findings.map((finding) => finding.ruleId)).not.toContain('high-risk-mark-missing');
   });
 
-  test.each(['prevents duplicate delivery', 'returns the original delivery result on retry', 'uses a deduplicated delivery key'])('treats safe idempotency prose as supporting evidence: %s', (safeProse) => {
+  test('does not treat accessibility_change as a destructive access change', () => {
+    const findings = inspectContract([tool({
+      name: 'accessibility_change',
+      description: 'Changes an accessibility preference and returns the updated preference. Errors when the preference is invalid.',
+      annotations: {},
+    })]);
+    expect(findings.map((finding) => finding.ruleId)).not.toContain('high-risk-mark-missing');
+  });
+
+  test.each(['prevents duplicate delivery', 'every call prevents duplicate delivery', 'returns the original delivery result on retry', 'uses a deduplicated delivery key'])('treats safe idempotency prose as supporting evidence: %s', (safeProse) => {
     const findings = inspectContract([tool({
       name: 'invoice_send',
       description: `Sends an invoice and ${safeProse}. Returns a delivery result. Errors if delivery fails.`,
@@ -209,6 +237,15 @@ describe('contract inspector rules', () => {
     const findings = inspectContract([tool({
       name: 'invoice_send',
       description: 'Prevents duplicate delivery. Every call creates additional audit record. Returns a delivery result. Errors if delivery fails.',
+      annotations: { idempotentHint: true },
+    })]);
+    expectFinding(findings, 'idempotency-behavior-conflict');
+  });
+
+  test('reports a contradictory repeated side effect in the same sentence as duplicate prevention', () => {
+    const findings = inspectContract([tool({
+      name: 'invoice_send',
+      description: 'Prevents duplicate delivery, but every call creates an additional audit record. Returns a delivery result. Errors if delivery fails.',
       annotations: { idempotentHint: true },
     })]);
     expectFinding(findings, 'idempotency-behavior-conflict');

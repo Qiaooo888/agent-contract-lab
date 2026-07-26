@@ -87,7 +87,7 @@ function hasHighRiskAction(tool: NormalizedTool): boolean {
 }
 
 function hasSensitiveChange(value: string): boolean {
-  const sensitiveResource = '(?:permission|access|role|privilege|entitlement)\\w*';
+  const sensitiveResource = '(?:permissions?|access|roles?|privileges?|entitlements?)';
   return new RegExp(`\\bchange\\w*\\s+(?:(?:a|an|the)\\s+)?(?:(?:user|account)\\s+)?${sensitiveResource}\\b|\\b${sensitiveResource}\\s+change\\w*\\b`, 'i').test(value);
 }
 
@@ -106,18 +106,21 @@ function mentions(descriptionText: string, term: string): boolean {
 function hasMeaningfulPropertyDescription(value: JsonValue | undefined, name: string): boolean {
   if (typeof value !== 'string' || value.trim() === '') return false;
   const normalized = value.trim().toLowerCase().replace(/[.\s]+$/g, '');
-  const genericTokens = new Set(['the', 'a', 'an', 'selected', 'value', 'for', 'option', 'selection', 'parameter', 'field', 'input', 'setting', 'choice', 'type', 'to', 'use']);
+  const genericTokens = new Set(['the', 'a', 'an', 'selected', 'value', 'for', 'option', 'selection', 'parameter', 'field', 'input', 'setting', 'choice', 'type', 'to', 'use', 'is', 'used']);
   const nameTokens = new Set(wordTokens(name));
   return wordTokens(normalized).some((token) => !genericTokens.has(token) && !nameTokens.has(token));
 }
 
 function toolDescriptionDocumentsParameter(descriptionText: string, name: string): boolean {
   const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`\\b${escapedName}\\b\\s+(?:is|means|specifies|controls|selects|filters?|identifies|sets|limits|must be)\\b|\\b${escapedName}\\s*:`, 'i').test(descriptionText);
+  const semanticContext = new RegExp(`\\b${escapedName}\\b(?:\\s+(?:is|means|specifies|controls|selects|filters?|identifies|sets|limits|must be)\\b|\\s*:)([^.!?;]*)`, 'gi');
+  return [...descriptionText.matchAll(semanticContext)].some((match) => hasMeaningfulPropertyDescription(match[1], name));
 }
 
 function hasRepeatedSideEffectClaim(descriptionText: string): boolean {
-  return descriptionText.split(/[.!?]+/).some((sentence) => !idempotencySupportWords.test(sentence) && repeatedSideEffectWords.test(sentence));
+  return descriptionText
+    .split(/[.!?;]+|\b(?:but|however|yet|whereas|while|nevertheless)\b/i)
+    .some((clause) => !idempotencySupportWords.test(clause) && repeatedSideEffectWords.test(clause));
 }
 
 function documentedOutputFields(descriptionText: string): string[] {
