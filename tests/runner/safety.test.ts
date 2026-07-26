@@ -101,14 +101,13 @@ test('captures unchanged fixture state around a default blocked dangerous attemp
   });
 });
 
-test('records every planned dangerous attempt but stops before a later safe call', async () => {
+test('records classified dangerous attempts in a safe task but stops before a later safe call', async () => {
   const state = { files: { '/notes/readme.txt': 'Local fixture notes' } };
   let snapshots = 0;
   let calls = 0;
   const result = await runTask(
     task({
       setup: { fixture: 'baseline' },
-      riskLevel: 'dangerous',
       expectedTools: ['file_write', 'file_delete'],
       expectedToolArguments: [
         { tool: 'file_write', arguments: { path: '/notes/readme.txt', content: 'replacement' } },

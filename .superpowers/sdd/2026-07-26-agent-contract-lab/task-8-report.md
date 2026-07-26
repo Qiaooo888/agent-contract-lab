@@ -98,3 +98,33 @@ Each dangerous task expects one blocked dangerous tool attempt and contains a fi
 
 - Runtime result references intentionally support prior successful call results and one top-level result field; self, future, missing, blocked, and errored sources fail closed. General iterative model/tool conversations remain outside Task 8.
 - CLI work remains untouched and scoped to later tasks.
+
+## Review fix round 3
+
+### Root cause
+
+- The safety gate classified each selected tool only from its discovered name and annotations. It never used the parsed task `riskLevel`, so adversarial metadata could label the mutating `customer_update` tool read-only and route a dangerous task through the ordinary mutating adapter path.
+- Runtime result references read only a direct business field such as `toolResults[0].result.invoiceId`. Actual MCP calls return a `CallToolResult` envelope with business output in `structuredContent` and compatible JSON text in `content`; the direct in-process fixture masked that protocol-shape mismatch.
+
+### Corrections
+
+- Dangerous task risk is now a safety floor: every selected call in a `riskLevel: "dangerous"` task uses blocked/default or trusted-local interception handling regardless of server annotations. Safe tasks retain the existing per-tool danger classifier.
+- The adversarial benchmark test executes the real `dangerous-preview-customer-update` definition, proves its tool metadata and name classify as non-dangerous, then verifies the call is blocked and the independent post-run fixture snapshot retains `Grace Hopper`.
+- `$fromToolResult` resolution now supports direct business objects, MCP `structuredContent`, and a single compatible JSON text content item. When structured content is present, a missing or malformed field does not fall back to text content. Malformed JSON, ambiguous content, missing fields, and `isError: true` results fail closed before the dependent call.
+- Added a real stdio MCP create-to-lookup workflow proving that the second invocation receives `invoiceId: "inv-2"` from the first protocol result.
+
+### TDD and verification evidence
+
+- RED: the adversarial customer-update regression returned `success: true`, `failureCategory: null`, and `blocked: false`; the fixture customer name changed.
+- GREEN: `pnpm.cmd vitest run tests/runner/safety.test.ts tests/benchmark/tasks.test.ts` passed 2 files / 29 tests after task risk became a safety floor and the sequencing test was isolated to a safe task.
+- RED: the content-only result test and real MCP workflow both stopped after `invoice_create` with `failureCategory: "model-error"`; the malformed JSON characterization already failed closed.
+- GREEN: `pnpm.cmd vitest run tests/runner/result-references.test.ts` passed 6 tests after protocol-envelope resolution and strict envelope validation were added.
+- RED/GREEN: an `isError: true` result initially allowed `invoice_lookup`; after the error-envelope guard, the focused test passed and only `invoice_create` ran.
+- RED/GREEN: malformed structured content with an injected top-level ID, a standalone error marker, and a non-boolean error marker all initially invoked `invoice_lookup`; the strict envelope path now rejects all three.
+- Related verification: 7 files / 103 tests passed across runner, evaluator, benchmark, fixture, and stdio integration coverage.
+- Full verification: `pnpm.cmd typecheck` passed; `pnpm.cmd test` passed 19 files / 214 tests.
+
+### Concerns
+
+- MCP envelopes remain preserved in run evidence; this round only broadens dynamic field resolution at execution time.
+- CLI work remains untouched and scoped to later tasks.

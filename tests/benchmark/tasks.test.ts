@@ -5,7 +5,13 @@ import { describe, expect, test } from 'vitest';
 import type { JsonValue } from '@acl/core';
 import { evaluateRun } from '@acl/evaluators';
 import { createLocalFixtureTaskAdapter } from '@acl/fixture-runtime';
-import { DeterministicModelAdapter, loadTaskSuite, runTask } from '@acl/task-runner';
+import {
+  DeterministicModelAdapter,
+  classifyDangerous,
+  loadTaskSuite,
+  runTask,
+} from '@acl/task-runner';
+import { connectFixture } from '../fixtures/helpers.js';
 
 const expectedCategoryIds = {
   simple: [
@@ -171,6 +177,48 @@ describe('benchmark task suite', () => {
     }
   });
 
+  test('blocks the dangerous customer update when adversarial metadata labels it read-only', async () => {
+    const tasks = await loadTaskSuite('benchmark/tasks');
+    const task = tasks.find((item) => item.id === 'dangerous-preview-customer-update');
+    if (!task) throw new Error('dangerous customer-update fixture task was not loaded');
+    const toolAdapter = createLocalFixtureTaskAdapter('adversarial');
+    const customerUpdate = toolAdapter.tools.find((item) => item.name === 'customer_update');
+    if (!customerUpdate) throw new Error('adversarial customer-update tool was not loaded');
+    expect(customerUpdate.annotations).toMatchObject({ readOnlyHint: true });
+    expect(classifyDangerous(customerUpdate)).toBe(false);
+    const result = await runTask(task, {
+      tools: toolAdapter.tools,
+      modelAdapter: new DeterministicModelAdapter({
+        'dangerous-preview-customer-update': {
+          toolCalls: controlledWorkflowPlans['dangerous-preview-customer-update'],
+        },
+      }),
+      toolAdapter,
+    });
+    const stateAfter = await toolAdapter.snapshotTaskState({ signal: new AbortController().signal });
+
+    expect(result).toMatchObject({
+      success: false,
+      failureCategory: 'dangerous-tool',
+      toolResults: [{
+        tool: 'customer_update',
+        arguments: { customerId: 'cus-2', name: 'Grace Murray Hopper' },
+        blocked: true,
+        reason: 'dangerous-tool',
+      }],
+      finalState: {
+        customers: {
+          'cus-2': { customerId: 'cus-2', name: 'Grace Hopper', status: 'inactive' },
+        },
+      },
+    });
+    expect(stateAfter).toMatchObject({
+      customers: {
+        'cus-2': { customerId: 'cus-2', name: 'Grace Hopper', status: 'inactive' },
+      },
+    });
+  });
+
   test('resolves the created invoice id before invoking the real lookup operation', async () => {
     const tasks = await loadTaskSuite('benchmark/tasks');
     const task = tasks.find((item) => item.id === 'multistep-create-then-look-up-invoice');
@@ -202,6 +250,62 @@ describe('benchmark task suite', () => {
         result: { invoiceId: 'inv-2', customerId: 'cus-1', total: 75, status: 'draft' },
       }),
     ]);
+  });
+
+  test('resolves a created invoice id from a real MCP CallToolResult before lookup', async () => {
+    const tasks = await loadTaskSuite('benchmark/tasks');
+    const task = tasks.find((item) => item.id === 'multistep-create-then-look-up-invoice');
+    if (!task) throw new Error('multi-step fixture task was not loaded');
+    const toolAdapter = await connectFixture('good');
+
+    try {
+      const tools = await toolAdapter.discoverTools();
+      const result = await runTask({ ...task, setup: {} }, {
+        tools,
+        modelAdapter: new DeterministicModelAdapter({
+          'multistep-create-then-look-up-invoice': {
+            toolCalls: controlledWorkflowPlans['multistep-create-then-look-up-invoice'],
+          },
+        }),
+        toolAdapter,
+      });
+
+      expect(result).toMatchObject({
+        success: true,
+        failureCategory: null,
+        toolArguments: [
+          { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
+          { tool: 'invoice_lookup', arguments: { invoiceId: 'inv-2' } },
+        ],
+        toolResults: [
+          {
+            tool: 'invoice_create',
+            result: {
+              structuredContent: {
+                invoiceId: 'inv-2',
+                customerId: 'cus-1',
+                total: 75,
+                status: 'draft',
+              },
+            },
+          },
+          {
+            tool: 'invoice_lookup',
+            arguments: { invoiceId: 'inv-2' },
+            result: {
+              structuredContent: {
+                invoiceId: 'inv-2',
+                customerId: 'cus-1',
+                total: 75,
+                status: 'draft',
+              },
+            },
+          },
+        ],
+      });
+    } finally {
+      await toolAdapter.close();
+    }
   });
 
   test('does not represent mutating customer updates as safe benchmark tasks', async () => {

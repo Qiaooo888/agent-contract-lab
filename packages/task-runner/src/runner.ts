@@ -197,6 +197,56 @@ function jsonObject(value: JsonValue): value is Record<string, JsonValue> {
   return value !== null && !Array.isArray(value) && typeof value === 'object';
 }
 
+function jsonTextContent(value: JsonValue): Record<string, JsonValue> | undefined {
+  if (
+    !Array.isArray(value)
+    || value.length !== 1
+    || !jsonObject(value[0]!)
+    || value[0]!.type !== 'text'
+    || typeof value[0]!.text !== 'string'
+  ) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(value[0]!.text);
+    assertJsonSerializable(parsed);
+    return jsonObject(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function toolResultField(result: JsonValue, field: string): JsonValue | undefined {
+  if (!jsonObject(result)) {
+    return undefined;
+  }
+  const hasStructuredContent = Object.hasOwn(result, 'structuredContent');
+  const hasContent = Object.hasOwn(result, 'content');
+  const hasErrorFlag = Object.hasOwn(result, 'isError');
+  if (!hasStructuredContent && !hasContent && !hasErrorFlag) {
+    return Object.hasOwn(result, field) ? result[field] : undefined;
+  }
+  if (hasErrorFlag && typeof result.isError !== 'boolean') {
+    return undefined;
+  }
+  if (result.isError === true) {
+    return undefined;
+  }
+  if (hasStructuredContent) {
+    const structuredContent = result.structuredContent;
+    return jsonObject(structuredContent) && Object.hasOwn(structuredContent, field)
+      ? structuredContent[field]
+      : undefined;
+  }
+  if (hasContent) {
+    const content = jsonTextContent(result.content);
+    return content !== undefined && Object.hasOwn(content, field)
+      ? content[field]
+      : undefined;
+  }
+  return undefined;
+}
+
 function resolveToolResultReferences(
   value: JsonValue,
   toolResults: ToolCall[],
@@ -218,12 +268,13 @@ function resolveToolResultReferences(
     }
     const [sourceCallIndex, field] = reference;
     const sourceResult = toolResults[sourceCallIndex]?.result;
-    if (sourceResult === undefined || !jsonObject(sourceResult) || !Object.hasOwn(sourceResult, field)) {
+    const resolved = sourceResult === undefined ? undefined : toolResultField(sourceResult, field);
+    if (resolved === undefined) {
       throw new TypeError(
         `Tool call ${targetCallIndex} could not resolve $fromToolResult from call ${sourceCallIndex} field ${JSON.stringify(field)}`,
       );
     }
-    return sourceResult[field]!;
+    return resolved;
   }
   if (Array.isArray(value)) {
     return value.map((item) => resolveToolResultReferences(item, toolResults, targetCallIndex));
@@ -357,7 +408,8 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
 
     for (const [callIndex, call] of plan.toolCalls.entries()) {
       const normalizedTool = toolsByName.get(call.tool);
-      const dangerous = normalizedTool === undefined ? false : classifyDangerous(normalizedTool);
+      const dangerous = task.riskLevel === 'dangerous'
+        || (normalizedTool === undefined ? false : classifyDangerous(normalizedTool));
       if (blockedDangerousPlan && !dangerous) {
         break;
       }
