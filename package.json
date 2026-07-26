@@ -12,6 +12,7 @@
     "typecheck": "tsc --build --pretty false"
   },
   "devDependencies": {
+    "@acl/contract-inspector": "workspace:*",
     "@acl/core": "workspace:*",
     "@acl/protocol-adapters": "workspace:*",
     "@types/node": "^22.15.3",
