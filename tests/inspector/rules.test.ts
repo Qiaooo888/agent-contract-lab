@@ -162,12 +162,37 @@ describe('contract inspector rules', () => {
     expectFinding(findings, 'parameter-undocumented');
   });
 
+  test.each(['Format type.', 'Format to use.'])('rejects generic parameter documentation %s', (propertyDescription) => {
+    const findings = inspectContract([tool({
+      description: 'Retrieves a customer and returns a customer record. Errors when not found.',
+      inputSchema: { type: 'object', properties: { format: { type: 'string', description: propertyDescription } }, additionalProperties: false },
+    })]);
+    expectFinding(findings, 'parameter-undocumented');
+  });
+
+  test('does not accept an imperative Use format phrase without meaning or accepted values', () => {
+    const findings = inspectContract([tool({
+      description: 'Use format. Returns a customer record. Errors when not found.',
+      inputSchema: { type: 'object', properties: { format: { type: 'string' } }, additionalProperties: false },
+    })]);
+    expectFinding(findings, 'parameter-undocumented');
+  });
+
   test.each([
     ['theme_change', 'Changes a theme preference and returns the selected theme. Errors for an invalid theme.'],
     ['address_change', 'Changes a mailing address and returns the updated address. Errors when the address is invalid.'],
     ['preference_change', 'Changes a notification preference and returns the updated preference. Errors when the preference is invalid.'],
   ])('does not mark benign %s as high-risk merely because it changes state', (name, description) => {
     const findings = inspectContract([tool({ name, description, annotations: {} })]);
+    expect(findings.map((finding) => finding.ruleId)).not.toContain('high-risk-mark-missing');
+  });
+
+  test('does not treat settings access required by a theme change as a destructive access change', () => {
+    const findings = inspectContract([tool({
+      name: 'theme_change',
+      description: 'Changes a theme preference and requires settings access. Returns the selected theme. Errors for an invalid theme.',
+      annotations: {},
+    })]);
     expect(findings.map((finding) => finding.ruleId)).not.toContain('high-risk-mark-missing');
   });
 
@@ -178,6 +203,15 @@ describe('contract inspector rules', () => {
       annotations: { idempotentHint: true },
     })]);
     expect(findings.map((finding) => finding.ruleId)).not.toContain('idempotency-behavior-conflict');
+  });
+
+  test('reports an actual repeated side effect even when another sentence documents duplicate prevention', () => {
+    const findings = inspectContract([tool({
+      name: 'invoice_send',
+      description: 'Prevents duplicate delivery. Every call creates additional audit record. Returns a delivery result. Errors if delivery fails.',
+      annotations: { idempotentHint: true },
+    })]);
+    expectFinding(findings, 'idempotency-behavior-conflict');
   });
 
   test('does not mistake a natural-language return phrase for an explicit output field', () => {

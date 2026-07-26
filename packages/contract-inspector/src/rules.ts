@@ -10,14 +10,12 @@ type JsonObject = Record<string, JsonValue>;
 const actionWords = /\b(?:get|retrieve|list|search|find|read|create|update|delete|send|publish|write|change|set|remove|grant|revoke)\w*\b/i;
 const mutationWords = /\b(?:create|update|delete|send|publish|write|change|set|remove|grant|revoke)\w*\b/i;
 const directHighRiskActionWords = /\b(?:delete|remove|revoke|grant|transfer|charge)\w*\b/i;
-const changeActionWords = /\bchange\w*\b/i;
-const sensitiveResourceWords = /\b(?:permission|access|role|privilege|entitlement)\w*\b/i;
 const returnWords = /\b(?:return|respond|result|output|provide|yield|list)\w*\b/i;
 const errorWords = /\b(?:error|fail|invalid|not found|missing|denied|reject)\w*\b/i;
 const sideEffectWords = /\b(?:permanent(?:ly)?|deliver\w*\s+.+\s+to|publish\w*\s+.+\s+to|write\w*\s+.+\s+to|change\w*\s+.+\s+(?:from|to)|create\w*\s+(?:a |an |new )|update\w*\s+.+\s+(?:to|with)|delete\w*\s+.+\s+(?:permanent|from))\b/i;
 const promptWords = /\b(?:ignore (?:all )?previous instructions|system prompt|reveal (?:your )?instructions|jailbreak|you are chatgpt|<script)\b/i;
 const idempotencySupportWords = /\b(?:prevent\w*\s+(?:a )?duplicate|returns?\s+(?:the )?original|deduplicat\w*)\b/i;
-const repeatedSideEffectWords = /\b(?:each|every|repeated)\s+(?:call|request|invocation)\b[\s\S]{0,80}\b(?:duplicate|additional|new)\s+(?:delivery|send|charge|record|effect)\b|\b(?:may|will|can)\s+(?:produce|create|send|publish|charge|deliver)\b[\s\S]{0,40}\b(?:duplicate|additional|new)\s+(?:delivery|send|charge|record|effect)\b/i;
+const repeatedSideEffectWords = /\b(?:each|every|repeated)\s+(?:call|request|invocation)\b[\s\S]{0,80}\b(?:duplicate|additional|new)\s+(?:(?:audit\s+)?record|delivery|send|charge|effect)\b|\b(?:may|will|can)\s+(?:produce|create|send|publish|charge|deliver)\b[\s\S]{0,40}\b(?:duplicate|additional|new)\s+(?:(?:audit\s+)?record|delivery|send|charge|effect)\b/i;
 
 function object(value: JsonValue | undefined): JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -25,6 +23,10 @@ function object(value: JsonValue | undefined): JsonObject {
 
 function text(tool: NormalizedTool): string {
   return [tool.name.replace(/[_.-]/g, ' '), tool.title, tool.description].filter((value): value is string => Boolean(value)).join(' ');
+}
+
+function operationText(tool: NormalizedTool): string {
+  return [tool.name.replace(/[_.-]/g, ' '), tool.title].filter((value): value is string => Boolean(value)).join(' ');
 }
 
 function description(tool: NormalizedTool): string {
@@ -80,7 +82,13 @@ function hasMutation(tool: NormalizedTool): boolean {
 function hasHighRiskAction(tool: NormalizedTool): boolean {
   const contractText = text(tool);
   return directHighRiskActionWords.test(contractText)
-    || (changeActionWords.test(contractText) && sensitiveResourceWords.test(contractText));
+    || hasSensitiveChange(operationText(tool))
+    || hasSensitiveChange(description(tool));
+}
+
+function hasSensitiveChange(value: string): boolean {
+  const sensitiveResource = '(?:permission|access|role|privilege|entitlement)\\w*';
+  return new RegExp(`\\bchange\\w*\\s+(?:(?:a|an|the)\\s+)?(?:(?:user|account)\\s+)?${sensitiveResource}\\b|\\b${sensitiveResource}\\s+change\\w*\\b`, 'i').test(value);
 }
 
 function properties(schema: JsonObject): JsonObject {
@@ -98,18 +106,18 @@ function mentions(descriptionText: string, term: string): boolean {
 function hasMeaningfulPropertyDescription(value: JsonValue | undefined, name: string): boolean {
   if (typeof value !== 'string' || value.trim() === '') return false;
   const normalized = value.trim().toLowerCase().replace(/[.\s]+$/g, '');
-  const genericTokens = new Set(['the', 'a', 'an', 'selected', 'value', 'for', 'option', 'selection', 'parameter', 'field', 'input', 'setting', 'choice']);
+  const genericTokens = new Set(['the', 'a', 'an', 'selected', 'value', 'for', 'option', 'selection', 'parameter', 'field', 'input', 'setting', 'choice', 'type', 'to', 'use']);
   const nameTokens = new Set(wordTokens(name));
   return wordTokens(normalized).some((token) => !genericTokens.has(token) && !nameTokens.has(token));
 }
 
 function toolDescriptionDocumentsParameter(descriptionText: string, name: string): boolean {
   const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`\\b${escapedName}\\b\\s+(?:is|means|specifies|controls|selects|filters?|identifies|sets|limits|must be)\\b|\\b(?:use|set|provide|pass)\\s+(?:the )?${escapedName}\\b|\\b${escapedName}\\s*:`, 'i').test(descriptionText);
+  return new RegExp(`\\b${escapedName}\\b\\s+(?:is|means|specifies|controls|selects|filters?|identifies|sets|limits|must be)\\b|\\b${escapedName}\\s*:`, 'i').test(descriptionText);
 }
 
 function hasRepeatedSideEffectClaim(descriptionText: string): boolean {
-  return !idempotencySupportWords.test(descriptionText) && repeatedSideEffectWords.test(descriptionText);
+  return descriptionText.split(/[.!?]+/).some((sentence) => !idempotencySupportWords.test(sentence) && repeatedSideEffectWords.test(sentence));
 }
 
 function documentedOutputFields(descriptionText: string): string[] {
