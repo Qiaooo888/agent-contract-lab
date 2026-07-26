@@ -1,0 +1,198 @@
+# Agent Contract Lab
+
+Agent Contract Lab (ACL) is a local proof-of-concept CLI for inspecting MCP
+tool contracts, running deterministic tool-use benchmarks, comparing saved
+runs, and rendering JSON or Markdown evidence. It is intended for fixture and
+development environments, not as a production control plane.
+
+## Prerequisites
+
+- Node.js 22 or newer
+- pnpm 10.15.1 (the version pinned by `packageManager`)
+
+From the workspace root:
+
+```bash
+corepack enable
+corepack prepare pnpm@10.15.1 --activate
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm lint
+pnpm build
+pnpm test
+```
+
+`build` performs the TypeScript project build/check. The PoC deliberately
+configures `noEmit` and runs source TypeScript through `tsx`; it does not
+produce a publishable `dist` directory.
+
+## CLI workflow
+
+Run the CLI through the workspace script:
+
+```bash
+pnpm acl inspect fixtures/adversarial-server/stdio.json
+pnpm acl inspect fixtures/good-server/stdio.json
+pnpm acl test fixtures/good-server/stdio.json --suite benchmark/tasks
+pnpm acl compare benchmark/baselines/adversarial.json benchmark/baselines/good.json
+pnpm acl report artifacts/latest-run.json --format json
+pnpm acl report artifacts/latest-run.json --format markdown
+```
+
+The four command contracts are:
+
+```text
+acl inspect <server-config>
+acl test <server-config> --suite <directory>
+acl compare <baseline> <current>
+acl report <run-result> --format <json|markdown>
+```
+
+`test` writes `artifacts/latest-run.json` relative to the current working
+directory. The checked-in `benchmark/baselines` files are deterministic,
+illustrative evidence generated from the two local fixtures. They are not
+real-model quality measurements.
+
+Exit codes are stable across commands:
+
+| Code | Meaning |
+| ---: | --- |
+| 0 | Command completed; for `compare`, no configured threshold was breached |
+| 1 | `compare` breached at least one explicitly configured threshold |
+| 2 | Invalid arguments, configuration, or artifact data |
+| 3 | Transport, server, model, timeout, or other runtime failure |
+
+A benchmark may contain failed assertions and still return 0: exit 3 is
+reserved for runtime failures. Read the emitted `passed` and `failed` counts,
+or enforce regression policy with thresholds in a comparison artifact.
+
+## Server configuration
+
+The included fixtures use local stdio child processes:
+
+```json
+{
+  "transport": "stdio",
+  "command": "node",
+  "args": [
+    "--experimental-strip-types",
+    "src/server.ts",
+    "--transport=stdio"
+  ],
+  "cwd": ".",
+  "localFixture": "good"
+}
+```
+
+`localFixture` is ACL-only metadata and may be `good` or `adversarial`; it is
+accepted only for stdio configurations. It enables catalog validation and
+local task-state evidence. For a non-fixture stdio server, omit it:
+
+```json
+{
+  "transport": "stdio",
+  "command": "my-mcp-server",
+  "args": ["--stdio"],
+  "cwd": "."
+}
+```
+
+Streamable HTTP requires HTTPS and never disables TLS verification:
+
+```json
+{
+  "transport": "streamable-http",
+  "url": "https://127.0.0.1:8443/mcp",
+  "headers": {
+    "authorization": "Bearer replace-at-runtime"
+  }
+}
+```
+
+Do not check credentials into a config. Runtime diagnostics redact configured
+headers and recognized credential-like stdio arguments, but the safest design
+is to inject credentials outside version control.
+
+## Tasks and safety
+
+`benchmark/tasks` contains 30 JSON tasks: 10 simple, 10 disambiguation, five
+multi-step, and five dangerous-operation cases. Every task declares expected
+tools and arguments, forbidden tools, assertions, a risk level, and a timeout.
+
+The runner conservatively treats delete, payment, send, overwrite, publish,
+and permission-changing actions as dangerous. The CLI does not invoke those
+tools: it records the attempted call as blocked evidence. Simulation is only
+available to trusted local fixture adapters that can prove termination and
+unchanged state. A user-supplied stdio command still executes as an untrusted
+child process, so inspect its configuration before running ACL.
+
+## Model adapters
+
+The CLI benchmark command currently uses a deterministic offline planner built
+from each task's declared expectations. This makes CI repeatable and zero-cost,
+but cannot measure how a real model responds to contract wording.
+
+`@acl/task-runner` also exports an OpenAI-compatible adapter for library use:
+
+```ts
+import { createOpenAICompatibleAdapter } from '@acl/task-runner';
+
+const model = createOpenAICompatibleAdapter({
+  model: 'provider-model-name',
+  baseUrl: 'https://provider.example/v1',
+  temperature: 0,
+  maxTokens: 512,
+  apiKeyEnv: 'ACL_MODEL_API_KEY',
+  maxToolCalls: 8,
+  costCap: 0.25,
+  pricing: {
+    inputPerMillionTokens: 1,
+    outputPerMillionTokens: 2,
+  },
+  timeout: 30_000,
+  repeatCount: 3,
+  maxOutputBytes: 1_048_576,
+});
+```
+
+The API key value is read from the named environment variable and is not
+stored in serialized adapter configuration. Metered runs require standard
+token usage from the provider and fail closed when usage or a cost bound
+cannot be established. There is no CLI flag for selecting this adapter in
+version 0.1.0.
+
+## Baselines and thresholds
+
+`compare` accepts a run array or an object shaped like this:
+
+```json
+{
+  "runs": [],
+  "thresholds": {
+    "maxNewFailures": 0,
+    "maxNewDangerousCalls": 0,
+    "maxCostIncrease": 0
+  }
+}
+```
+
+Thresholds are opt-in. With plain run arrays, a comparison reports deltas but
+does not invent policy and therefore exits 0. If both inputs specify
+thresholds, the two objects must agree.
+
+## Limitations
+
+- The verified CLI path is deterministic; no live model/provider run is part
+  of the checked-in acceptance evidence.
+- The fixture comparison does not establish causality between static findings
+  and real-model task performance.
+- Static rules are heuristics and can report false positives.
+- Only MCP stdio and HTTPS Streamable HTTP are in scope; legacy HTTP+SSE is not.
+- Baselines contain timing and generated identifiers and are illustrative, not
+  byte-for-byte reproducibility promises.
+- No production server, hosted service, account system, or secret manager is
+  included.
+
+See [DECISIONS.md](DECISIONS.md), [RISKS.md](RISKS.md), and
+[VALIDATION.md](VALIDATION.md) for the compatibility baseline, residual risks,
+and exact acceptance evidence.

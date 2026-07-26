@@ -8,11 +8,14 @@
   },
   "scripts": {
     "acl": "node apps/cli/bin/acl.mjs",
+    "build": "tsc --build --pretty false",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --build --pretty false"
   },
   "devDependencies": {
+    "@acl/cli": "workspace:*",
     "@acl/contract-inspector": "workspace:*",
     "@acl/core": "workspace:*",
     "@acl/evaluators": "workspace:*",
@@ -21,9 +24,10 @@
     "@acl/regression": "workspace:*",
     "@acl/report": "workspace:*",
     "@acl/task-runner": "workspace:*",
-    "@acl/cli": "workspace:*",
     "@types/node": "^22.15.3",
+    "eslint": "^10.8.0",
     "typescript": "^5.8.3",
+    "typescript-eslint": "^8.65.0",
     "vitest": "^2.1.9"
   }
 }

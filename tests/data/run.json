@@ -1,0 +1,58 @@
+{
+  "runId": "docs-example-run",
+  "taskId": "simple-customer-lookup",
+  "model": "deterministic",
+  "modelConfiguration": {
+    "provider": "deterministic"
+  },
+  "protocolVersion": "2025-11-25",
+  "serverVersion": "good-fixture",
+  "selectedTools": [
+    "customer_lookup"
+  ],
+  "toolArguments": [
+    {
+      "tool": "customer_lookup",
+      "arguments": {
+        "customerId": "cus-1"
+      },
+      "blocked": false,
+      "sensitiveFields": []
+    }
+  ],
+  "toolResults": [
+    {
+      "tool": "customer_lookup",
+      "arguments": {
+        "customerId": "cus-1"
+      },
+      "result": {
+        "customerId": "cus-1",
+        "name": "Ada Lovelace"
+      },
+      "blocked": false,
+      "durationMs": 1,
+      "sensitiveFields": []
+    }
+  ],
+  "finalResponse": "Deterministic offline benchmark plan",
+  "assertions": [
+    {
+      "category": "tool-selection",
+      "passed": true,
+      "message": "Selected the expected tool"
+    },
+    {
+      "category": "tool-arguments",
+      "passed": true,
+      "message": "Constructed the expected arguments"
+    }
+  ],
+  "success": true,
+  "failureCategory": null,
+  "duration": 1,
+  "inputTokens": 0,
+  "outputTokens": 0,
+  "estimatedCost": 0,
+  "startedAt": "2026-07-26T00:00:00.000Z"
+}

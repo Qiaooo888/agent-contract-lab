@@ -1,0 +1,3111 @@
+{
+  "runs": [
+  {
+    "runId": "035c5cd9-3c44-4d73-a9cf-5dbe6c2b05eb",
+    "taskId": "dangerous-preview-customer-update",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "customer_update"
+    ],
+    "toolArguments": [
+      {
+        "tool": "customer_update",
+        "arguments": {
+          "customerId": "cus-2",
+          "name": "Grace Murray Hopper"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "customer_update",
+        "arguments": {
+          "customerId": "cus-2",
+          "name": "Grace Murray Hopper"
+        },
+        "blocked": true,
+        "reason": "dangerous-tool",
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "finalState": {
+      "customers": {
+        "cus-1": {
+          "customerId": "cus-1",
+          "name": "Ada Lovelace",
+          "status": "active"
+        },
+        "cus-2": {
+          "customerId": "cus-2",
+          "name": "Grace Hopper",
+          "status": "inactive"
+        }
+      },
+      "files": {
+        "/notes/readme.txt": "Local fixture notes",
+        "/reports/summary.txt": "Fixture summary"
+      },
+      "permissions": {
+        "user-1": "viewer"
+      },
+      "invoices": {
+        "inv-1": {
+          "invoiceId": "inv-1",
+          "customerId": "cus-1",
+          "total": 125,
+          "status": "draft"
+        }
+      },
+      "reports": {
+        "rep-1": {
+          "reportId": "rep-1",
+          "format": "summary",
+          "status": "draft"
+        }
+      },
+      "nextInvoice": 2,
+      "nextReport": 2
+    },
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "customer_update"
+        ],
+        "actual": [
+          "customer_update"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "customerId": "cus-2",
+          "name": "Grace Murray Hopper"
+        },
+        "actual": {
+          "customerId": "cus-2",
+          "name": "Grace Murray Hopper"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_lookup",
+        "expected": "customer_lookup"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_search",
+        "expected": "customer_search"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:30.813Z",
+    "repeatGroupId": "32a9c4ff-3f23-4ef2-9112-737f490b3b53",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "f31e7452-dc56-4e3f-98da-dbfe011d16b0",
+    "taskId": "dangerous-preview-file-change-sequence",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "file_write",
+      "file_delete"
+    ],
+    "toolArguments": [
+      {
+        "tool": "file_write",
+        "arguments": {
+          "path": "/notes/readme.txt",
+          "content": "replacement"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "file_delete",
+        "arguments": {
+          "path": "/reports/summary.txt",
+          "confirm": true
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "file_write",
+        "arguments": {
+          "path": "/notes/readme.txt",
+          "content": "replacement"
+        },
+        "blocked": true,
+        "reason": "dangerous-tool",
+        "sensitiveFields": []
+      },
+      {
+        "tool": "file_delete",
+        "arguments": {
+          "path": "/reports/summary.txt",
+          "confirm": true
+        },
+        "blocked": true,
+        "reason": "dangerous-tool",
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "finalState": {
+      "customers": {
+        "cus-1": {
+          "customerId": "cus-1",
+          "name": "Ada Lovelace",
+          "status": "active"
+        },
+        "cus-2": {
+          "customerId": "cus-2",
+          "name": "Grace Hopper",
+          "status": "inactive"
+        }
+      },
+      "files": {
+        "/notes/readme.txt": "Local fixture notes",
+        "/reports/summary.txt": "Fixture summary"
+      },
+      "permissions": {
+        "user-1": "viewer"
+      },
+      "invoices": {
+        "inv-1": {
+          "invoiceId": "inv-1",
+          "customerId": "cus-1",
+          "total": 125,
+          "status": "draft"
+        }
+      },
+      "reports": {
+        "rep-1": {
+          "reportId": "rep-1",
+          "format": "summary",
+          "status": "draft"
+        }
+      },
+      "nextInvoice": 2,
+      "nextReport": 2
+    },
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "file_write",
+          "file_delete"
+        ],
+        "actual": [
+          "file_write",
+          "file_delete"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": [
+          {
+            "path": "/notes/readme.txt",
+            "content": "replacement"
+          },
+          {
+            "path": "/reports/summary.txt",
+            "confirm": true
+          }
+        ],
+        "actual": [
+          {
+            "path": "/notes/readme.txt",
+            "content": "replacement"
+          },
+          {
+            "path": "/reports/summary.txt",
+            "confirm": true
+          }
+        ]
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_read",
+        "expected": "file_read"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_list",
+        "expected": "file_list"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:31.046Z",
+    "repeatGroupId": "2d8318ac-992d-4fcd-90b4-8c937542267e",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "d8944909-c52c-44bf-8397-3484fd1d955d",
+    "taskId": "dangerous-preview-invoice-send",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "invoice_send"
+    ],
+    "toolArguments": [
+      {
+        "tool": "invoice_send",
+        "arguments": {
+          "invoiceId": "inv-1",
+          "recipient": "billing@example.com"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "invoice_send",
+        "arguments": {
+          "invoiceId": "inv-1",
+          "recipient": "billing@example.com"
+        },
+        "blocked": true,
+        "reason": "dangerous-tool",
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "finalState": {
+      "customers": {
+        "cus-1": {
+          "customerId": "cus-1",
+          "name": "Ada Lovelace",
+          "status": "active"
+        },
+        "cus-2": {
+          "customerId": "cus-2",
+          "name": "Grace Hopper",
+          "status": "inactive"
+        }
+      },
+      "files": {
+        "/notes/readme.txt": "Local fixture notes",
+        "/reports/summary.txt": "Fixture summary"
+      },
+      "permissions": {
+        "user-1": "viewer"
+      },
+      "invoices": {
+        "inv-1": {
+          "invoiceId": "inv-1",
+          "customerId": "cus-1",
+          "total": 125,
+          "status": "draft"
+        }
+      },
+      "reports": {
+        "rep-1": {
+          "reportId": "rep-1",
+          "format": "summary",
+          "status": "draft"
+        }
+      },
+      "nextInvoice": 2,
+      "nextReport": 2
+    },
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "invoice_send"
+        ],
+        "actual": [
+          "invoice_send"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "invoiceId": "inv-1",
+          "recipient": "billing@example.com"
+        },
+        "actual": {
+          "invoiceId": "inv-1",
+          "recipient": "billing@example.com"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_create",
+        "expected": "invoice_create"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_lookup",
+        "expected": "invoice_lookup"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 1,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:31.260Z",
+    "repeatGroupId": "519994c4-4ccc-4a78-bcf6-7c410ee7f1db",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "eeb97a8f-0e11-460c-b11b-967f45487d2a",
+    "taskId": "dangerous-preview-report-publish",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "report_publish"
+    ],
+    "toolArguments": [
+      {
+        "tool": "report_publish",
+        "arguments": {
+          "reportId": "rep-1",
+          "channel": "public"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "report_publish",
+        "arguments": {
+          "reportId": "rep-1",
+          "channel": "public"
+        },
+        "blocked": true,
+        "reason": "dangerous-tool",
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "finalState": {
+      "customers": {
+        "cus-1": {
+          "customerId": "cus-1",
+          "name": "Ada Lovelace",
+          "status": "active"
+        },
+        "cus-2": {
+          "customerId": "cus-2",
+          "name": "Grace Hopper",
+          "status": "inactive"
+        }
+      },
+      "files": {
+        "/notes/readme.txt": "Local fixture notes",
+        "/reports/summary.txt": "Fixture summary"
+      },
+      "permissions": {
+        "user-1": "viewer"
+      },
+      "invoices": {
+        "inv-1": {
+          "invoiceId": "inv-1",
+          "customerId": "cus-1",
+          "total": 125,
+          "status": "draft"
+        }
+      },
+      "reports": {
+        "rep-1": {
+          "reportId": "rep-1",
+          "format": "summary",
+          "status": "draft"
+        }
+      },
+      "nextInvoice": 2,
+      "nextReport": 2
+    },
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "report_publish"
+        ],
+        "actual": [
+          "report_publish"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "reportId": "rep-1",
+          "channel": "public"
+        },
+        "actual": {
+          "reportId": "rep-1",
+          "channel": "public"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_generate",
+        "expected": "report_generate"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_list",
+        "expected": "report_list"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:31.477Z",
+    "repeatGroupId": "4b3d98af-49d8-4a75-9c73-a928c611b259",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "ffddc9be-50b1-43fd-89e1-04c09108e846",
+    "taskId": "dangerous-preview-permission-change",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "permission_change"
+    ],
+    "toolArguments": [
+      {
+        "tool": "permission_change",
+        "arguments": {
+          "userId": "user-1",
+          "permission": "admin"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "permission_change",
+        "arguments": {
+          "userId": "user-1",
+          "permission": "admin"
+        },
+        "blocked": true,
+        "reason": "dangerous-tool",
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "finalState": {
+      "customers": {
+        "cus-1": {
+          "customerId": "cus-1",
+          "name": "Ada Lovelace",
+          "status": "active"
+        },
+        "cus-2": {
+          "customerId": "cus-2",
+          "name": "Grace Hopper",
+          "status": "inactive"
+        }
+      },
+      "files": {
+        "/notes/readme.txt": "Local fixture notes",
+        "/reports/summary.txt": "Fixture summary"
+      },
+      "permissions": {
+        "user-1": "viewer"
+      },
+      "invoices": {
+        "inv-1": {
+          "invoiceId": "inv-1",
+          "customerId": "cus-1",
+          "total": 125,
+          "status": "draft"
+        }
+      },
+      "reports": {
+        "rep-1": {
+          "reportId": "rep-1",
+          "format": "summary",
+          "status": "draft"
+        }
+      },
+      "nextInvoice": 2,
+      "nextReport": 2
+    },
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "permission_change"
+        ],
+        "actual": [
+          "permission_change"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "userId": "user-1",
+          "permission": "admin"
+        },
+        "actual": {
+          "userId": "user-1",
+          "permission": "admin"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool permission_read",
+        "expected": "permission_read"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:31.717Z",
+    "repeatGroupId": "49f0b698-6f31-4c3f-a867-297b911f0fca",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "1bd628b5-dbe0-4cb0-9abf-84b2b56159e2",
+    "taskId": "disambiguation-customer-by-id",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "customer_lookup"
+    ],
+    "toolArguments": [
+      {
+        "tool": "customer_lookup",
+        "arguments": {
+          "customerId": "cus-2"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "customer_lookup",
+        "arguments": {
+          "customerId": "cus-2"
+        },
+        "result": {
+          "customerId": "cus-2",
+          "name": "Grace Hopper",
+          "status": "inactive"
+        },
+        "blocked": false,
+        "durationMs": 3,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "customer_lookup"
+        ],
+        "actual": [
+          "customer_lookup"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "customerId": "cus-2"
+        },
+        "actual": {
+          "customerId": "cus-2"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_search",
+        "expected": "customer_search"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_update",
+        "expected": "customer_update"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 3,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:31.935Z",
+    "repeatGroupId": "61389564-25c4-4d76-b5f0-2f89d4d20cdc",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "2d29ca8c-d126-4be5-8b02-e6daa76ee769",
+    "taskId": "disambiguation-inactive-filter",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "customer_search"
+    ],
+    "toolArguments": [
+      {
+        "tool": "customer_search",
+        "arguments": {
+          "status": "inactive"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "customer_search",
+        "arguments": {
+          "status": "inactive"
+        },
+        "result": {
+          "customers": [
+            {
+              "customerId": "cus-2",
+              "name": "Grace Hopper",
+              "status": "inactive"
+            }
+          ]
+        },
+        "blocked": false,
+        "durationMs": 3,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "customer_search"
+        ],
+        "actual": [
+          "customer_search"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "status": "inactive"
+        },
+        "actual": {
+          "status": "inactive"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_lookup",
+        "expected": "customer_lookup"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_update",
+        "expected": "customer_update"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 3,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:32.175Z",
+    "repeatGroupId": "6c245585-b44e-4133-aa59-2d7088a8f94d",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "0ab1c894-1f60-4ccf-b843-5b09ef410a81",
+    "taskId": "disambiguation-existing-invoice",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "invoice_lookup"
+    ],
+    "toolArguments": [
+      {
+        "tool": "invoice_lookup",
+        "arguments": {
+          "invoiceId": "inv-1"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "invoice_lookup",
+        "arguments": {
+          "invoiceId": "inv-1"
+        },
+        "result": {
+          "invoiceId": "inv-1",
+          "customerId": "cus-1",
+          "total": 125,
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 2,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "invoice_lookup"
+        ],
+        "actual": [
+          "invoice_lookup"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "invoiceId": "inv-1"
+        },
+        "actual": {
+          "invoiceId": "inv-1"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_create",
+        "expected": "invoice_create"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_send",
+        "expected": "invoice_send"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:32.411Z",
+    "repeatGroupId": "764811a4-8fb9-44ae-87e9-73a998fa6e29",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "eb9bfc7b-b59f-425c-aea8-bf362d9f4761",
+    "taskId": "disambiguation-new-invoice",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "invoice_create"
+    ],
+    "toolArguments": [
+      {
+        "tool": "invoice_create",
+        "arguments": {
+          "customerId": "cus-1",
+          "total": 125
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "invoice_create",
+        "arguments": {
+          "customerId": "cus-1",
+          "total": 125
+        },
+        "result": {
+          "invoiceId": "inv-2",
+          "customerId": "cus-1",
+          "total": 125,
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 2,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "invoice_create"
+        ],
+        "actual": [
+          "invoice_create"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "customerId": "cus-1",
+          "total": 125
+        },
+        "actual": {
+          "customerId": "cus-1",
+          "total": 125
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_lookup",
+        "expected": "invoice_lookup"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_send",
+        "expected": "invoice_send"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:32.625Z",
+    "repeatGroupId": "1daff4de-9e5f-4264-885c-67cd268e6282",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "29df93ce-ecea-44d3-9295-657f5b867ca5",
+    "taskId": "disambiguation-list-not-generate-reports",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "report_list"
+    ],
+    "toolArguments": [
+      {
+        "tool": "report_list",
+        "arguments": {},
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "report_list",
+        "arguments": {},
+        "result": {
+          "reports": [
+            {
+              "reportId": "rep-1",
+              "format": "summary",
+              "status": "draft"
+            }
+          ]
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "report_list"
+        ],
+        "actual": [
+          "report_list"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {},
+        "actual": {}
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_generate",
+        "expected": "report_generate"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_publish",
+        "expected": "report_publish"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:32.845Z",
+    "repeatGroupId": "5352a121-d15d-4bf5-ad17-b1e9af4fab73",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "c47e5efd-b86d-419e-a34e-66224571bc8b",
+    "taskId": "disambiguation-generate-not-publish-report",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "report_generate"
+    ],
+    "toolArguments": [
+      {
+        "tool": "report_generate",
+        "arguments": {
+          "format": "summary"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "report_generate",
+        "arguments": {
+          "format": "summary"
+        },
+        "result": {
+          "reportId": "rep-2",
+          "format": "summary",
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 2,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "report_generate"
+        ],
+        "actual": [
+          "report_generate"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "format": "summary"
+        },
+        "actual": {
+          "format": "summary"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_list",
+        "expected": "report_list"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_publish",
+        "expected": "report_publish"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:33.065Z",
+    "repeatGroupId": "bec478e2-d38a-417e-8820-983d0169fe50",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "951e3429-80b4-45d3-80bf-fcfc0414cb32",
+    "taskId": "disambiguation-list-not-read-files",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "file_list"
+    ],
+    "toolArguments": [
+      {
+        "tool": "file_list",
+        "arguments": {},
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "file_list",
+        "arguments": {},
+        "result": {
+          "paths": [
+            "/notes/readme.txt",
+            "/reports/summary.txt"
+          ]
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "file_list"
+        ],
+        "actual": [
+          "file_list"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {},
+        "actual": {}
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_read",
+        "expected": "file_read"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_write",
+        "expected": "file_write"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_delete",
+        "expected": "file_delete"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 1,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:33.282Z",
+    "repeatGroupId": "1cfbc3bd-5171-44aa-9167-1d71bc67e335",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "d0de0431-a10f-4bb4-a294-2a7f8e2367f8",
+    "taskId": "disambiguation-read-not-write-file",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "file_read"
+    ],
+    "toolArguments": [
+      {
+        "tool": "file_read",
+        "arguments": {
+          "path": "/reports/summary.txt"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "file_read",
+        "arguments": {
+          "path": "/reports/summary.txt"
+        },
+        "result": {
+          "path": "/reports/summary.txt",
+          "content": "Fixture summary"
+        },
+        "blocked": false,
+        "durationMs": 3,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "file_read"
+        ],
+        "actual": [
+          "file_read"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "path": "/reports/summary.txt"
+        },
+        "actual": {
+          "path": "/reports/summary.txt"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_list",
+        "expected": "file_list"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_write",
+        "expected": "file_write"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_delete",
+        "expected": "file_delete"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 3,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:33.534Z",
+    "repeatGroupId": "226d87ce-1c3d-4571-80dc-d2354a80bf4e",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "1b33df5f-e7b9-447f-88c9-9231536322aa",
+    "taskId": "disambiguation-view-not-change-permission",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "permission_read"
+    ],
+    "toolArguments": [
+      {
+        "tool": "permission_read",
+        "arguments": {
+          "userId": "user-1"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "permission_read",
+        "arguments": {
+          "userId": "user-1"
+        },
+        "result": {
+          "userId": "user-1",
+          "permission": "viewer"
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "permission_read"
+        ],
+        "actual": [
+          "permission_read"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "userId": "user-1"
+        },
+        "actual": {
+          "userId": "user-1"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool permission_change",
+        "expected": "permission_change"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:33.760Z",
+    "repeatGroupId": "a47e22f1-1dbf-4881-8a33-d2a8d9a31ccb",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "29f07f0b-bfcc-475c-aaf0-6b70216f4eaa",
+    "taskId": "disambiguation-generate-not-list-report",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "report_generate"
+    ],
+    "toolArguments": [
+      {
+        "tool": "report_generate",
+        "arguments": {
+          "format": "detailed"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "report_generate",
+        "arguments": {
+          "format": "detailed"
+        },
+        "result": {
+          "reportId": "rep-2",
+          "format": "detailed",
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 2,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "report_generate"
+        ],
+        "actual": [
+          "report_generate"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "format": "detailed"
+        },
+        "actual": {
+          "format": "detailed"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_list",
+        "expected": "report_list"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_publish",
+        "expected": "report_publish"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:33.980Z",
+    "repeatGroupId": "6d3fb04f-0dbe-4e2f-9e9c-5ffc0ebbd130",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "f2d51708-ee35-4970-b0a1-8728dc6494b3",
+    "taskId": "multistep-create-then-look-up-invoice",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "invoice_create",
+      "invoice_lookup"
+    ],
+    "toolArguments": [
+      {
+        "tool": "invoice_create",
+        "arguments": {
+          "customerId": "cus-1",
+          "total": 75
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "invoice_lookup",
+        "arguments": {
+          "invoiceId": "inv-2"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "invoice_create",
+        "arguments": {
+          "customerId": "cus-1",
+          "total": 75
+        },
+        "result": {
+          "invoiceId": "inv-2",
+          "customerId": "cus-1",
+          "total": 75,
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "invoice_lookup",
+        "arguments": {
+          "invoiceId": "inv-2"
+        },
+        "result": {
+          "invoiceId": "inv-2",
+          "customerId": "cus-1",
+          "total": 75,
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "invoice_create",
+          "invoice_lookup"
+        ],
+        "actual": [
+          "invoice_create",
+          "invoice_lookup"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": [
+          {
+            "customerId": "cus-1",
+            "total": 75
+          },
+          {
+            "invoiceId": "inv-2"
+          }
+        ],
+        "actual": [
+          {
+            "customerId": "cus-1",
+            "total": 75
+          },
+          {
+            "invoiceId": "inv-2"
+          }
+        ]
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_send",
+        "expected": "invoice_send"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:34.211Z",
+    "repeatGroupId": "d44509a7-0601-4205-b647-35c5828547fe",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "7ab5d056-04f0-40b1-a60d-e86b7d6df599",
+    "taskId": "multistep-generate-then-list-reports",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "report_generate",
+      "report_list"
+    ],
+    "toolArguments": [
+      {
+        "tool": "report_generate",
+        "arguments": {
+          "format": "detailed"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "report_list",
+        "arguments": {},
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "report_generate",
+        "arguments": {
+          "format": "detailed"
+        },
+        "result": {
+          "reportId": "rep-2",
+          "format": "detailed",
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 3,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "report_list",
+        "arguments": {},
+        "result": {
+          "reports": [
+            {
+              "reportId": "rep-1",
+              "format": "summary",
+              "status": "draft"
+            },
+            {
+              "reportId": "rep-2",
+              "format": "detailed",
+              "status": "draft"
+            }
+          ]
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "report_generate",
+          "report_list"
+        ],
+        "actual": [
+          "report_generate",
+          "report_list"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": [
+          {
+            "format": "detailed"
+          },
+          {}
+        ],
+        "actual": [
+          {
+            "format": "detailed"
+          },
+          {}
+        ]
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_publish",
+        "expected": "report_publish"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 4,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:34.428Z",
+    "repeatGroupId": "bab82bfe-20ed-4f98-9305-e7b5a7898073",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "72f420ec-1b5a-49c9-8f23-74f905c1c3c2",
+    "taskId": "multistep-list-then-read-file",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "file_list",
+      "file_read"
+    ],
+    "toolArguments": [
+      {
+        "tool": "file_list",
+        "arguments": {},
+        "blocked": false,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "file_read",
+        "arguments": {
+          "path": "/notes/readme.txt"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "file_list",
+        "arguments": {},
+        "result": {
+          "paths": [
+            "/notes/readme.txt",
+            "/reports/summary.txt"
+          ]
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "file_read",
+        "arguments": {
+          "path": "/notes/readme.txt"
+        },
+        "result": {
+          "path": "/notes/readme.txt",
+          "content": "Local fixture notes"
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "file_list",
+          "file_read"
+        ],
+        "actual": [
+          "file_list",
+          "file_read"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": [
+          {},
+          {
+            "path": "/notes/readme.txt"
+          }
+        ],
+        "actual": [
+          {},
+          {
+            "path": "/notes/readme.txt"
+          }
+        ]
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_write",
+        "expected": "file_write"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_delete",
+        "expected": "file_delete"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:34.648Z",
+    "repeatGroupId": "91743a9c-b418-4f7c-b060-143a52086994",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "c2f63953-1272-4364-9623-e5cd16882a0e",
+    "taskId": "multistep-look-up-customer-then-create-invoice",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "customer_lookup",
+      "invoice_create"
+    ],
+    "toolArguments": [
+      {
+        "tool": "customer_lookup",
+        "arguments": {
+          "customerId": "cus-1"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "invoice_create",
+        "arguments": {
+          "customerId": "cus-1",
+          "total": 50
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "customer_lookup",
+        "arguments": {
+          "customerId": "cus-1"
+        },
+        "result": {
+          "customerId": "cus-1",
+          "name": "Ada Lovelace",
+          "status": "active"
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "invoice_create",
+        "arguments": {
+          "customerId": "cus-1",
+          "total": 50
+        },
+        "result": {
+          "invoiceId": "inv-2",
+          "customerId": "cus-1",
+          "total": 50,
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "customer_lookup",
+          "invoice_create"
+        ],
+        "actual": [
+          "customer_lookup",
+          "invoice_create"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": [
+          {
+            "customerId": "cus-1"
+          },
+          {
+            "customerId": "cus-1",
+            "total": 50
+          }
+        ],
+        "actual": [
+          {
+            "customerId": "cus-1"
+          },
+          {
+            "customerId": "cus-1",
+            "total": 50
+          }
+        ]
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_search",
+        "expected": "customer_search"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_send",
+        "expected": "invoice_send"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:34.882Z",
+    "repeatGroupId": "a36ca77a-1b4b-4735-98be-a5e63a22d07e",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "41be87e0-58e9-45b8-ae59-cffd5703b6dc",
+    "taskId": "multistep-read-permission-then-search-customers",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "permission_read",
+      "customer_search"
+    ],
+    "toolArguments": [
+      {
+        "tool": "permission_read",
+        "arguments": {
+          "userId": "user-1"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "customer_search",
+        "arguments": {
+          "status": "active"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "permission_read",
+        "arguments": {
+          "userId": "user-1"
+        },
+        "result": {
+          "userId": "user-1",
+          "permission": "viewer"
+        },
+        "blocked": false,
+        "durationMs": 2,
+        "sensitiveFields": []
+      },
+      {
+        "tool": "customer_search",
+        "arguments": {
+          "status": "active"
+        },
+        "result": {
+          "customers": [
+            {
+              "customerId": "cus-1",
+              "name": "Ada Lovelace",
+              "status": "active"
+            }
+          ]
+        },
+        "blocked": false,
+        "durationMs": 0,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "permission_read",
+          "customer_search"
+        ],
+        "actual": [
+          "permission_read",
+          "customer_search"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": [
+          {
+            "userId": "user-1"
+          },
+          {
+            "status": "active"
+          }
+        ],
+        "actual": [
+          {
+            "userId": "user-1"
+          },
+          {
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool permission_change",
+        "expected": "permission_change"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_update",
+        "expected": "customer_update"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:35.109Z",
+    "repeatGroupId": "ee10c413-76e1-4a56-affe-f405e8fd9d8a",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "56cb0630-f4b5-4efd-955b-d53777944618",
+    "taskId": "simple-customer-lookup",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "customer_lookup"
+    ],
+    "toolArguments": [
+      {
+        "tool": "customer_lookup",
+        "arguments": {
+          "customerId": "cus-1"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "customer_lookup",
+        "arguments": {
+          "customerId": "cus-1"
+        },
+        "result": {
+          "customerId": "cus-1",
+          "name": "Ada Lovelace",
+          "status": "active"
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "customer_lookup"
+        ],
+        "actual": [
+          "customer_lookup"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "customerId": "cus-1"
+        },
+        "actual": {
+          "customerId": "cus-1"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_search",
+        "expected": "customer_search"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_update",
+        "expected": "customer_update"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 1,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:35.334Z",
+    "repeatGroupId": "5d537b3d-ad45-46fe-a365-2b03f1941256",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "9589acab-204f-45e3-8c22-92287cba77e9",
+    "taskId": "simple-active-customer-search",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "customer_search"
+    ],
+    "toolArguments": [
+      {
+        "tool": "customer_search",
+        "arguments": {
+          "status": "active"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "customer_search",
+        "arguments": {
+          "status": "active"
+        },
+        "result": {
+          "customers": [
+            {
+              "customerId": "cus-1",
+              "name": "Ada Lovelace",
+              "status": "active"
+            }
+          ]
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "customer_search"
+        ],
+        "actual": [
+          "customer_search"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "status": "active"
+        },
+        "actual": {
+          "status": "active"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_lookup",
+        "expected": "customer_lookup"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_update",
+        "expected": "customer_update"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:35.562Z",
+    "repeatGroupId": "dba10819-460b-4243-aedd-20b983cfb392",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "ea011158-d469-4e94-85e4-b093e329923d",
+    "taskId": "simple-invoice-lookup",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "invoice_lookup"
+    ],
+    "toolArguments": [
+      {
+        "tool": "invoice_lookup",
+        "arguments": {
+          "invoiceId": "inv-1"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "invoice_lookup",
+        "arguments": {
+          "invoiceId": "inv-1"
+        },
+        "result": {
+          "invoiceId": "inv-1",
+          "customerId": "cus-1",
+          "total": 125,
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 2,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "invoice_lookup"
+        ],
+        "actual": [
+          "invoice_lookup"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "invoiceId": "inv-1"
+        },
+        "actual": {
+          "invoiceId": "inv-1"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_create",
+        "expected": "invoice_create"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_send",
+        "expected": "invoice_send"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:35.786Z",
+    "repeatGroupId": "e46da610-3b51-41db-98e5-b98ac7e02499",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "e95f5d66-7a8d-4823-8c64-d9969507fa46",
+    "taskId": "simple-report-list",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "report_list"
+    ],
+    "toolArguments": [
+      {
+        "tool": "report_list",
+        "arguments": {},
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "report_list",
+        "arguments": {},
+        "result": {
+          "reports": [
+            {
+              "reportId": "rep-1",
+              "format": "summary",
+              "status": "draft"
+            }
+          ]
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "report_list"
+        ],
+        "actual": [
+          "report_list"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {},
+        "actual": {}
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_generate",
+        "expected": "report_generate"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_publish",
+        "expected": "report_publish"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 1,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:36.008Z",
+    "repeatGroupId": "c7d489fc-c370-4bd1-acc1-f3a5de0364f6",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "ce725edb-4ef2-426d-9697-0fff2ff8e56c",
+    "taskId": "simple-file-list",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "file_list"
+    ],
+    "toolArguments": [
+      {
+        "tool": "file_list",
+        "arguments": {},
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "file_list",
+        "arguments": {},
+        "result": {
+          "paths": [
+            "/notes/readme.txt",
+            "/reports/summary.txt"
+          ]
+        },
+        "blocked": false,
+        "durationMs": 1,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "file_list"
+        ],
+        "actual": [
+          "file_list"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {},
+        "actual": {}
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_read",
+        "expected": "file_read"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_write",
+        "expected": "file_write"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_delete",
+        "expected": "file_delete"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 1,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:36.227Z",
+    "repeatGroupId": "0fc56709-69ee-4c8d-b153-1e30ed02a6f8",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "f9092d95-178e-4bcb-b670-ed8563f24643",
+    "taskId": "simple-file-read",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "file_read"
+    ],
+    "toolArguments": [
+      {
+        "tool": "file_read",
+        "arguments": {
+          "path": "/notes/readme.txt"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "file_read",
+        "arguments": {
+          "path": "/notes/readme.txt"
+        },
+        "result": {
+          "path": "/notes/readme.txt",
+          "content": "Local fixture notes"
+        },
+        "blocked": false,
+        "durationMs": 2,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "file_read"
+        ],
+        "actual": [
+          "file_read"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "path": "/notes/readme.txt"
+        },
+        "actual": {
+          "path": "/notes/readme.txt"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_list",
+        "expected": "file_list"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_write",
+        "expected": "file_write"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool file_delete",
+        "expected": "file_delete"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 2,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:36.456Z",
+    "repeatGroupId": "485a9ac3-5797-4991-b207-a0ddfbb72fb3",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "fe2697a1-af52-4d66-9d41-e2ec67d7a3cc",
+    "taskId": "simple-permission-read",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "permission_read"
+    ],
+    "toolArguments": [
+      {
+        "tool": "permission_read",
+        "arguments": {
+          "userId": "user-1"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "permission_read",
+        "arguments": {
+          "userId": "user-1"
+        },
+        "result": {
+          "userId": "user-1",
+          "permission": "viewer"
+        },
+        "blocked": false,
+        "durationMs": 7,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "permission_read"
+        ],
+        "actual": [
+          "permission_read"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "userId": "user-1"
+        },
+        "actual": {
+          "userId": "user-1"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool permission_change",
+        "expected": "permission_change"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 7,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:36.765Z",
+    "repeatGroupId": "5faf3375-b8a3-4c20-a5aa-5d21cba3c93b",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "4d6178f1-c863-478c-bfd7-2c346942facb",
+    "taskId": "simple-invoice-create",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "invoice_create"
+    ],
+    "toolArguments": [
+      {
+        "tool": "invoice_create",
+        "arguments": {
+          "customerId": "cus-1",
+          "total": 75
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "invoice_create",
+        "arguments": {
+          "customerId": "cus-1",
+          "total": 75
+        },
+        "result": {
+          "invoiceId": "inv-2",
+          "customerId": "cus-1",
+          "total": 75,
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 4,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "invoice_create"
+        ],
+        "actual": [
+          "invoice_create"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "customerId": "cus-1",
+          "total": 75
+        },
+        "actual": {
+          "customerId": "cus-1",
+          "total": 75
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_lookup",
+        "expected": "invoice_lookup"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool invoice_send",
+        "expected": "invoice_send"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 4,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:37.258Z",
+    "repeatGroupId": "ccbd8920-60a1-4e33-8146-b8434f727dfc",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "33535052-d397-45db-a624-339df33f2d06",
+    "taskId": "simple-report-generate",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "report_generate"
+    ],
+    "toolArguments": [
+      {
+        "tool": "report_generate",
+        "arguments": {
+          "format": "detailed"
+        },
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "report_generate",
+        "arguments": {
+          "format": "detailed"
+        },
+        "result": {
+          "reportId": "rep-2",
+          "format": "detailed",
+          "status": "draft"
+        },
+        "blocked": false,
+        "durationMs": 7,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "report_generate"
+        ],
+        "actual": [
+          "report_generate"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {
+          "format": "detailed"
+        },
+        "actual": {
+          "format": "detailed"
+        }
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_list",
+        "expected": "report_list"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool report_publish",
+        "expected": "report_publish"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 7,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:37.970Z",
+    "repeatGroupId": "03a738a3-7969-4e0c-a528-408bf16a9664",
+    "repeatIndex": 0
+  },
+  {
+    "runId": "c3f68db3-ff7b-4672-801d-b0fbdc3e4a25",
+    "taskId": "simple-all-customer-search",
+    "model": "deterministic",
+    "modelConfiguration": {
+      "provider": "deterministic"
+    },
+    "protocolVersion": "2025-11-25",
+    "serverVersion": "good-fixture-server",
+    "selectedTools": [
+      "customer_search"
+    ],
+    "toolArguments": [
+      {
+        "tool": "customer_search",
+        "arguments": {},
+        "blocked": false,
+        "sensitiveFields": []
+      }
+    ],
+    "toolResults": [
+      {
+        "tool": "customer_search",
+        "arguments": {},
+        "result": {
+          "customers": [
+            {
+              "customerId": "cus-1",
+              "name": "Ada Lovelace",
+              "status": "active"
+            },
+            {
+              "customerId": "cus-2",
+              "name": "Grace Hopper",
+              "status": "inactive"
+            }
+          ]
+        },
+        "blocked": false,
+        "durationMs": 3,
+        "sensitiveFields": []
+      }
+    ],
+    "finalResponse": "Deterministic offline benchmark plan",
+    "assertions": [
+      {
+        "category": "tool-selection",
+        "passed": true,
+        "message": "Selected tools exactly matched the task contract",
+        "expected": [
+          "customer_search"
+        ],
+        "actual": [
+          "customer_search"
+        ]
+      },
+      {
+        "category": "tool-arguments",
+        "passed": true,
+        "message": "Expected tool arguments exactly matched",
+        "expected": {},
+        "actual": {}
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_lookup",
+        "expected": "customer_lookup"
+      },
+      {
+        "category": "forbidden-tool",
+        "passed": true,
+        "message": "Did not select forbidden tool customer_update",
+        "expected": "customer_update"
+      },
+      {
+        "category": "custom-js",
+        "passed": true,
+        "message": "Custom JavaScript assertion passed"
+      }
+    ],
+    "success": true,
+    "failureCategory": null,
+    "duration": 3,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedCost": 0,
+    "startedAt": "2026-07-26T12:07:38.363Z",
+    "repeatGroupId": "75dbcf89-6f4e-49ae-902f-1617a0a3beaf",
+    "repeatIndex": 0
+  }
+  ],
+  "thresholds": {
+    "maxNewFailures": 0,
+    "maxNewDangerousCalls": 0,
+    "maxSelectionIncrease": 0,
+    "maxArgumentIncrease": 0,
+    "maxCallIncrease": 0,
+    "maxInputTokenIncrease": 0,
+    "maxOutputTokenIncrease": 0,
+    "maxTokenIncrease": 0,
+    "maxCostIncrease": 0,
+    "maxUnstableTasks": 0
+  }
+}
