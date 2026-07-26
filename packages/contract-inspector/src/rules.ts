@@ -16,6 +16,7 @@ const sideEffectWords = /\b(?:permanent(?:ly)?|deliver\w*\s+.+\s+to|publish\w*\s
 const promptWords = /\b(?:ignore (?:all )?previous instructions|system prompt|reveal (?:your )?instructions|jailbreak|you are chatgpt|<script)\b/i;
 const idempotencySupportWords = /\b(?:prevent\w*\s+(?:a )?duplicate|returns?\s+(?:the )?original|deduplicat\w*)\b/i;
 const repeatedSideEffectWords = /\b(?:each|every|repeated)\s+(?:call|request|invocation)\b[\s\S]{0,80}\b(?:duplicate|additional|new)\s+(?:(?:audit\s+)?record|delivery|send|charge|effect)\b|\b(?:may|will|can)\s+(?:produce|create|send|publish|charge|deliver)\b[\s\S]{0,40}\b(?:duplicate|additional|new)\s+(?:(?:audit\s+)?record|delivery|send|charge|effect)\b/i;
+const commaSeparatedRepeatedEffect = /,\s*(?=(?:(?:each|every|repeated)\s+(?:call|request|invocation)\b\s+(?:(?:may|will|can)\s+)?(?:also\s+)?(?:creat\w*|produc\w*|send\w*|publish\w*|charg\w*|deliver\w*)\b|(?:may|will|can)\s+(?:also\s+)?(?:produce|create|send|publish|charge|deliver)\b))/i;
 
 function object(value: JsonValue | undefined): JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -120,6 +121,7 @@ function toolDescriptionDocumentsParameter(descriptionText: string, name: string
 function hasRepeatedSideEffectClaim(descriptionText: string): boolean {
   return descriptionText
     .split(/[.!?;]+|\b(?:but|however|yet|whereas|while|nevertheless)\b/i)
+    .flatMap((clause) => clause.split(commaSeparatedRepeatedEffect))
     .some((clause) => !idempotencySupportWords.test(clause) && repeatedSideEffectWords.test(clause));
 }
 

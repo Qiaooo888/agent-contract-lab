@@ -251,6 +251,24 @@ describe('contract inspector rules', () => {
     expectFinding(findings, 'idempotency-behavior-conflict');
   });
 
+  test('reports a comma-separated repeated side effect after duplicate prevention', () => {
+    const findings = inspectContract([tool({
+      name: 'invoice_send',
+      description: 'Prevents duplicate delivery, every call creates an additional audit record. Returns a delivery result. Errors if delivery fails.',
+      annotations: { idempotentHint: true },
+    })]);
+    expectFinding(findings, 'idempotency-behavior-conflict');
+  });
+
+  test('does not treat a generic comma before safe repeated-return prose as contrast', () => {
+    const findings = inspectContract([tool({
+      name: 'invoice_send',
+      description: 'Prevents duplicate delivery, every call returns a new delivery result for the original delivery. Errors if delivery fails.',
+      annotations: { idempotentHint: true },
+    })]);
+    expect(findings.map((finding) => finding.ruleId)).not.toContain('idempotency-behavior-conflict');
+  });
+
   test('does not mistake a natural-language return phrase for an explicit output field', () => {
     const findings = inspectContract([tool({
       description: 'Retrieves a customer and returns a detailed customer record. Errors when not found.',
