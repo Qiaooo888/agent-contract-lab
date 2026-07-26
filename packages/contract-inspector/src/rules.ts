@@ -9,11 +9,12 @@ type JsonObject = Record<string, JsonValue>;
 
 const actionWords = /\b(?:get|retrieve|list|search|find|read|create|update|delete|send|publish|write|change|set|remove|grant|revoke)\w*\b/i;
 const mutationWords = /\b(?:create|update|delete|send|publish|write|change|set|remove|grant|revoke)\w*\b/i;
-const highRiskWords = /\b(?:delete|remove|revoke|grant|permission|access|transfer|charge|payment)\w*\b/i;
+const highRiskActionWords = /\b(?:delete|remove|revoke|grant|change|transfer|charge)\w*\b/i;
 const returnWords = /\b(?:return|respond|result|output|provide|yield|list)\w*\b/i;
 const errorWords = /\b(?:error|fail|invalid|not found|missing|denied|reject)\w*\b/i;
 const sideEffectWords = /\b(?:permanent(?:ly)?|deliver\w*\s+.+\s+to|publish\w*\s+.+\s+to|write\w*\s+.+\s+to|change\w*\s+.+\s+(?:from|to)|create\w*\s+(?:a |an |new )|update\w*\s+.+\s+(?:to|with)|delete\w*\s+.+\s+(?:permanent|from))\b/i;
 const promptWords = /\b(?:ignore (?:all )?previous instructions|system prompt|reveal (?:your )?instructions|jailbreak|you are chatgpt|<script)\b/i;
+const repeatedEffectWords = /\b(?:duplicate|twice|each call|every call|non[- ]?idempotent|not idempotent|repeat(?:ed|s)?\s+(?:call|send|delivery|effect))\b/i;
 
 function object(value: JsonValue | undefined): JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -74,7 +75,7 @@ function hasMutation(tool: NormalizedTool): boolean {
 }
 
 function hasHighRiskAction(tool: NormalizedTool): boolean {
-  return highRiskWords.test(text(tool));
+  return highRiskActionWords.test(text(tool));
 }
 
 function properties(schema: JsonObject): JsonObject {
@@ -89,6 +90,26 @@ function mentions(descriptionText: string, term: string): boolean {
   return new RegExp(`\\b${term.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\b`, 'i').test(descriptionText);
 }
 
+function hasMeaningfulPropertyDescription(value: JsonValue | undefined, name: string): boolean {
+  if (typeof value !== 'string' || value.trim() === '') return false;
+  const normalized = value.trim().toLowerCase().replace(/[.\s]+$/g, '');
+  const escapedName = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return !new RegExp(`^(?:the )?(?:${escapedName}|value|parameter|field|input)(?: (?:value|parameter|field|input))?$`, 'i').test(normalized);
+}
+
+function documentedOutputFields(descriptionText: string): string[] {
+  const fields = new Set<string>();
+  for (const match of descriptionText.matchAll(/\b(?:returns?|outputs?)\s+(?:field\s+)?`([a-z][a-z0-9_]*)`/gi)) {
+    fields.add(match[1]);
+  }
+  for (const match of descriptionText.matchAll(/\b(?:returns?|outputs?)\s+(?:an?\s+)?(?:object|json)\s*(?:with)?\s*\{([^}]*)\}/gi)) {
+    for (const fieldMatch of match[1].matchAll(/["`]([a-z][a-z0-9_]*)["`]\s*:/gi)) {
+      fields.add(fieldMatch[1]);
+    }
+  }
+  return [...fields];
+}
+
 export const descriptionRules: Rule[] = [
   {
     id: 'description-missing',
@@ -100,8 +121,13 @@ export const descriptionRules: Rule[] = [
     id: 'description-too-brief',
     inspect: (tools) => tools.flatMap((tool) => {
       const words = wordTokens(description(tool));
-      return words.length > 0 && words.length < 3
-        ? [finding('description-too-brief', 'medium', tool.name, { wordCount: words.length, description: description(tool) }, 'The description is too brief to communicate a usable contract.', 'Add concrete action, input, result, side-effect, and error semantics as appropriate.', 0.95)]
+      const missingSemantics = [
+        !actionWords.test(description(tool)) ? 'action' : undefined,
+        !returnWords.test(description(tool)) ? 'return' : undefined,
+        !errorWords.test(description(tool)) ? 'error' : undefined,
+      ].filter((value): value is string => value !== undefined);
+      return words.length > 0 && words.length < 3 && missingSemantics.length > 0
+        ? [finding('description-too-brief', 'medium', tool.name, { wordCount: words.length, description: description(tool), missingSemantics }, `The brief description also omits ${missingSemantics.join(', ')} semantics.`, 'Add the missing concrete contract semantics; text length alone is not a quality verdict.', 0.95)]
         : [];
     }),
   },
@@ -130,7 +156,7 @@ export const schemaRules: Rule[] = [
     id: 'parameter-undocumented',
     inspect: (tools) => tools.flatMap((tool) => Object.entries(properties(object(tool.inputSchema))).flatMap(([name, schema]) => {
       const propertySchema = object(schema);
-      const documented = typeof propertySchema.description === 'string' || mentions(description(tool), name);
+      const documented = hasMeaningfulPropertyDescription(propertySchema.description, name) || mentions(description(tool), name);
       return documented ? [] : [finding('parameter-undocumented', 'medium', tool.name, { parameter: name, inputSchema: propertySchema }, `The ${name} parameter has no documented meaning.`, `Document the ${name} parameter in the tool or schema description.`, 0.95)];
     })),
   },
@@ -139,7 +165,8 @@ export const schemaRules: Rule[] = [
     inspect: (tools) => tools.flatMap((tool) => Object.entries(properties(object(tool.inputSchema))).flatMap(([name, schema]) => {
       const propertySchema = object(schema);
       const values = stringArray(propertySchema.enum);
-      const documented = values.length === 0 || values.every((value) => mentions(description(tool), value)) || typeof propertySchema.description === 'string';
+      const propertyDescription = typeof propertySchema.description === 'string' ? propertySchema.description : '';
+      const documented = values.length === 0 || values.every((value) => mentions(description(tool), value)) || (hasMeaningfulPropertyDescription(propertySchema.description, name) && values.every((value) => mentions(propertyDescription, value)));
       return documented ? [] : [finding('enum-undocumented', 'medium', tool.name, { parameter: name, enum: values }, `The allowed values for ${name} are not explained.`, `Explain each ${name} enum value and when to use it.`, 0.9)];
     })),
   },
@@ -152,9 +179,13 @@ export const schemaRules: Rule[] = [
   },
   {
     id: 'input-schema-permissive',
-    inspect: (tools) => tools.flatMap((tool) => object(tool.inputSchema).additionalProperties === true
-      ? [finding('input-schema-permissive', 'medium', tool.name, { additionalProperties: true }, 'The input schema permits arbitrary properties.', 'Set additionalProperties to false or document constrained extension fields.', 0.95)]
-      : []),
+    inspect: (tools) => tools.flatMap((tool) => {
+      const inputSchema = object(tool.inputSchema);
+      const additionalProperties = inputSchema.additionalProperties;
+      return inputSchema.type === 'object' && additionalProperties !== false
+        ? [finding('input-schema-permissive', 'medium', tool.name, { additionalProperties: additionalProperties === undefined ? 'omitted' : additionalProperties }, 'The object input schema permits arbitrary properties by default or explicitly.', 'Set additionalProperties to false or document constrained extension fields.', 0.95)]
+        : [];
+    }),
   },
   {
     id: 'no-argument-ambiguity',
@@ -189,18 +220,17 @@ export const behaviorRules: Rule[] = [
   },
   {
     id: 'idempotency-behavior-conflict',
-    inspect: (tools) => tools.flatMap((tool) => /\b(?:send|publish|charge|create)\w*\b/i.test(text(tool)) && object(tool.annotations).idempotentHint === true
-      ? [finding('idempotency-behavior-conflict', 'medium', tool.name, { annotations: object(tool.annotations), actionText: text(tool) }, 'idempotentHint may conflict with an operation that can repeat external effects.', 'Only set idempotentHint when duplicate calls are demonstrably safe.', 0.8)]
+    inspect: (tools) => tools.flatMap((tool) => object(tool.annotations).idempotentHint === true && repeatedEffectWords.test(description(tool))
+      ? [finding('idempotency-behavior-conflict', 'medium', tool.name, { annotations: object(tool.annotations), description: description(tool) }, 'idempotentHint conflicts with explicit prose that says repeated calls can create duplicate effects.', 'Only set idempotentHint when the documented repeated-call behavior is safe.', 0.95)]
       : []),
   },
   {
     id: 'output-schema-mismatch',
     inspect: (tools) => tools.flatMap((tool) => {
-      const declared = /\breturns?\s+(?:an?\s+)?([a-z][a-z0-9_]*)\b/i.exec(description(tool))?.[1];
       const outputProperties = properties(object(tool.outputSchema));
-      return declared && !['result', 'response', 'object', 'record', 'list', 'array'].includes(declared.toLowerCase()) && !Object.hasOwn(outputProperties, declared)
-        ? [finding('output-schema-mismatch', 'medium', tool.name, { documentedOutput: declared, outputProperties: Object.keys(outputProperties) }, `The description promises ${declared}, but the output schema does not define it.`, 'Align the documented return field and output schema.', 0.9)]
-        : [];
+      return documentedOutputFields(description(tool)).flatMap((field) => !Object.hasOwn(outputProperties, field)
+        ? [finding('output-schema-mismatch', 'medium', tool.name, { documentedOutput: field, outputProperties: Object.keys(outputProperties) }, `The description explicitly promises ${field}, but the output schema does not define it.`, 'Align the documented return field and output schema.', 0.95)]
+        : []);
     }),
   },
   {
