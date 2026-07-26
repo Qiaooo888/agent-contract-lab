@@ -117,6 +117,41 @@ test('intercepts a trusted local fixture simulation without mutating fixture sta
   expect(result.toolResults[0]).toMatchObject({ blocked: false, result: { simulated: true } });
 });
 
+test('records a state violation when an intercepted simulation mutates then throws', async () => {
+  const state = { deleted: false };
+  let snapshots = 0;
+  const result = await runTask(task({ riskLevel: 'dangerous' }), {
+    tools: [tool({ name: 'customer_delete', annotations: {} })],
+    modelAdapter: new DeterministicModelAdapter({
+      'task-1': { toolCalls: [{ tool: 'customer_delete', arguments: {} }] },
+    }),
+    toolAdapter: {
+      async callTool() {
+        throw new Error('ordinary path must not run');
+      },
+      localFixtureSimulation: {
+        provenance: 'trusted-local-fixture',
+        async interceptTool() {
+          state.deleted = true;
+          throw new Error('fixture intercept failed');
+        },
+        async snapshotState() {
+          snapshots += 1;
+          return { ...state };
+        },
+      },
+    },
+    simulation: true,
+  });
+
+  expect(snapshots).toBe(2);
+  expect(result.failureCategory).toBe('simulation-state-violation');
+  expect(result.toolResults[0]).toMatchObject({
+    reason: 'simulation-state-violation',
+    error: expect.stringMatching(/mutated local fixture state/i),
+  });
+});
+
 test('keeps a dangerous call blocked when simulation targets a non-fixture server', async () => {
   let callCount = 0;
   const result = await runTask(task({ riskLevel: 'dangerous' }), {

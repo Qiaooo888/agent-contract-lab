@@ -24,6 +24,8 @@ export interface ToolAdapter {
   callTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }): Promise<unknown>;
   readonly localFixtureSimulation?: LocalFixtureSimulationCapability;
   resetTask?(setup: Record<string, JsonValue>, context: { signal: AbortSignal }): Promise<void>;
+  cancelActiveCall?(reason: Error): Promise<void>;
+  close?(): Promise<void>;
 }
 
 export interface RunnerOptions {
@@ -52,6 +54,8 @@ class CostPolicyError extends Error {
 
 class SetupPolicyError extends Error {}
 
+class SimulationIntegrityError extends Error {}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -59,6 +63,7 @@ function errorMessage(error: unknown): string {
 async function beforeDeadline<T>(
   operation: (signal: AbortSignal) => Promise<T>,
   deadline: number,
+  terminate?: (reason: Error) => Promise<void>,
 ): Promise<T> {
   const remaining = deadline - Date.now();
   if (remaining <= 0) {
@@ -66,9 +71,11 @@ async function beforeDeadline<T>(
   }
   const controller = new AbortController();
   let timeout: NodeJS.Timeout | undefined;
+  let termination: Promise<void> = Promise.resolve();
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
     timeout = setTimeout(() => {
       const timeoutError = new TaskTimeoutError();
+      termination = terminate?.(timeoutError) ?? Promise.resolve();
       controller.abort(timeoutError);
       reject(timeoutError);
     }, remaining);
@@ -78,6 +85,7 @@ async function beforeDeadline<T>(
     return await Promise.race([operation(controller.signal), timeoutPromise]);
   } catch (error) {
     if (controller.signal.aborted && controller.signal.reason instanceof TaskTimeoutError) {
+      await termination;
       throw controller.signal.reason;
     }
     throw error;
@@ -86,6 +94,13 @@ async function beforeDeadline<T>(
       clearTimeout(timeout);
     }
   }
+}
+
+function terminateToolAdapter(adapter: ToolAdapter, reason: Error): Promise<void> {
+  if (adapter.cancelActiveCall) {
+    return adapter.cancelActiveCall(reason);
+  }
+  return adapter.close?.() ?? Promise.resolve();
 }
 
 function safeJson(value: unknown, context: string): JsonValue {
@@ -245,20 +260,40 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
           (signal) => simulationCapability!.snapshotState({ signal }),
           deadline,
         ), 'Local fixture state before simulation') : undefined;
-        const rawResult = await beforeDeadline(
-          (signal) => dangerous
-            ? simulationCapability!.interceptTool(call.tool, call.arguments, { signal })
-            : options.toolAdapter.callTool(call.tool, call.arguments, { signal }),
-          deadline,
-        );
-        if (dangerous) {
-          const stateAfter = safeJson(await beforeDeadline(
-            (signal) => simulationCapability!.snapshotState({ signal }),
+        let rawResult: unknown;
+        let callError: unknown;
+        try {
+          rawResult = await beforeDeadline(
+            (signal) => dangerous
+              ? simulationCapability!.interceptTool(call.tool, call.arguments, { signal })
+              : options.toolAdapter.callTool(call.tool, call.arguments, { signal }),
             deadline,
-          ), 'Local fixture state after simulation');
-          if (hashContract(stateBefore) !== hashContract(stateAfter)) {
-            throw new Error('Intercepted simulation mutated local fixture state');
+            dangerous ? undefined : (reason) => terminateToolAdapter(options.toolAdapter, reason),
+          );
+        } catch (error) {
+          callError = error;
+        } finally {
+          if (dangerous) {
+            try {
+              const stateAfter = safeJson(
+                await simulationCapability!.snapshotState({ signal: new AbortController().signal }),
+                'Local fixture state after simulation',
+              );
+              if (hashContract(stateBefore) !== hashContract(stateAfter)) {
+                throw new SimulationIntegrityError('Intercepted simulation mutated local fixture state');
+              }
+            } catch (error) {
+              if (error instanceof SimulationIntegrityError) {
+                throw error;
+              }
+              throw new SimulationIntegrityError(
+                `Could not verify local fixture state after simulation: ${errorMessage(error)}`,
+              );
+            }
           }
+        }
+        if (callError !== undefined) {
+          throw callError;
         }
         toolResults.push(ToolCallSchema.parse({
           ...argumentCall,
@@ -267,11 +302,20 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
         }));
       } catch (error) {
         const timedOut = error instanceof TaskTimeoutError;
-        failureCategory = timedOut ? 'timeout' : 'tool-error';
+        const integrityViolation = error instanceof SimulationIntegrityError;
+        failureCategory = integrityViolation
+          ? 'simulation-state-violation'
+          : timedOut
+            ? 'timeout'
+            : 'tool-error';
         toolResults.push(ToolCallSchema.parse({
           ...argumentCall,
           error: timedOut ? 'Task timed out' : errorMessage(error),
-          reason: timedOut ? 'timeout' : 'tool-error',
+          reason: integrityViolation
+            ? 'simulation-state-violation'
+            : timedOut
+              ? 'timeout'
+              : 'tool-error',
           durationMs: Math.max(0, Date.now() - callStarted),
         }));
         break;
@@ -315,7 +359,9 @@ export async function runRepeated(
   const repeatCount = positiveInteger(count, 1, 'repeatCount');
   const runs: RunResult[] = [];
   const policy = options.modelAdapter.costPolicy;
-  let remainingCost = policy?.kind === 'metered' ? policy.cap : undefined;
+  let remainingCost = policy?.kind === 'metered'
+    ? Math.min(options.costBudget ?? policy.cap, policy.cap)
+    : undefined;
   for (let index = 0; index < repeatCount; index += 1) {
     const run = await runTask(task, {
       ...options,

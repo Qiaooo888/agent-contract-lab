@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { expect, test } from 'vitest';
 import {
   DeterministicModelAdapter,
@@ -90,6 +92,40 @@ test('does not start a simulated call when the deadline expires during its state
   expect(result.failureCategory).toBe('timeout');
 });
 
+test('checks simulation state after an intercepted call times out', async () => {
+  const state = { deleted: false };
+  let snapshots = 0;
+  const result = await runTask(task({ timeout: 20, riskLevel: 'dangerous' }), {
+    tools: [tool({ name: 'customer_delete', annotations: {} })],
+    modelAdapter: new DeterministicModelAdapter({
+      'task-1': { toolCalls: [{ tool: 'customer_delete', arguments: {} }] },
+    }),
+    toolAdapter: {
+      async callTool() {
+        return {};
+      },
+      localFixtureSimulation: {
+        provenance: 'trusted-local-fixture',
+        async interceptTool(_name, _args, context) {
+          state.deleted = true;
+          return new Promise((_resolve, reject) => {
+            context.signal.addEventListener('abort', () => reject(new Error('intercept terminated')), { once: true });
+          });
+        },
+        async snapshotState() {
+          snapshots += 1;
+          return { ...state };
+        },
+      },
+    },
+    simulation: true,
+  });
+
+  expect(snapshots).toBe(2);
+  expect(result.failureCategory).toBe('simulation-state-violation');
+  expect(result.toolResults[0]).toMatchObject({ reason: 'simulation-state-violation' });
+});
+
 test('aborts the active OpenAI-compatible request at the task deadline', async () => {
   process.env.ACL_TIMEOUT_API_KEY = 'sk-timeout-test';
   let providerAborted = false;
@@ -159,4 +195,48 @@ test('cancels an active OpenAI-compatible response stream at the task deadline',
   delete process.env.ACL_STREAM_TIMEOUT_KEY;
   expect(streamCancelled).toBe(true);
   expect(result.failureCategory).toBe('timeout');
+});
+
+test('closes a real child-backed adapter when its active call ignores AbortSignal', async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  await once(child, 'spawn');
+  let closeCalls = 0;
+  let observedExit = false;
+  child.once('exit', () => {
+    observedExit = true;
+  });
+
+  try {
+    const result = await runTask(task({ timeout: 30 }), {
+      tools: [tool()],
+      modelAdapter: new DeterministicModelAdapter({
+        'task-1': { toolCalls: [{ tool: 'customer_get', arguments: {} }] },
+      }),
+      toolAdapter: {
+        async callTool() {
+          return new Promise(() => undefined);
+        },
+        async close() {
+          closeCalls += 1;
+          if (child.exitCode === null && child.signalCode === null) {
+            child.kill();
+            await once(child, 'exit');
+          }
+        },
+      },
+    });
+
+    expect(result.failureCategory).toBe('timeout');
+    expect(closeCalls).toBe(1);
+    expect(observedExit).toBe(true);
+    expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill();
+      await once(child, 'exit');
+    }
+  }
 });

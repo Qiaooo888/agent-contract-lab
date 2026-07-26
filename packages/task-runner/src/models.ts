@@ -96,7 +96,7 @@ export class DeterministicModelAdapter implements ModelAdapter {
 }
 
 const environmentVariableName = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const sensitiveQueryName = /(?:api[-_]?key|access[-_]?token|auth|bearer|credential|password|secret|token)/i;
+const sensitiveQueryName = /(?:key|access[-_]?token|auth|bearer|credential|pass(?:word|phrase)?|pwd|secret|token|signature|assertion|jwt|private|session|(?:^|[-_.])sig(?:$|[-_.]))/i;
 
 const ModelBaseUrlSchema = z.string().url().superRefine((value, context) => {
   const url = new URL(value);

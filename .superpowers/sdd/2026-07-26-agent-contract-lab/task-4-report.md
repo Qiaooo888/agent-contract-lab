@@ -164,3 +164,68 @@ exit 0
 - Preflight token count uses UTF-8 request bytes as a conservative upper bound,
   then reconciles against standard provider token usage. Provider usage that is
   absent or invalid fails closed.
+
+## Review fix round 2
+
+### Root causes and RED evidence
+
+- The deadline wrapper aborted a signal but had no adapter lifecycle hook. A
+  real spawned Node child deliberately ignored the signal; `runTask` returned
+  while the child remained active and `close` was never called.
+- Query-secret filtering missed generic `key`, `sig`, signature, private-key,
+  and camel-cased `AWSAccessKeyId` parameter names.
+- Simulation state-after verification followed only a successful interception.
+  Interceptions that mutated then threw or were aborted at the deadline produced
+  only one snapshot and hid the state violation.
+- `runRepeated` initialized its budget from the model policy cap, overwriting a
+  smaller explicit `RunnerOptions.costBudget`; all three plans ran when a 0.5
+  aggregate budget could fund only one 0.3-cost plan.
+
+### GREEN behavior
+
+- `ToolAdapter` now exposes `cancelActiveCall` and `close` lifecycle
+  capabilities. On timeout, the runner aborts the signal and awaits cancellation
+  or closure before returning. The integration test spawns a real child, waits
+  for its `spawn` event, ignores the call signal, and verifies the child `exit`
+  event and exit/signal status were observed before `runTask` completed.
+- Model URL validation conservatively rejects credential-bearing query names,
+  including keys, access-key aliases, signatures, auth/bearer data, passwords,
+  secrets, tokens, assertions, JWTs, private/session values, and earlier
+  credential patterns. Rejected URLs never enter persisted model configuration.
+- Simulation after-state verification is in `finally`, uses a fresh integrity
+  signal after the task deadline, and runs after success, throw, or timeout. A
+  changed or unverifiable state is recorded as
+  `simulation-state-violation`, overriding the less-safe underlying failure.
+- Aggregate repeat budget starts at the minimum of the adapter policy cap and
+  explicit runner budget, then decrements by every completed run cost and stops
+  before the next unaffordable plan.
+
+### Fresh verification
+
+```text
+pnpm.cmd vitest run tests/runner/safety.test.ts tests/runner/deterministic.test.ts tests/runner/timeout.test.ts tests/runner/process-exit.test.ts
+Test Files  4 passed (4)
+Tests       57 passed (57)
+
+pnpm.cmd test
+Test Files  11 passed (11)
+Tests       138 passed (138)
+
+pnpm.cmd typecheck
+tsc --build --pretty false
+exit 0
+
+git diff --check
+exit 0
+```
+
+### Review-fix commit
+
+`fix: close remaining task runner safety gaps`
+
+### Remaining concern
+
+- Adapter lifecycle capabilities are an application boundary: adapters that
+  cannot reliably honor `AbortSignal` must provide a cancellation or close
+  method that resolves only after the active child/call has terminated. The
+  runner now waits for that guarantee rather than returning early.

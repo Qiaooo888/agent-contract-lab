@@ -147,6 +147,42 @@ test('stops repeats when the aggregate cost cap cannot fund the next plan', asyn
   expect(runs[1]).toMatchObject({ success: false, failureCategory: 'cost-cap' });
 });
 
+test('uses an explicit smaller runner budget as the aggregate repeat cap', async () => {
+  let plans = 0;
+  const adapter: ModelAdapter = {
+    name: 'metered-provider',
+    model: 'metered-model',
+    configuration: {},
+    repeatCount: 3,
+    costPolicy: { kind: 'metered', cap: 1 },
+    estimateMaximumCost() {
+      return 0.3;
+    },
+    async plan() {
+      plans += 1;
+      return {
+        toolCalls: [],
+        finalResponse: 'metered',
+        usage: { inputTokens: 1, outputTokens: 1, estimatedCost: 0.3 },
+      };
+    },
+  };
+
+  const runs = await runRepeated(task(), {
+    tools: [tool()],
+    modelAdapter: adapter,
+    toolAdapter: {
+      async resetTask() {},
+      async callTool() { return {}; },
+    },
+    costBudget: 0.5,
+  });
+
+  expect(plans).toBe(1);
+  expect(runs).toHaveLength(2);
+  expect(runs[1]).toMatchObject({ success: false, failureCategory: 'cost-cap' });
+});
+
 test('does not allow an internal budget hint to enlarge the adapter cost cap', async () => {
   let plans = 0;
   const adapter: ModelAdapter = {
@@ -220,10 +256,20 @@ describe('OpenAI-compatible adapter', () => {
     })).toThrow(/userinfo/i);
   });
 
-  test('rejects model URLs containing query credentials', () => {
+  test.each([
+    'api_key',
+    'AWSAccessKeyId',
+    'key',
+    'sig',
+    'signature',
+    'x-signature',
+    'client_secret',
+    'private-key',
+    'session_token',
+  ])('rejects model URLs containing the query credential %s', (queryName) => {
     expect(() => OpenAICompatibleConfigSchema.parse({
       model: 'fixture-model',
-      baseUrl: 'https://models.example/v1?api_key=query-secret',
+      baseUrl: `https://models.example/v1?${queryName}=query-secret`,
       temperature: 0,
       maxTokens: 100,
       apiKeyEnv: 'ACL_TEST_API_KEY',
