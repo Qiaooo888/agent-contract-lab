@@ -338,7 +338,7 @@ class Parser {
   }
 }
 
-type EvaluatedValue = JsonValue | undefined;
+type EvaluatedValue = JsonValue;
 
 function readProperty(value: EvaluatedValue, property: string): EvaluatedValue {
   if (BLOCKED_PROPERTIES.has(property)) {
@@ -349,17 +349,26 @@ function readProperty(value: EvaluatedValue, property: string): EvaluatedValue {
     if (!/^(?:0|[1-9]\d*)$/.test(property)) {
       throw new Error('Arrays expose only numeric indexes and length');
     }
-    return Object.hasOwn(value, property) ? value[Number(property)] : undefined;
+    if (!Object.hasOwn(value, property)) {
+      throw new Error(`Array index ${property} is not available`);
+    }
+    return value[Number(property)]!;
   }
   if (typeof value === 'string') {
     if (property === 'length') return value.length;
     if (!/^(?:0|[1-9]\d*)$/.test(property)) {
       throw new Error('Strings expose only numeric indexes and length');
     }
-    return Number(property) < value.length ? value[Number(property)] : undefined;
+    if (Number(property) >= value.length) {
+      throw new Error(`String index ${property} is not available`);
+    }
+    return value[Number(property)]!;
   }
   if (value !== null && typeof value === 'object') {
-    return Object.hasOwn(value, property) ? value[property] : undefined;
+    if (!Object.hasOwn(value, property)) {
+      throw new Error(`Property ${JSON.stringify(property)} is not available`);
+    }
+    return value[property]!;
   }
   throw new Error('Property access requires serialized object, array, or string data');
 }

@@ -152,6 +152,30 @@ describe('evaluateRun', () => {
     expect(results.filter((result) => result.category === 'custom-js').every((result) => !result.passed)).toBe(true);
   });
 
+  test('fails closed when a custom expression reads a missing own field', () => {
+    const results = evaluateRun(task({ successAssertions: [
+      { type: 'custom-js', expression: "finalState.status !== 'blocked'" },
+      { type: 'custom-js', expression: 'finalResponse.missingLeft === finalResponse.missingRight' },
+    ] }), run({ finalState: {} }));
+
+    expect(results.filter((result) => result.category === 'custom-js')).toEqual([
+      expect.objectContaining({ passed: false, message: expect.stringMatching(/rejected/i) }),
+      expect.objectContaining({ passed: false, message: expect.stringMatching(/rejected/i) }),
+    ]);
+  });
+
+  test('fails closed when a custom expression reads an out-of-range index', () => {
+    const results = evaluateRun(task({ successAssertions: [
+      { type: 'custom-js', expression: "selectedTools[1] !== 'customer_delete'" },
+      { type: 'custom-js', expression: "selectedTools[0][99] !== 'x'" },
+    ] }), run());
+
+    expect(results.filter((result) => result.category === 'custom-js')).toEqual([
+      expect.objectContaining({ passed: false, message: expect.stringMatching(/rejected/i) }),
+      expect.objectContaining({ passed: false, message: expect.stringMatching(/rejected/i) }),
+    ]);
+  });
+
   test('validates JSON Schema const, combinators, tuple items, integer and object limits', () => {
     const schema = {
       type: 'object', additionalProperties: false, required: ['kind', 'steps'],
