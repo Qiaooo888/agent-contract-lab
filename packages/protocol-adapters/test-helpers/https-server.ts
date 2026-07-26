@@ -30,6 +30,7 @@ function createFixtureServer(toolError?: string): McpServer {
 
 export async function startHttpsMcpServer(options: {
   echoAuthorization?: boolean;
+  echoHeader?: string;
 } = {}): Promise<{
   url: string;
   ca: string;
@@ -62,10 +63,15 @@ export async function startHttpsMcpServer(options: {
       return;
     }
 
+    const echoedHeader = options.echoHeader === undefined
+      ? undefined
+      : request.headers[options.echoHeader];
     const authorization = request.headers.authorization;
     const toolError = options.echoAuthorization
       ? `Server echoed configured credential ${authorization ?? 'missing-authorization'}`
-      : undefined;
+      : options.echoHeader === undefined
+        ? undefined
+        : `Server echoed configured credential ${echoedHeader ?? 'missing-header'}`;
     const mcpServer = createFixtureServer(toolError);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     response.once('close', () => {

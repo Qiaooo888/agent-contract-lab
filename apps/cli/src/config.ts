@@ -76,9 +76,10 @@ const sensitiveStdioFlag = /^--?[^=]*(?:authorization|cookie|credential|key|pass
 function serverSecrets(server: ProjectConfig['server']): string[] {
   if (server.transport === 'streamable-http') {
     const url = new URL(server.url);
-    return [...Object.entries(server.headers)
-      .filter(([name]) => sensitiveName.test(name))
-      .map(([, value]) => value), url.username, url.password,
+    return [...Object.values(server.headers), url.username, url.password,
+      ...[...url.searchParams.entries()]
+        .filter(([name]) => sensitiveName.test(name))
+        .map(([, value]) => value),
     ].filter((value) => value.length > 0);
   }
   const secrets: string[] = [];

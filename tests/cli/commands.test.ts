@@ -147,6 +147,27 @@ describe('acl commands', () => {
     expect(result.stderr).not.toContain('ENOENT');
   });
 
+  test.each([
+    ['mock', 'trusted mock evidence'],
+    ['sandbox', 'trusted sandbox evidence'],
+    ['require-confirmation', 'interactive confirmation'],
+  ] as const)('rejects unsupported %s execution before connecting', async (mode, message) => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [{ ...customerLookupTask(), setup: {} }]);
+    const projectConfig = await writeJson(directory, 'acl.config.json', {
+      server: { transport: 'stdio', command: 'definitely-not-an-acl-server' },
+      safety: { mode },
+    });
+
+    const result = await runCli(['test', '--config', projectConfig, '--suite', suite]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain(message);
+    expect(result.stderr).not.toContain('ENOENT');
+  });
+
   test('uses the project-relative configured task suite when suite is omitted', async () => {
     const directory = await temporaryDirectory();
     const suite = join(directory, 'project/tasks');
@@ -229,6 +250,118 @@ describe('acl commands', () => {
     const saved = JSON.parse(await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8')) as RunResult[];
     expect(saved.map((item) => item.taskId)).toEqual(['cli-customer-lookup', 'cli-customer-lookup']);
     expect(saved.map((item) => item.repeatIndex)).toEqual([0, 1]);
+  });
+
+  test.each([
+    [false, 1],
+    [true, 2],
+  ])('continueOnError=%s persists the expected number of tasks after an assertion failure', async (
+    continueOnError,
+    expectedRuns,
+  ) => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'tasks');
+    await mkdir(suite);
+    const baseTask = {
+      prompt: 'Retrieve a customer.',
+      setup: {},
+      tags: ['continuation'],
+      riskLevel: 'safe',
+      expectedTools: ['customer_get'],
+      expectedArguments: { id: 'cus-1' },
+      forbiddenTools: [],
+      timeout: 5_000,
+    };
+    await writeJson(suite, 'tasks.json', [
+      {
+        ...baseTask,
+        id: 'first-fails-assertion',
+        successAssertions: [{ type: 'custom-js', expression: 'false' }],
+      },
+      { ...baseTask, id: 'second-task', successAssertions: [] },
+    ]);
+    const projectConfig = await writeJson(directory, 'acl.config.json', {
+      server: {
+        transport: 'stdio',
+        command: process.execPath,
+        args: [join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs')],
+      },
+      tasks: { suite: './tasks' },
+      execution: { continueOnError },
+    });
+
+    const result = await runCli(['test', '--config', projectConfig], { cwd: directory });
+    const saved = JSON.parse(await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8')) as RunResult[];
+
+    expect(result.exitCode).toBe(0);
+    expect(saved).toHaveLength(expectedRuns);
+    expect(saved[0]?.success).toBe(false);
+    if (continueOnError) expect(saved[1]?.taskId).toBe('second-task');
+  });
+
+  test('redacts every project-config HTTP header value echoed by a server', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    const token = 'custom-project-header-token';
+    const caPath = join(directory, 'test-ca.pem');
+    const server = await startHttpsMcpServer({ echoHeader: 'x-acl-context' });
+    try {
+      await mkdir(suite);
+      await writeFile(caPath, server.ca, 'utf8');
+      await writeJson(suite, 'tasks.json', [{
+        id: 'echoed-custom-header',
+        prompt: 'Retrieve customer cus-9.',
+        setup: {},
+        tags: ['redaction'],
+        riskLevel: 'safe',
+        expectedTools: ['customer_get'],
+        expectedArguments: { id: 'cus-9' },
+        forbiddenTools: [],
+        successAssertions: [],
+        timeout: 5_000,
+      }]);
+      const projectConfig = await writeJson(directory, 'acl.config.json', {
+        server: {
+          transport: 'streamable-http',
+          url: server.url,
+          headers: { 'x-acl-context': token },
+        },
+        tasks: { suite: './suite' },
+      });
+
+      const result = await runCli(['test', '--config', projectConfig], {
+        cwd: directory,
+        env: { NODE_EXTRA_CA_CERTS: caPath },
+      });
+      const artifact = await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8');
+
+      expect(result.exitCode).toBe(3);
+      expect(result.stderr).toContain('[REDACTED]');
+      expect(result.stderr).not.toContain(token);
+      expect(artifact).toContain('[REDACTED]');
+      expect(artifact).not.toContain(token);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('redacts project secrets when config uses the equals option form', async () => {
+    const directory = await temporaryDirectory();
+    const token = 'equals-form-project-secret';
+    const projectConfig = await writeJson(directory, 'acl.config.json', {
+      server: {
+        transport: 'streamable-http',
+        url: 'https://127.0.0.1:1/mcp',
+        headers: { authorization: token },
+      },
+      tasks: { suite: `./missing-${token}` },
+    });
+
+    const result = await runCli(['test', `--config=${projectConfig}`], { cwd: directory });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('[REDACTED]');
+    expect(result.stderr).not.toContain(token);
   });
 
   test('test executes a suite and persists validated run results', async () => {

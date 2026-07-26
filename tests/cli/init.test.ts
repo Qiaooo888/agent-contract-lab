@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -77,6 +77,29 @@ describe('acl init', () => {
     ]);
     expect(replaced.exitCode).toBe(0);
     expect(await readFile(target, 'utf8')).toContain('"mode": "dry-run"');
+  });
+
+  test('does not overwrite a target created while tool discovery is in progress', async () => {
+    const directory = await temporaryDirectory();
+    const output = join(directory, 'project');
+    const target = join(output, 'acl.config.json');
+    await mkdir(output);
+    const serverConfig = join(directory, 'racing-server.json');
+    await writeFile(serverConfig, `${JSON.stringify({
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
+        'create-target-on-list',
+        target,
+      ],
+    })}\n`, 'utf8');
+
+    const result = await runCli(['init', serverConfig, '--output', output]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('non-empty');
+    expect(await readFile(target, 'utf8')).toBe('created-during-discovery\n');
   });
 
   test('loads project-relative server working directories and rejects confirmation in automation', async () => {

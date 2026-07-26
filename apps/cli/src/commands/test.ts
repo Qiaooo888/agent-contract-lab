@@ -138,6 +138,18 @@ function configuredTools(tools: readonly NormalizedTool[], mode: SafetyMode | un
   });
 }
 
+function validateExecutionSafety(mode: SafetyMode): void {
+  if (mode === 'mock') {
+    throw new ValidationError('Safety mode mock requires trusted mock evidence, which this CLI cannot configure');
+  }
+  if (mode === 'sandbox') {
+    throw new ValidationError('Safety mode sandbox requires trusted sandbox evidence, which this CLI cannot configure');
+  }
+  if (mode === 'require-confirmation') {
+    throw new ValidationError('Safety mode require-confirmation requires interactive confirmation, which this CLI does not support');
+  }
+}
+
 function modelForTasks(tasks: readonly TestTask[], config: TestConfiguration): ModelAdapter {
   if (config.model?.kind === 'openai-compatible') {
     return createOpenAICompatibleAdapter({
@@ -165,6 +177,7 @@ export async function runTest(
   let configuredSuite = suiteDirectory;
   if (options.projectConfigPath !== undefined) {
     const loaded = await loadProjectConfig(options.projectConfigPath, { automation: options.automation });
+    validateExecutionSafety(loaded.config.safety.mode);
     configuration = {
       server: loaded.config.server,
       secrets: loaded.secrets,
@@ -236,9 +249,7 @@ export async function runTest(
         applyEvaluation(task, acceptExpectedInterception(task, run)),
       ));
       results.push(...evaluated);
-      if (!continueOnError && evaluated.some((run) => (
-        run.failureCategory !== null && runtimeFailureCategories.has(run.failureCategory)
-      ))) break;
+      if (!continueOnError && evaluated.some((run) => !run.success)) break;
     } finally {
       await taskConnection.close();
     }

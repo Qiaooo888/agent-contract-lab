@@ -24,7 +24,7 @@ if (mode === 'hang') {
   setInterval(() => undefined, 1_000);
 } else if (mode === 'abnormal-exit') {
   process.stderr.write('fixture exploded\n', () => process.exit(23));
-} else if (['repeat-pagination', 'endless-pagination', 'older-protocol'].includes(mode)) {
+} else if (['repeat-pagination', 'endless-pagination', 'older-protocol', 'create-target-on-list'].includes(mode)) {
   let page = 0;
   const input = createInterface({ input: process.stdin });
   input.on('line', async (line) => {
@@ -44,6 +44,9 @@ if (mode === 'hang') {
     if (message.method !== 'tools/list') {
       return;
     }
+    if (mode === 'create-target-on-list' && marker) {
+      writeFileSync(marker, 'created-during-discovery\n', 'utf8');
+    }
     if (mode === 'endless-pagination') {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
@@ -62,7 +65,9 @@ if (mode === 'hang') {
         tools,
         ...(mode === 'older-protocol'
           ? {}
-          : { nextCursor: mode === 'repeat-pagination' ? 'same' : String(page) }),
+          : mode === 'create-target-on-list'
+            ? {}
+            : { nextCursor: mode === 'repeat-pagination' ? 'same' : String(page) }),
       },
     })}\n`);
   });

@@ -179,7 +179,10 @@ async function secretsForArguments(args: readonly string[]): Promise<string[]> {
   const command = args[0];
   if (command === 'test' || command === 'baseline') {
     const configIndex = args.indexOf('--config');
-    const projectPath = configIndex >= 0 ? args[configIndex + 1] : undefined;
+    const equalsConfig = args.find((argument) => argument.startsWith('--config='));
+    const projectPath = configIndex >= 0
+      ? args[configIndex + 1]
+      : equalsConfig?.slice('--config='.length);
     if (projectPath) {
       try {
         return (await loadProjectConfig(projectPath)).secrets;

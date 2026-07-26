@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { redactSensitiveData, type JsonValue, type NormalizedTool } from '@acl/core';
 import { discoverTools, ServerConfigSchema } from '@acl/protocol-adapters';
@@ -58,6 +58,28 @@ function safeCatalog(tools: readonly NormalizedTool[], secrets: readonly string[
   })), { sensitiveValues: secrets });
 }
 
+async function writeProtected(path: string, source: string, force: boolean): Promise<void> {
+  if (force) {
+    await writeFile(path, source, 'utf8');
+    return;
+  }
+  let handle;
+  try {
+    try {
+      handle = await open(path, 'wx');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      handle = await open(path, 'r+');
+      if ((await handle.stat()).size > 0) {
+        throw new ValidationError(`Refusing to replace non-empty target file ${JSON.stringify(path)}; use --force`);
+      }
+    }
+    await handle.writeFile(source, 'utf8');
+  } finally {
+    await handle?.close();
+  }
+}
+
 export async function runInit(
   serverConfigPath: string,
   outputDirectory: string,
@@ -83,11 +105,17 @@ export async function runInit(
       tasks: { suite: 'benchmark/tasks' },
       thresholds: {},
     });
-    await Promise.all([
-      writeFile(targets[0]!, `${JSON.stringify(project, null, 2)}\n`, 'utf8'),
-      writeFile(targets[1]!, '# Add environment variable names to acl.config.json; keep values in your local environment.\nACL_OPENAI_API_KEY=\n', 'utf8'),
-      writeFile(targets[2]!, `${JSON.stringify(safeCatalog(discovery.tools, loaded.secrets), null, 2)}\n`, 'utf8'),
-    ]);
+    await writeProtected(targets[0]!, `${JSON.stringify(project, null, 2)}\n`, force);
+    await writeProtected(
+      targets[1]!,
+      '# Add environment variable names to acl.config.json; keep values in your local environment.\nACL_OPENAI_API_KEY=\n',
+      force,
+    );
+    await writeProtected(
+      targets[2]!,
+      `${JSON.stringify(safeCatalog(discovery.tools, loaded.secrets), null, 2)}\n`,
+      force,
+    );
   } finally {
     await discovery.close();
   }
