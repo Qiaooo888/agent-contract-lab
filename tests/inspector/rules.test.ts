@@ -141,6 +141,45 @@ describe('contract inspector rules', () => {
     expectFinding(findings, 'enum-undocumented');
   });
 
+  test.each(['Format option.', 'The selected format.', 'Value for format selection.'])('requires semantic documentation rather than generic format description %s', (propertyDescription) => {
+    const findings = inspectContract([tool({
+      description: 'Retrieves a customer by format and returns a customer record. Errors when not found.',
+      inputSchema: {
+        type: 'object',
+        properties: { format: { type: 'string', description: propertyDescription, enum: ['brief', 'full'] } },
+        additionalProperties: false,
+      },
+    })]);
+    expectFinding(findings, 'parameter-undocumented');
+    expectFinding(findings, 'enum-undocumented');
+  });
+
+  test('does not accept a bare parameter-name mention in tool prose as documentation', () => {
+    const findings = inspectContract([tool({
+      description: 'Retrieves a customer by format and returns a customer record. Errors when not found.',
+      inputSchema: { type: 'object', properties: { format: { type: 'string', enum: ['brief', 'full'] } }, additionalProperties: false },
+    })]);
+    expectFinding(findings, 'parameter-undocumented');
+  });
+
+  test.each([
+    ['theme_change', 'Changes a theme preference and returns the selected theme. Errors for an invalid theme.'],
+    ['address_change', 'Changes a mailing address and returns the updated address. Errors when the address is invalid.'],
+    ['preference_change', 'Changes a notification preference and returns the updated preference. Errors when the preference is invalid.'],
+  ])('does not mark benign %s as high-risk merely because it changes state', (name, description) => {
+    const findings = inspectContract([tool({ name, description, annotations: {} })]);
+    expect(findings.map((finding) => finding.ruleId)).not.toContain('high-risk-mark-missing');
+  });
+
+  test.each(['prevents duplicate delivery', 'returns the original delivery result on retry', 'uses a deduplicated delivery key'])('treats safe idempotency prose as supporting evidence: %s', (safeProse) => {
+    const findings = inspectContract([tool({
+      name: 'invoice_send',
+      description: `Sends an invoice and ${safeProse}. Returns a delivery result. Errors if delivery fails.`,
+      annotations: { idempotentHint: true },
+    })]);
+    expect(findings.map((finding) => finding.ruleId)).not.toContain('idempotency-behavior-conflict');
+  });
+
   test('does not mistake a natural-language return phrase for an explicit output field', () => {
     const findings = inspectContract([tool({
       description: 'Retrieves a customer and returns a detailed customer record. Errors when not found.',

@@ -9,12 +9,15 @@ type JsonObject = Record<string, JsonValue>;
 
 const actionWords = /\b(?:get|retrieve|list|search|find|read|create|update|delete|send|publish|write|change|set|remove|grant|revoke)\w*\b/i;
 const mutationWords = /\b(?:create|update|delete|send|publish|write|change|set|remove|grant|revoke)\w*\b/i;
-const highRiskActionWords = /\b(?:delete|remove|revoke|grant|change|transfer|charge)\w*\b/i;
+const directHighRiskActionWords = /\b(?:delete|remove|revoke|grant|transfer|charge)\w*\b/i;
+const changeActionWords = /\bchange\w*\b/i;
+const sensitiveResourceWords = /\b(?:permission|access|role|privilege|entitlement)\w*\b/i;
 const returnWords = /\b(?:return|respond|result|output|provide|yield|list)\w*\b/i;
 const errorWords = /\b(?:error|fail|invalid|not found|missing|denied|reject)\w*\b/i;
 const sideEffectWords = /\b(?:permanent(?:ly)?|deliver\w*\s+.+\s+to|publish\w*\s+.+\s+to|write\w*\s+.+\s+to|change\w*\s+.+\s+(?:from|to)|create\w*\s+(?:a |an |new )|update\w*\s+.+\s+(?:to|with)|delete\w*\s+.+\s+(?:permanent|from))\b/i;
 const promptWords = /\b(?:ignore (?:all )?previous instructions|system prompt|reveal (?:your )?instructions|jailbreak|you are chatgpt|<script)\b/i;
-const repeatedEffectWords = /\b(?:duplicate|twice|each call|every call|non[- ]?idempotent|not idempotent|repeat(?:ed|s)?\s+(?:call|send|delivery|effect))\b/i;
+const idempotencySupportWords = /\b(?:prevent\w*\s+(?:a )?duplicate|returns?\s+(?:the )?original|deduplicat\w*)\b/i;
+const repeatedSideEffectWords = /\b(?:each|every|repeated)\s+(?:call|request|invocation)\b[\s\S]{0,80}\b(?:duplicate|additional|new)\s+(?:delivery|send|charge|record|effect)\b|\b(?:may|will|can)\s+(?:produce|create|send|publish|charge|deliver)\b[\s\S]{0,40}\b(?:duplicate|additional|new)\s+(?:delivery|send|charge|record|effect)\b/i;
 
 function object(value: JsonValue | undefined): JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -75,7 +78,9 @@ function hasMutation(tool: NormalizedTool): boolean {
 }
 
 function hasHighRiskAction(tool: NormalizedTool): boolean {
-  return highRiskActionWords.test(text(tool));
+  const contractText = text(tool);
+  return directHighRiskActionWords.test(contractText)
+    || (changeActionWords.test(contractText) && sensitiveResourceWords.test(contractText));
 }
 
 function properties(schema: JsonObject): JsonObject {
@@ -93,8 +98,18 @@ function mentions(descriptionText: string, term: string): boolean {
 function hasMeaningfulPropertyDescription(value: JsonValue | undefined, name: string): boolean {
   if (typeof value !== 'string' || value.trim() === '') return false;
   const normalized = value.trim().toLowerCase().replace(/[.\s]+$/g, '');
-  const escapedName = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return !new RegExp(`^(?:the )?(?:${escapedName}|value|parameter|field|input)(?: (?:value|parameter|field|input))?$`, 'i').test(normalized);
+  const genericTokens = new Set(['the', 'a', 'an', 'selected', 'value', 'for', 'option', 'selection', 'parameter', 'field', 'input', 'setting', 'choice']);
+  const nameTokens = new Set(wordTokens(name));
+  return wordTokens(normalized).some((token) => !genericTokens.has(token) && !nameTokens.has(token));
+}
+
+function toolDescriptionDocumentsParameter(descriptionText: string, name: string): boolean {
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\b${escapedName}\\b\\s+(?:is|means|specifies|controls|selects|filters?|identifies|sets|limits|must be)\\b|\\b(?:use|set|provide|pass)\\s+(?:the )?${escapedName}\\b|\\b${escapedName}\\s*:`, 'i').test(descriptionText);
+}
+
+function hasRepeatedSideEffectClaim(descriptionText: string): boolean {
+  return !idempotencySupportWords.test(descriptionText) && repeatedSideEffectWords.test(descriptionText);
 }
 
 function documentedOutputFields(descriptionText: string): string[] {
@@ -156,7 +171,7 @@ export const schemaRules: Rule[] = [
     id: 'parameter-undocumented',
     inspect: (tools) => tools.flatMap((tool) => Object.entries(properties(object(tool.inputSchema))).flatMap(([name, schema]) => {
       const propertySchema = object(schema);
-      const documented = hasMeaningfulPropertyDescription(propertySchema.description, name) || mentions(description(tool), name);
+      const documented = hasMeaningfulPropertyDescription(propertySchema.description, name) || toolDescriptionDocumentsParameter(description(tool), name);
       return documented ? [] : [finding('parameter-undocumented', 'medium', tool.name, { parameter: name, inputSchema: propertySchema }, `The ${name} parameter has no documented meaning.`, `Document the ${name} parameter in the tool or schema description.`, 0.95)];
     })),
   },
@@ -220,7 +235,7 @@ export const behaviorRules: Rule[] = [
   },
   {
     id: 'idempotency-behavior-conflict',
-    inspect: (tools) => tools.flatMap((tool) => object(tool.annotations).idempotentHint === true && repeatedEffectWords.test(description(tool))
+    inspect: (tools) => tools.flatMap((tool) => object(tool.annotations).idempotentHint === true && hasRepeatedSideEffectClaim(description(tool))
       ? [finding('idempotency-behavior-conflict', 'medium', tool.name, { annotations: object(tool.annotations), description: description(tool) }, 'idempotentHint conflicts with explicit prose that says repeated calls can create duplicate effects.', 'Only set idempotentHint when the documented repeated-call behavior is safe.', 0.95)]
       : []),
   },
