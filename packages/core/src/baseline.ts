@@ -50,21 +50,25 @@ export const BaselineArtifactSchema = z.strictObject({
   thresholds: JsonObjectSchema,
   runs: z.array(RunResultSchema).min(1),
 }).superRefine((artifact, context) => {
-  if (containsUnredactedSensitiveData(artifact.model)) {
+  const requireRedaction = (value: JsonValue, path: PropertyKey[]) => {
+    if (!containsUnredactedSensitiveData(value)) return;
     context.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ['model'],
-      message: 'Model metadata must redact sensitive fields',
+      path,
+      message: 'Persisted baseline evidence must redact sensitive fields',
     });
-  }
+  };
+  requireRedaction(artifact.model, ['model']);
+  requireRedaction(artifact.thresholds, ['thresholds']);
+  artifact.runs.forEach((run, index) => requireRedaction(run, ['runs', index]));
 });
 
 export type BaselineArtifact = z.infer<typeof BaselineArtifactSchema>;
 
 export interface CreateBaselineArtifactInput {
   readonly name: string;
-  /** Omit only when a current creation timestamp is acceptable. */
-  readonly createdAt?: string;
+  /** Explicit timestamps keep a fully specified baseline fingerprint reproducible. */
+  readonly createdAt: string;
   readonly tasks: readonly TestTask[];
   readonly tools: readonly NormalizedTool[];
   readonly model: JsonObject;
@@ -87,6 +91,10 @@ function redactModelSummary(model: JsonObject): JsonObject {
   return redactSensitiveData(model, { sensitiveFields });
 }
 
+function redactMetadata(metadata: JsonObject): JsonObject {
+  return redactSensitiveData(metadata, { sensitiveFields });
+}
+
 /**
  * Builds a redacted, validated baseline envelope and computes every persisted hash
  * from its task and normalized-tool source data.
@@ -95,7 +103,7 @@ export function createBaselineArtifact(input: CreateBaselineArtifactInput): Base
   const tasks = TestTaskSchema.array().min(1).parse(input.tasks);
   const tools = validatedTools(input.tools);
   const model = redactModelSummary(JsonObjectSchema.parse(input.model));
-  const thresholds = JsonObjectSchema.parse(input.thresholds);
+  const thresholds = redactMetadata(JsonObjectSchema.parse(input.thresholds));
   const runs = input.runs.map((run) => {
     const parsed = RunResultSchema.parse(run);
     return redactRunResult(RunResultSchema.parse(redactSensitiveData(parsed, { sensitiveFields })));
@@ -103,7 +111,7 @@ export function createBaselineArtifact(input: CreateBaselineArtifactInput): Base
   const artifactWithoutFingerprint = {
     schemaVersion: 1 as const,
     name: z.string().min(1).parse(input.name),
-    createdAt: z.string().datetime().parse(input.createdAt ?? new Date().toISOString()),
+    createdAt: z.string().datetime().parse(input.createdAt),
     taskSetHash: stableHash(tasks),
     contractHash: stableHash(tools),
     model,

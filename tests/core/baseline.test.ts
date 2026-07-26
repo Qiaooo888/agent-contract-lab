@@ -83,6 +83,22 @@ test('rejects incomplete baseline artifacts and accepts redacted run metadata', 
   expect(BaselineArtifactSchema.parse(validBaseline).model).not.toHaveProperty('apiKey');
 });
 
+test('rejects direct baseline parsing with unredacted threshold metadata or run evidence', () => {
+  expect(BaselineArtifactSchema.safeParse({
+    ...validBaseline,
+    thresholds: { apiKey: 'do-not-persist' },
+  }).success).toBe(false);
+
+  for (const contaminatedRun of [
+    { ...run, modelConfiguration: { apiKey: 'do-not-persist' } },
+    { ...run, toolArguments: [{ ...run.toolArguments[0], arguments: { apiKey: 'do-not-persist' } }] },
+    { ...run, toolResults: [{ ...run.toolResults[0], result: { apiKey: 'do-not-persist' } }] },
+    { ...run, finalResponse: { apiKey: 'do-not-persist' } },
+  ]) {
+    expect(BaselineArtifactSchema.safeParse({ ...validBaseline, runs: [contaminatedRun] }).success).toBe(false);
+  }
+});
+
 test('creates a detached baseline fingerprint from validated task and tool sources', () => {
   const baseline = createBaselineArtifact({
     name: 'fixture-baseline',
@@ -90,7 +106,7 @@ test('creates a detached baseline fingerprint from validated task and tool sourc
     tasks: [task],
     tools: [tool],
     model: { provider: 'deterministic', apiKey: 'do-not-persist' },
-    thresholds: { maxNewFailures: 0 },
+    thresholds: { maxNewFailures: 0, apiKey: 'do-not-persist' },
     runs: [run],
   });
 
@@ -98,6 +114,7 @@ test('creates a detached baseline fingerprint from validated task and tool sourc
     taskSetHash: stableHash([task]),
     contractHash: stableHash([tool]),
     model: { provider: 'deterministic', apiKey: '[REDACTED]' },
+    thresholds: { maxNewFailures: 0, apiKey: '[REDACTED]' },
   });
   expect(baseline.fingerprint).toBe(stableHash({
     schemaVersion: baseline.schemaVersion,
@@ -122,4 +139,17 @@ test('rejects a normalized tool whose contract hash does not match its source', 
     thresholds: {},
     runs: [run],
   })).toThrow('contractHash does not match its normalized contract');
+});
+
+test('requires a creation timestamp to make a supplied baseline fingerprint reproducible', () => {
+  const input = {
+    name: 'fixture-baseline',
+    tasks: [task],
+    tools: [tool],
+    model: { provider: 'deterministic' },
+    thresholds: {},
+    runs: [run],
+  };
+
+  expect(() => createBaselineArtifact(input as Parameters<typeof createBaselineArtifact>[0])).toThrow();
 });
