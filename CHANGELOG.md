@@ -22,6 +22,15 @@ All notable changes to this proof of concept are documented here.
 - Frozen-install, typecheck, ESLint, build/check, full-test, CLI example, and
   formal validation documentation.
 
+### Fixed
+
+- Centralized recursive redaction of known configured and marked sensitive
+  values before artifact persistence, diagnostics, and report rendering.
+- Propagated task cancellation into MCP calls and made CLI task connections
+  close and terminate before a timed-out suite advances.
+- Centralized fail-closed MCP tool-result normalization in the protocol adapter
+  so runner references and evaluator assertions consume the same JSON shape.
+
 ### Known limitations
 
 - CLI acceptance is deterministic and does not include a live model/provider.

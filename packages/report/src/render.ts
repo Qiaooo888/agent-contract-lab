@@ -1,4 +1,4 @@
-import type { JsonValue, RunResult } from '@acl/core';
+import { redactSensitiveData, type JsonValue, type RunResult } from '@acl/core';
 import type { Comparison } from '@acl/regression';
 
 export type ReportInput = RunResult | readonly RunResult[] | Comparison;
@@ -12,17 +12,6 @@ function runsFor(input: ReportInput): readonly RunResult[] {
   return Array.isArray(input) ? input as readonly RunResult[] : [input as RunResult];
 }
 
-function redactValue(value: JsonValue, fields: ReadonlySet<string>): JsonValue {
-  if (Array.isArray(value)) return value.map((item) => redactValue(item, fields));
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, nested]) => [
-      key,
-      fields.has(key) ? '[REDACTED]' : redactValue(nested, fields),
-    ]));
-  }
-  return value;
-}
-
 function sensitiveFields(runs: readonly RunResult[]): ReadonlySet<string> {
   return new Set(runs.flatMap((run) => [
     ...run.toolArguments.flatMap((call) => call.sensitiveFields),
@@ -31,7 +20,7 @@ function sensitiveFields(runs: readonly RunResult[]): ReadonlySet<string> {
 }
 
 function redactRun(run: RunResult, fields: ReadonlySet<string>): RunResult {
-  return redactValue(run, fields) as RunResult;
+  return redactSensitiveData(run, { sensitiveFields: fields });
 }
 
 function redactComparison(comparison: Comparison): Comparison {
@@ -74,8 +63,9 @@ function markdownTaskIds(taskIds: readonly string[]): string {
   return taskIds.length === 0 ? 'None' : taskIds.map(markdownText).join(', ');
 }
 
-function runMarkdown(runs: readonly RunResult[]): string {
-  const fields = sensitiveFields(runs);
+function runMarkdown(sourceRuns: readonly RunResult[]): string {
+  const fields = sensitiveFields(sourceRuns);
+  const runs = sourceRuns.map((run) => redactRun(run, fields));
   const passed = runs.filter((run) => run.success).length;
   const completionRate = runs.length === 0 ? 0 : passed / runs.length;
   const failures = runs.filter((run) => !run.success);
@@ -106,7 +96,7 @@ function runMarkdown(runs: readonly RunResult[]): string {
     lines.push(`### ${markdownText(failed.taskId)}`, '');
     lines.push(`- Run: ${markdownText(failed.runId)}`);
     lines.push(`- Failure category: ${markdownText(failed.failureCategory ?? 'unspecified')}`);
-    lines.push('- Reproduction evidence:', '```json', JSON.stringify(redactRun(failed, fields), null, 2), '```', '');
+    lines.push('- Reproduction evidence:', '```json', JSON.stringify(failed, null, 2), '```', '');
   }
   return lines.join('\n');
 }

@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { generate } from 'selfsigned';
 import { z } from 'zod';
 
-function createFixtureServer(): McpServer {
+function createFixtureServer(toolError?: string): McpServer {
   const server = new McpServer({ name: 'good-https-server', version: '1.0.0' });
   server.registerTool('customer_get', {
     title: 'Get customer',
@@ -18,6 +18,7 @@ function createFixtureServer(): McpServer {
     },
     annotations: { readOnlyHint: true },
   }, async ({ id }) => {
+    if (toolError !== undefined) throw new Error(toolError);
     const structuredContent = { id, name: 'Grace' };
     return {
       content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
@@ -27,7 +28,9 @@ function createFixtureServer(): McpServer {
   return server;
 }
 
-export async function startHttpsMcpServer(): Promise<{
+export async function startHttpsMcpServer(options: {
+  echoAuthorization?: boolean;
+} = {}): Promise<{
   url: string;
   ca: string;
   close(): Promise<void>;
@@ -59,7 +62,11 @@ export async function startHttpsMcpServer(): Promise<{
       return;
     }
 
-    const mcpServer = createFixtureServer();
+    const authorization = request.headers.authorization;
+    const toolError = options.echoAuthorization
+      ? `Server echoed configured credential ${authorization ?? 'missing-authorization'}`
+      : undefined;
+    const mcpServer = createFixtureServer(toolError);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     response.once('close', () => {
       void transport.close();

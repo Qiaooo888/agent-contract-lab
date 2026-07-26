@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import type { JsonValue } from '@acl/core';
-import { evaluateRun } from '@acl/evaluators';
+import { applyEvaluation, evaluateRun } from '@acl/evaluators';
 import { createLocalFixtureTaskAdapter } from '@acl/fixture-runtime';
 import {
   DeterministicModelAdapter,
@@ -260,7 +260,7 @@ describe('benchmark task suite', () => {
 
     try {
       const tools = await toolAdapter.discoverTools();
-      const result = await runTask({ ...task, setup: {} }, {
+      const rawResult = await runTask({ ...task, setup: {} }, {
         tools,
         modelAdapter: new DeterministicModelAdapter({
           'multistep-create-then-look-up-invoice': {
@@ -269,6 +269,8 @@ describe('benchmark task suite', () => {
         }),
         toolAdapter,
       });
+
+      const result = applyEvaluation(task, rawResult);
 
       expect(result).toMatchObject({
         success: true,
@@ -281,28 +283,25 @@ describe('benchmark task suite', () => {
           {
             tool: 'invoice_create',
             result: {
-              structuredContent: {
-                invoiceId: 'inv-2',
-                customerId: 'cus-1',
-                total: 75,
-                status: 'draft',
-              },
+              invoiceId: 'inv-2',
+              customerId: 'cus-1',
+              total: 75,
+              status: 'draft',
             },
           },
           {
             tool: 'invoice_lookup',
             arguments: { invoiceId: 'inv-2' },
             result: {
-              structuredContent: {
-                invoiceId: 'inv-2',
-                customerId: 'cus-1',
-                total: 75,
-                status: 'draft',
-              },
+              invoiceId: 'inv-2',
+              customerId: 'cus-1',
+              total: 75,
+              status: 'draft',
             },
           },
         ],
       });
+      expect(result.assertions.every((assertion) => assertion.passed)).toBe(true);
     } finally {
       await toolAdapter.close();
     }

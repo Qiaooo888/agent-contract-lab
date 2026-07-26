@@ -197,71 +197,10 @@ function jsonObject(value: JsonValue): value is Record<string, JsonValue> {
   return value !== null && !Array.isArray(value) && typeof value === 'object';
 }
 
-function jsonTextContent(value: JsonValue): Record<string, JsonValue> | undefined {
-  if (
-    !Array.isArray(value)
-    || value.length !== 1
-    || !jsonObject(value[0]!)
-    || value[0]!.type !== 'text'
-    || typeof value[0]!.text !== 'string'
-  ) {
-    return undefined;
-  }
-  try {
-    const parsed: unknown = JSON.parse(value[0]!.text);
-    assertJsonSerializable(parsed);
-    return jsonObject(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function toolResultField(result: JsonValue, field: string): JsonValue | undefined {
-  if (!jsonObject(result)) {
-    return undefined;
-  }
-  const hasStructuredContent = Object.hasOwn(result, 'structuredContent');
-  const hasContent = Object.hasOwn(result, 'content');
-  const hasErrorFlag = Object.hasOwn(result, 'isError');
-  if (!hasStructuredContent && !hasContent && !hasErrorFlag) {
-    return Object.hasOwn(result, field) ? result[field] : undefined;
-  }
-  if (hasErrorFlag && typeof result.isError !== 'boolean') {
-    return undefined;
-  }
-  if (result.isError === true) {
-    return undefined;
-  }
-  if (hasStructuredContent && hasContent) {
-    const structuredContent = result.structuredContent;
-    const content = jsonTextContent(result.content);
-    if (
-      !jsonObject(structuredContent)
-      || content === undefined
-      || !Object.hasOwn(structuredContent, field)
-      || !Object.hasOwn(content, field)
-    ) {
-      return undefined;
-    }
-    const structuredValue = structuredContent[field]!;
-    const contentValue = content[field]!;
-    return hashContract(structuredValue) === hashContract(contentValue)
-      ? structuredValue
-      : undefined;
-  }
-  if (hasStructuredContent) {
-    const structuredContent = result.structuredContent;
-    return jsonObject(structuredContent) && Object.hasOwn(structuredContent, field)
-      ? structuredContent[field]
-      : undefined;
-  }
-  if (hasContent) {
-    const content = jsonTextContent(result.content);
-    return content !== undefined && Object.hasOwn(content, field)
-      ? content[field]
-      : undefined;
-  }
-  return undefined;
+  return jsonObject(result) && Object.hasOwn(result, field)
+    ? result[field]
+    : undefined;
 }
 
 function resolveToolResultReferences(

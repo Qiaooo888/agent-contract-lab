@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const [mode = 'good', marker] = process.argv.slice(2);
@@ -77,7 +77,51 @@ if (mode === 'hang') {
     import('zod'),
   ]);
   const server = new McpServer({ name: 'good-server', version: '1.0.0' });
-  if (mode === 'conflicting-envelope') {
+  if (mode === 'slow-suite') {
+    const resultSchema = { concurrent: z.boolean() };
+    server.registerTool('slow_check', {
+      inputSchema: { marker: z.string() },
+      outputSchema: resultSchema,
+    }, async ({ marker: taskMarker }) => {
+      appendFileSync(taskMarker, `slow-start:${process.pid}\n`, 'utf8');
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      appendFileSync(taskMarker, 'slow-complete\n', 'utf8');
+      const structuredContent = { concurrent: false };
+      return {
+        content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
+        structuredContent,
+      };
+    });
+    server.registerTool('fast_check', {
+      inputSchema: { marker: z.string() },
+      outputSchema: resultSchema,
+    }, async ({ marker: taskMarker }) => {
+      const events = readFileSync(taskMarker, 'utf8');
+      const slowPid = Number(/slow-start:(\d+)/.exec(events)?.[1]);
+      let concurrent = false;
+      try {
+        process.kill(slowPid, 0);
+        concurrent = true;
+      } catch {
+        concurrent = false;
+      }
+      appendFileSync(taskMarker, `fast-concurrent:${concurrent}\n`, 'utf8');
+      const structuredContent = { concurrent };
+      return {
+        content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
+        structuredContent,
+      };
+    });
+  } else if (mode === 'error-echo-argv') {
+    const tokenFlag = process.argv.indexOf('--token');
+    const token = tokenFlag === -1 ? 'missing-token' : process.argv[tokenFlag + 1];
+    server.registerTool('customer_get', {
+      inputSchema: { id: z.string() },
+      outputSchema: { id: z.string(), name: z.string() },
+    }, async () => {
+      throw new Error(`Server echoed configured credential ${token}`);
+    });
+  } else if (mode === 'conflicting-envelope') {
     const invoiceOutput = {
       invoiceId: z.string(),
       customerId: z.string(),

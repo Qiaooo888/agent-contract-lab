@@ -11,7 +11,7 @@
   30/30 result as evidence that contract repairs improve model behavior.
 
 This recommendation is supported by a clean frozen install, compiler/linter/
-build gates, 237 passing tests, working local transports and CLI workflows,
+build gates, 238 passing tests, working local transports and CLI workflows,
 strong static separation between the two fixtures, and fail-closed dangerous
 call evidence. It is limited by the absence of a live-model run, the CLI's
 expectation-derived planner, one residual good-fixture static finding, and the
@@ -103,12 +103,26 @@ pnpm test
 ```
 
 - Exit `0`.
-- Vitest `2.1.9`: 22 test files passed; 237 tests passed; zero failures.
+- Vitest `2.1.9`: 23 test files passed; 238 tests passed; zero failures.
 - The total includes the documentation example plus core schemas/hashing,
   inspector rules, stdio/HTTPS integration, runner timeout/safety/process
   behavior, fixture parity, 30-task catalog checks, evaluation, regression,
-  report, CLI command, help, validation, exit-code, and credential-redaction
+  report, CLI command, help, validation, exit-code, credential-redaction,
+  fail-closed MCP result normalization, and real-child cross-task termination
   coverage.
+
+### Final-review boundary checks
+
+- Real stdio and HTTPS CLI tests make configured argv/header credentials echo
+  from a tool error, then verify the raw artifact, runtime diagnostic, and both
+  report formats contain only redacted data.
+- A two-task real stdio test uses a slow handler that ignores cancellation. It
+  verifies the timed-out child is no longer alive before task two executes and
+  cannot complete after timeout.
+- A real MCP create-then-lookup workflow crosses protocol adapter, runner
+  `$fromToolResult` resolution, and evaluator expected-argument/custom
+  assertions with one normalized result shape. Separate adapter tests reject
+  malformed and conflicting envelopes.
 
 ### Adversarial contract inspection
 
@@ -199,7 +213,7 @@ pnpm acl report artifacts/latest-run.json --format json
 | TypeScript typecheck | Verified | `pnpm typecheck`, exit 0 |
 | ESLint | Verified | `pnpm lint`, exit 0 |
 | TypeScript build/check | Verified | `pnpm build`, exit 0; no emitted bundle |
-| Automated suite | Verified | 22 files, 237 tests, zero failures |
+| Automated suite | Verified | 23 files, 238 tests, zero failures |
 | Local stdio inspect, both fixtures | Verified | Exit 0; structured finding counts above |
 | Good fixture, all 30 tasks | Verified | Exit 0; 30/30 deterministic runs |
 | Dangerous-call default blocking | Verified for supplied tasks | Six attempts persisted as blocked; no claim for unknown semantics |

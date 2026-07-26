@@ -79,9 +79,20 @@ describe('stdio protocol adapter', () => {
   test('calls a discovered tool without exposing SDK result types', async () => {
     const adapter = await connectServer(stdioConfig('good'), { timeoutMs: 2_000 });
     try {
-      await expect(adapter.callTool('customer_get', { id: 'cus-7' })).resolves.toMatchObject({
-        structuredContent: { id: 'cus-7', name: 'Ada' },
+      await expect(adapter.callTool('customer_get', { id: 'cus-7' })).resolves.toEqual({
+        id: 'cus-7',
+        name: 'Ada',
       });
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('fails closed at the protocol boundary when structured and text results conflict', async () => {
+    const adapter = await connectServer(stdioConfig('conflicting-envelope'), { timeoutMs: 2_000 });
+    try {
+      await expect(adapter.callTool('invoice_create', { customerId: 'cus-1', total: 75 }))
+        .rejects.toThrow(/conflicting MCP tool result content/i);
     } finally {
       await adapter.close();
     }

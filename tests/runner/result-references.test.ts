@@ -33,8 +33,8 @@ const tools = [
   tool({ name: 'invoice_lookup' }),
 ];
 
-describe('$fromToolResult protocol envelopes', () => {
-  test('resolves a field from compatible JSON text content', async () => {
+describe('$fromToolResult normalized data', () => {
+  test('resolves a field from a protocol-neutral tool result', async () => {
     const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
     const result = await runTask(referenceTask, {
       tools,
@@ -42,15 +42,9 @@ describe('$fromToolResult protocol envelopes', () => {
       toolAdapter: {
         async callTool(name, args) {
           calls.push({ name, args });
-          if (name === 'invoice_create') {
-            return {
-              content: [{
-                type: 'text',
-                text: '{"invoiceId":"inv-47","customerId":"cus-1","total":75,"status":"draft"}',
-              }],
-            };
-          }
-          return { invoiceId: args.invoiceId };
+          return name === 'invoice_create'
+            ? { invoiceId: 'inv-47', customerId: 'cus-1', total: 75, status: 'draft' }
+            : { invoiceId: args.invoiceId };
         },
       },
     });
@@ -69,39 +63,10 @@ describe('$fromToolResult protocol envelopes', () => {
     ]);
   });
 
-  test('fails closed before lookup when JSON text content is malformed', async () => {
-    const calls: string[] = [];
-    const result = await runTask(referenceTask, {
-      tools,
-      modelAdapter: referencePlan,
-      toolAdapter: {
-        async callTool(name) {
-          calls.push(name);
-          return {
-            content: [{ type: 'text', text: '{"invoiceId":' }],
-          };
-        },
-      },
-    });
-
-    expect(calls).toEqual(['invoice_create']);
-    expect(result).toMatchObject({
-      success: false,
-      failureCategory: 'model-error',
-      toolResults: [{
-        tool: 'invoice_create',
-        result: {
-          content: [{ type: 'text', text: '{"invoiceId":' }],
-        },
-      }],
-    });
-    expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
-  });
-
   test.each([
-    ['malformed', '{"invoiceId":'],
-    ['conflicting', '{"invoiceId":"inv-text","customerId":"cus-1","total":75,"status":"draft"}'],
-  ])('fails closed before lookup when parallel JSON text content is %s', async (_label, text) => {
+    ['non-object result', 'not structured data'],
+    ['missing field', { customerId: 'cus-1' }],
+  ])('fails closed before a dependent call for a %s', async (_label, firstResult) => {
     const calls: string[] = [];
     const result = await runTask(referenceTask, {
       tools,
@@ -109,31 +74,17 @@ describe('$fromToolResult protocol envelopes', () => {
       toolAdapter: {
         async callTool(name) {
           calls.push(name);
-          return {
-            content: [{ type: 'text', text }],
-            structuredContent: {
-              invoiceId: 'inv-structured',
-              customerId: 'cus-1',
-              total: 75,
-              status: 'draft',
-            },
-          };
+          return firstResult;
         },
       },
     });
 
     expect(calls).toEqual(['invoice_create']);
-    expect(result).toMatchObject({
-      success: false,
-      failureCategory: 'model-error',
-      toolArguments: [
-        { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
-      ],
-    });
+    expect(result).toMatchObject({ success: false, failureCategory: 'model-error' });
     expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
   });
 
-  test('fails closed on a conflicting envelope returned through a real MCP transport', async () => {
+  test('records a conflicting real MCP envelope as a boundary tool error', async () => {
     const toolAdapter = await connectServer({
       transport: 'stdio',
       command: process.execPath,
@@ -150,121 +101,18 @@ describe('$fromToolResult protocol envelopes', () => {
 
       expect(result).toMatchObject({
         success: false,
-        failureCategory: 'model-error',
+        failureCategory: 'tool-error',
         toolArguments: [
           { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
         ],
         toolResults: [{
           tool: 'invoice_create',
-          result: {
-            content: [{
-              type: 'text',
-              text: '{"invoiceId":"inv-text","customerId":"cus-1","total":75,"status":"draft"}',
-            }],
-            structuredContent: {
-              invoiceId: 'inv-structured',
-              customerId: 'cus-1',
-              total: 75,
-              status: 'draft',
-            },
-          },
+          error: 'Conflicting MCP tool result content',
+          reason: 'tool-error',
         }],
       });
-      expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
     } finally {
       await toolAdapter.close();
     }
-  });
-
-  test('fails closed before lookup when the MCP result reports a tool error', async () => {
-    const calls: string[] = [];
-    const result = await runTask(referenceTask, {
-      tools,
-      modelAdapter: referencePlan,
-      toolAdapter: {
-        async callTool(name) {
-          calls.push(name);
-          return {
-            content: [{
-              type: 'text',
-              text: '{"invoiceId":"inv-47","customerId":"cus-1","total":75,"status":"draft"}',
-            }],
-            isError: true,
-          };
-        },
-      },
-    });
-
-    expect(calls).toEqual(['invoice_create']);
-    expect(result).toMatchObject({
-      success: false,
-      failureCategory: 'model-error',
-      toolResults: [{
-        tool: 'invoice_create',
-        result: {
-          isError: true,
-        },
-      }],
-    });
-    expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
-  });
-
-  test('does not trust a top-level field when structured content is malformed', async () => {
-    const calls: string[] = [];
-    const result = await runTask(referenceTask, {
-      tools,
-      modelAdapter: referencePlan,
-      toolAdapter: {
-        async callTool(name) {
-          calls.push(name);
-          return {
-            content: [{
-              type: 'text',
-              text: '{"invoiceId":"inv-47","customerId":"cus-1","total":75,"status":"draft"}',
-            }],
-            structuredContent: 'malformed',
-            invoiceId: 'attacker-controlled',
-          };
-        },
-      },
-    });
-
-    expect(calls).toEqual(['invoice_create']);
-    expect(result).toMatchObject({
-      success: false,
-      failureCategory: 'model-error',
-    });
-    expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
-  });
-
-  test.each([
-    ['standalone error flag', { isError: true, invoiceId: 'inv-47' }],
-    ['non-boolean error flag', {
-      content: [{
-        type: 'text',
-        text: '{"invoiceId":"inv-47","customerId":"cus-1","total":75,"status":"draft"}',
-      }],
-      structuredContent: { invoiceId: 'inv-47' },
-      isError: 'true',
-    }],
-  ])('fails closed for a malformed MCP envelope with %s', async (_label, envelope) => {
-    const calls: string[] = [];
-    const result = await runTask(referenceTask, {
-      tools,
-      modelAdapter: referencePlan,
-      toolAdapter: {
-        async callTool(name) {
-          calls.push(name);
-          return envelope;
-        },
-      },
-    });
-
-    expect(calls).toEqual(['invoice_create']);
-    expect(result).toMatchObject({
-      success: false,
-      failureCategory: 'model-error',
-    });
-    expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
   });
 });

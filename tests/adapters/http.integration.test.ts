@@ -23,8 +23,9 @@ describe('Streamable HTTP protocol adapter', () => {
           sourceProtocolVersion: '2025-11-25',
           annotations: { readOnlyHint: true },
         });
-        await expect(adapter.callTool('customer_get', { id: 'cus-9' })).resolves.toMatchObject({
-          structuredContent: { id: 'cus-9', name: 'Grace' },
+        await expect(adapter.callTool('customer_get', { id: 'cus-9' })).resolves.toEqual({
+          id: 'cus-9',
+          name: 'Grace',
         });
       } finally {
         await adapter.close();

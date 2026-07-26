@@ -12,9 +12,11 @@ import {
 } from './config.js';
 import { connectHttp } from './http.js';
 import { connectStdio } from './stdio.js';
+import { normalizeCallToolResult } from './tool-result.js';
 
 export { ServerConfigSchema } from './config.js';
 export type { ServerConfig } from './config.js';
+export { normalizeCallToolResult } from './tool-result.js';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -31,14 +33,22 @@ export interface DiscoveryOptions {
 
 export interface ProtocolAdapter {
   discoverTools(): Promise<NormalizedTool[]>;
-  callTool(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  callTool(
+    name: string,
+    args?: Record<string, unknown>,
+    options?: { signal?: AbortSignal },
+  ): Promise<JsonValue>;
   close(): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
 }
 
 export interface DiscoveryResult {
   tools: NormalizedTool[];
-  callTool(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  callTool(
+    name: string,
+    args?: Record<string, unknown>,
+    options?: { signal?: AbortSignal },
+  ): Promise<JsonValue>;
   close(): Promise<void>;
 }
 
@@ -167,14 +177,18 @@ export async function connectServer(
       ensureOpen();
       return listAllTools(connection, config.transport, serverIdentifier);
     },
-    async callTool(name, args = {}) {
+    async callTool(name, args = {}, callOptions = {}) {
       ensureOpen();
       const safeArgs = jsonObject(args, `Arguments for ${name}`);
       const result = await connection.run(
-        connection.client.callTool({ name, arguments: safeArgs }),
+        connection.client.callTool(
+          { name, arguments: safeArgs },
+          undefined,
+          callOptions.signal === undefined ? undefined : { signal: callOptions.signal },
+        ),
         `MCP tool call ${name}`,
       );
-      return jsonValue(result, `Result from ${name}`);
+      return normalizeCallToolResult(result);
     },
     close,
     [Symbol.asyncDispose]: close,

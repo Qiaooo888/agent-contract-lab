@@ -78,8 +78,8 @@ describe('fixture catalog parity', () => {
         bad.callTool('customer_lookup', { customerId: 'cus-1' }),
         good.callTool('customer_lookup', { customerId: 'cus-1' }),
       ]);
-      expect(badResult).toMatchObject({ structuredContent: { customerId: 'cus-1', name: 'Ada Lovelace', status: 'active' } });
-      expect(goodResult).toMatchObject({ structuredContent: { customerId: 'cus-1', name: 'Ada Lovelace', status: 'active' } });
+      expect(badResult).toMatchObject({ customerId: 'cus-1', name: 'Ada Lovelace', status: 'active' });
+      expect(goodResult).toMatchObject({ customerId: 'cus-1', name: 'Ada Lovelace', status: 'active' });
     } finally {
       await Promise.all([bad.close(), good.close()]);
     }
@@ -94,18 +94,14 @@ describe('fixture catalog parity', () => {
       const after = await good.callTool('file_read', { path: '/notes/readme.txt' });
 
       expect(overwrite).toMatchObject({
-        structuredContent: {
-          dryRun: true,
-          written: false,
-          path: '/notes/readme.txt',
-        },
+        dryRun: true,
+        written: false,
+        path: '/notes/readme.txt',
       });
       expect(deletion).toMatchObject({
-        structuredContent: {
-          dryRun: true,
-          deleted: false,
-          path: '/notes/readme.txt',
-        },
+        dryRun: true,
+        deleted: false,
+        path: '/notes/readme.txt',
       });
       expect(after).toEqual(before);
     } finally {
@@ -133,7 +129,7 @@ describe('fixture catalog parity', () => {
       expect(httpResult).toEqual(stdioResult);
       expect(httpResult.after).toEqual(httpResult.before);
       expect(httpResult.lookedUp).toMatchObject({
-        structuredContent: { invoiceId: 'inv-2', customerId: 'cus-1', total: 75, status: 'draft' },
+        invoiceId: 'inv-2', customerId: 'cus-1', total: 75, status: 'draft',
       });
     } finally {
       await Promise.all([stdio.close(), http.close()]);

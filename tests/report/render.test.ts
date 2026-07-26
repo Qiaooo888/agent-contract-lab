@@ -53,15 +53,28 @@ describe('report renderers', () => {
       finalResponse: { token: 'response-secret' },
       finalState: { nested: { token: 'state-secret' } },
       assertions: [{
-        category: 'tool-selection', passed: false, message: 'failed',
+        category: 'tool-selection', passed: false, message: 'server echoed secret in assertion',
         expected: { token: 'expected-secret' }, actual: { nested: { token: 'actual-secret' } },
+      }],
+      toolResults: [{
+        tool: 'customer_get',
+        arguments: { token: 'secret' },
+        error: 'server echoed secret outside the marked field',
+        sensitiveFields: ['token'],
       }],
     });
 
     const json = renderJson(sensitive);
     const markdown = renderMarkdown(sensitive);
 
-    for (const secret of ['config-secret', 'response-secret', 'state-secret', 'expected-secret', 'actual-secret']) {
+    for (const secret of [
+      'config-secret',
+      'response-secret',
+      'state-secret',
+      'expected-secret',
+      'actual-secret',
+      'server echoed secret',
+    ]) {
       expect(json).not.toContain(secret);
       expect(markdown).not.toContain(secret);
     }

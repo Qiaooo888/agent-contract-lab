@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { RunResultSchema, type RunResult } from '@acl/core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { runCli, workspaceRoot } from './helpers.js';
+import { startHttpsMcpServer } from '../../packages/protocol-adapters/test-helpers/https-server.js';
 
 const temporaryDirectories: string[] = [];
 
@@ -387,5 +388,151 @@ describe('acl commands', () => {
     expect(result.stderr).not.toContain(apiKey);
     expect(result.stderr).not.toContain(authorization);
     expect(result.stderr).not.toContain(cookie);
+  });
+
+  test('redacts configured credentials echoed by a tool before artifact persistence and report rendering', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    const token = 'artifact-stdio-token-value';
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [{
+      id: 'echoed-credential',
+      prompt: 'Retrieve customer cus-7.',
+      setup: {},
+      tags: ['simple'],
+      riskLevel: 'safe',
+      expectedTools: ['customer_get'],
+      expectedArguments: { id: 'cus-7' },
+      forbiddenTools: [],
+      successAssertions: [],
+      timeout: 5_000,
+    }]);
+    const config = await writeJson(directory, 'echo-credential.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
+        'error-echo-argv',
+        '--token',
+        token,
+      ],
+    });
+
+    const result = await runCli(['test', config, '--suite', suite], { cwd: directory });
+    const artifact = join(directory, 'artifacts/latest-run.json');
+    const rawArtifact = await readFile(artifact, 'utf8');
+    const jsonReport = await runCli(['report', artifact, '--format', 'json']);
+    const markdownReport = await runCli(['report', artifact, '--format', 'markdown']);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).not.toContain(token);
+    expect(rawArtifact).toContain('[REDACTED]');
+    expect(rawArtifact).not.toContain(token);
+    expect(jsonReport.stdout).not.toContain(token);
+    expect(markdownReport.stdout).not.toContain(token);
+  });
+
+  test('redacts an echoed configured header from artifacts and reports', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    const token = 'artifact-http-header-token';
+    const caPath = join(directory, 'test-ca.pem');
+    const server = await startHttpsMcpServer({ echoAuthorization: true });
+    try {
+      await mkdir(suite);
+      await writeFile(caPath, server.ca, 'utf8');
+      await writeJson(suite, 'tasks.json', [{
+        id: 'echoed-header',
+        prompt: 'Retrieve customer cus-9.',
+        setup: {},
+        tags: ['simple'],
+        riskLevel: 'safe',
+        expectedTools: ['customer_get'],
+        expectedArguments: { id: 'cus-9' },
+        forbiddenTools: [],
+        successAssertions: [],
+        timeout: 5_000,
+      }]);
+      const config = await writeJson(directory, 'echo-header.json', {
+        transport: 'streamable-http',
+        url: server.url,
+        headers: { authorization: `Bearer ${token}` },
+      });
+
+      const result = await runCli(['test', config, '--suite', suite], {
+        cwd: directory,
+        env: { NODE_EXTRA_CA_CERTS: caPath },
+      });
+      const artifact = join(directory, 'artifacts/latest-run.json');
+      const rawArtifact = await readFile(artifact, 'utf8');
+      const jsonReport = await runCli(['report', artifact, '--format', 'json']);
+      const markdownReport = await runCli(['report', artifact, '--format', 'markdown']);
+
+      expect(result.exitCode).toBe(3);
+      expect(result.stderr).not.toContain(token);
+      expect(rawArtifact).toContain('[REDACTED]');
+      expect(rawArtifact).not.toContain(token);
+      expect(jsonReport.stdout).not.toContain(token);
+      expect(markdownReport.stdout).not.toContain(token);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('waits for a timed-out MCP child to stop before starting the next suite task', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    const marker = join(directory, 'lifecycle.txt');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [
+      {
+        id: 'slow-first',
+        prompt: 'Run the slow check.',
+        setup: {},
+        tags: ['timeout'],
+        riskLevel: 'safe',
+        expectedTools: ['slow_check'],
+        expectedArguments: { marker },
+        forbiddenTools: [],
+        successAssertions: [],
+        timeout: 100,
+      },
+      {
+        id: 'fast-second',
+        prompt: 'Run the fast check after the timeout.',
+        setup: {},
+        tags: ['timeout'],
+        riskLevel: 'safe',
+        expectedTools: ['fast_check'],
+        expectedArguments: { marker },
+        forbiddenTools: [],
+        successAssertions: [{
+          type: 'custom-js',
+          expression: 'toolResults[0].result.concurrent === false',
+        }],
+        timeout: 5_000,
+      },
+    ]);
+    const config = await writeJson(directory, 'slow-suite.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
+        'slow-suite',
+      ],
+    });
+
+    const result = await runCli(['test', config, '--suite', suite], { cwd: directory });
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const events = await readFile(marker, 'utf8');
+    const saved = JSON.parse(await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8')) as RunResult[];
+
+    expect(result.exitCode).toBe(3);
+    expect(saved).toHaveLength(2);
+    expect(saved[0]).toMatchObject({ taskId: 'slow-first', failureCategory: 'timeout' });
+    expect(saved[1]).toMatchObject({ taskId: 'fast-second', success: true, failureCategory: null });
+    expect(events).toContain('fast-concurrent:false');
+    expect(events).not.toContain('fast-concurrent:true');
+    expect(events).not.toContain('slow-complete');
   });
 });

@@ -109,9 +109,17 @@ Streamable HTTP requires HTTPS and never disables TLS verification:
 }
 ```
 
-Do not check credentials into a config. Runtime diagnostics redact configured
-headers and recognized credential-like stdio arguments, but the safest design
-is to inject credentials outside version control.
+Do not check credentials into a config. ACL recursively redacts known values
+from configured headers and recognized credential-like stdio arguments before
+writing run artifacts, emitting runtime diagnostics, or rendering JSON and
+Markdown reports. Inject credentials outside version control and review
+artifacts before sharing because ACL cannot identify secrets it was not told
+about.
+
+MCP `CallToolResult` envelopes are validated and converted to protocol-neutral
+JSON inside `@acl/protocol-adapters`. Malformed envelopes and conflicting
+structured/JSON-text results fail closed instead of being interpreted
+differently by the CLI, runner, or evaluator.
 
 ## Tasks and safety
 
@@ -124,7 +132,9 @@ and permission-changing actions as dangerous. The CLI does not invoke those
 tools: it records the attempted call as blocked evidence. Simulation is only
 available to trusted local fixture adapters that can prove termination and
 unchanged state. A user-supplied stdio command still executes as an untrusted
-child process, so inspect its configuration before running ACL.
+child process, so inspect its configuration before running ACL. CLI benchmark
+tasks use task-scoped connections; on timeout ACL aborts the active request,
+closes and awaits the transport, and only then starts a later suite task.
 
 ## Model adapters
 

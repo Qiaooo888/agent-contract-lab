@@ -6,7 +6,9 @@
   v1 APIs and record MCP `2025-11-25` as the compatibility baseline.
 - **Reason:** The project needs a stable implementation surface. Protocol
   details stay isolated in `packages/protocol-adapters` so the normalized core
-  is not coupled to SDK request/response types.
+  is not coupled to SDK request/response types. This includes tool-call
+  results: the adapter validates `CallToolResult` envelopes, rejects malformed
+  or conflicting content, and exposes only protocol-neutral JSON downstream.
 - **Review:** The `2026-07-28` protocol review is pending and unverified as of
   the 2026-07-26 acceptance run. No compatibility claim is made for it.
 
