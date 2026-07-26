@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer as createHttpsServer } from 'node:https';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolCallback } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -21,6 +22,7 @@ interface Operation {
 
 type FixtureObjectSchema = z.ZodObject<z.ZodRawShape>;
 type FixtureArguments = z.output<FixtureObjectSchema>;
+type FixtureJsonValue = boolean | null | number | string | FixtureJsonValue[] | { [key: string]: FixtureJsonValue };
 
 interface FixtureState {
   customers: Map<string, { customerId: string; name: string; status: string }>;
@@ -39,14 +41,13 @@ export interface LocalFixtureTaskAdapter {
   snapshotTaskState(context: { signal: AbortSignal }): Promise<Record<string, unknown>>;
 }
 
-/** Structural runner metadata that stays local to the in-process fixture adapter. */
 export interface LocalFixtureTool {
   readonly name: string;
   readonly title?: string;
   readonly description?: string;
-  readonly inputSchema: Record<string, unknown>;
-  readonly outputSchema: Record<string, unknown>;
-  readonly annotations: Record<string, unknown>;
+  readonly inputSchema: Record<string, FixtureJsonValue>;
+  readonly outputSchema: Record<string, FixtureJsonValue>;
+  readonly annotations: Record<string, FixtureJsonValue>;
   readonly sourceProtocolVersion: string;
   readonly transport: 'stdio';
   readonly serverIdentifier: string;
@@ -204,20 +205,55 @@ function businessOperations(): Array<Pick<Operation, 'name' | 'run' | 'outputSch
   ];
 }
 
+function jsonValue(value: unknown): FixtureJsonValue {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) throw new TypeError('Fixture contract was not JSON-serializable');
+  return JSON.parse(serialized) as FixtureJsonValue;
+}
+
+function jsonObject(value: unknown): Record<string, FixtureJsonValue> {
+  const parsed = jsonValue(value);
+  if (parsed === null || Array.isArray(parsed) || typeof parsed !== 'object') {
+    throw new TypeError('Fixture contract value was not a JSON object');
+  }
+  return parsed;
+}
+
+function stableJson(value: FixtureJsonValue): string {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'number') return Object.is(value, -0) ? '-0' : JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson(value[key]!)}`).join(',')}}`;
+}
+
+function fixtureContractHash(value: unknown): string {
+  return createHash('sha256').update(stableJson(jsonValue(value))).digest('hex');
+}
+
+function jsonSchema(schema: FixtureObjectSchema, io: 'input' | 'output'): Record<string, FixtureJsonValue> {
+  const generated: unknown = JSON.parse(JSON.stringify(z.toJSONSchema(schema, { target: 'draft-7', io })));
+  return jsonObject(generated);
+}
+
 function localFixtureTools(style: FixtureStyle): LocalFixtureTool[] {
   const contracts = style === 'good' ? goodContracts() : adversarialContracts();
+  const operations = new Map(businessOperations().map((operation) => [operation.name, operation]));
   return contracts.map((contract) => {
-    return {
+    const operation = required(operations.get(contract.name), 'fixture operation');
+    const normalizedContract = {
       name: contract.name,
       ...(contract.title === undefined ? {} : { title: contract.title }),
       ...(contract.description === undefined ? {} : { description: contract.description }),
-      inputSchema: { type: 'object' },
-      outputSchema: { type: 'object' },
-      annotations: contract.annotations ?? {} as Record<string, unknown>,
+      inputSchema: jsonSchema(contract.inputSchema, 'input'),
+      outputSchema: jsonSchema(operation.outputSchema, 'output'),
+      annotations: jsonObject(contract.annotations ?? {}),
       sourceProtocolVersion: '2025-11-25',
       transport: 'stdio' as const,
-      serverIdentifier: `${style}-local-fixture`,
-      contractHash: `${style}-local-fixture-${contract.name}`,
+      serverIdentifier: `${style}-fixture-server`,
+    };
+    return {
+      ...normalizedContract,
+      contractHash: fixtureContractHash(normalizedContract),
     };
   });
 }

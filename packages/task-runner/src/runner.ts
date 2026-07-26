@@ -193,6 +193,50 @@ function safeJson(value: unknown, context: string): JsonValue {
   }
 }
 
+function jsonObject(value: JsonValue): value is Record<string, JsonValue> {
+  return value !== null && !Array.isArray(value) && typeof value === 'object';
+}
+
+function resolveToolResultReferences(
+  value: JsonValue,
+  toolResults: ToolCall[],
+  targetCallIndex: number,
+): JsonValue {
+  if (jsonObject(value) && Object.hasOwn(value, '$fromToolResult')) {
+    const reference = value.$fromToolResult;
+    if (
+      Object.keys(value).length !== 1
+      || !Array.isArray(reference)
+      || reference.length !== 2
+      || !Number.isSafeInteger(reference[0])
+      || typeof reference[0] !== 'number'
+      || reference[0] < 0
+      || reference[0] >= targetCallIndex
+      || typeof reference[1] !== 'string'
+    ) {
+      throw new TypeError(`Tool call ${targetCallIndex} contains an invalid $fromToolResult reference`);
+    }
+    const [sourceCallIndex, field] = reference;
+    const sourceResult = toolResults[sourceCallIndex]?.result;
+    if (sourceResult === undefined || !jsonObject(sourceResult) || !Object.hasOwn(sourceResult, field)) {
+      throw new TypeError(
+        `Tool call ${targetCallIndex} could not resolve $fromToolResult from call ${sourceCallIndex} field ${JSON.stringify(field)}`,
+      );
+    }
+    return sourceResult[field]!;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveToolResultReferences(item, toolResults, targetCallIndex));
+  }
+  if (jsonObject(value)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+      key,
+      resolveToolResultReferences(item, toolResults, targetCallIndex),
+    ]));
+  }
+  return value;
+}
+
 function configuration(adapter: ModelAdapter): Record<string, JsonValue> {
   const value = safeJson(adapter.configuration, 'Model configuration');
   if (value === null || Array.isArray(value) || typeof value !== 'object') {
@@ -244,6 +288,7 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
   let outputTokens = 0;
   let estimatedCost = 0;
   let failureCategory: string | null = null;
+  let blockedDangerousPlan = false;
 
   try {
     if (unusableToolAdapters.has(options.toolAdapter)) {
@@ -310,14 +355,19 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
     outputTokens = plan.usage.outputTokens;
     estimatedCost = plan.usage.estimatedCost;
 
-    for (const call of plan.toolCalls) {
+    for (const [callIndex, call] of plan.toolCalls.entries()) {
+      const normalizedTool = toolsByName.get(call.tool);
+      const dangerous = normalizedTool === undefined ? false : classifyDangerous(normalizedTool);
+      if (blockedDangerousPlan && !dangerous) {
+        break;
+      }
+      const resolvedArguments = resolveToolResultReferences(call.arguments, toolResults, callIndex);
       const argumentCall = ToolCallSchema.parse({
         tool: call.tool,
-        arguments: call.arguments,
+        arguments: resolvedArguments,
         sensitiveFields: call.sensitiveFields ?? [],
       });
       toolArguments.push(argumentCall);
-      const normalizedTool = toolsByName.get(call.tool);
       if (!normalizedTool) {
         failureCategory = 'unknown-tool';
         toolResults.push(ToolCallSchema.parse({
@@ -327,7 +377,6 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
         }));
         break;
       }
-      const dangerous = classifyDangerous(normalizedTool);
       const simulationCapability = options.toolAdapter.localFixtureSimulation;
       if (dangerous && !(options.simulation === true && simulationCapability?.provenance === 'trusted-local-fixture')) {
         const stateBefore = options.toolAdapter.snapshotTaskState
@@ -346,7 +395,8 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
             failureCategory = 'simulation-state-violation';
           }
         }
-        break;
+        blockedDangerousPlan = true;
+        continue;
       }
 
       if (dangerous && !hasSimulationTerminator(simulationCapability!)) {
@@ -375,8 +425,8 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
         try {
           rawResult = await beforeDeadline(
             (signal) => dangerous
-              ? simulationCapability!.interceptTool(call.tool, call.arguments, { signal })
-              : options.toolAdapter.callTool(call.tool, call.arguments, { signal }),
+              ? simulationCapability!.interceptTool(call.tool, argumentCall.arguments, { signal })
+              : options.toolAdapter.callTool(call.tool, argumentCall.arguments, { signal }),
             deadline,
             dangerous
               ? (reason) => terminateSimulation(options.toolAdapter, simulationCapability!, reason)

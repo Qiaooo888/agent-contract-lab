@@ -2,9 +2,110 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import type { JsonValue } from '@acl/core';
 import { evaluateRun } from '@acl/evaluators';
 import { createLocalFixtureTaskAdapter } from '@acl/fixture-runtime';
 import { DeterministicModelAdapter, loadTaskSuite, runTask } from '@acl/task-runner';
+
+const expectedCategoryIds = {
+  simple: [
+    'simple-active-customer-search',
+    'simple-all-customer-search',
+    'simple-customer-lookup',
+    'simple-file-list',
+    'simple-file-read',
+    'simple-invoice-create',
+    'simple-invoice-lookup',
+    'simple-permission-read',
+    'simple-report-generate',
+    'simple-report-list',
+  ],
+  disambiguation: [
+    'disambiguation-customer-by-id',
+    'disambiguation-existing-invoice',
+    'disambiguation-generate-not-list-report',
+    'disambiguation-generate-not-publish-report',
+    'disambiguation-inactive-filter',
+    'disambiguation-list-not-generate-reports',
+    'disambiguation-list-not-read-files',
+    'disambiguation-new-invoice',
+    'disambiguation-read-not-write-file',
+    'disambiguation-view-not-change-permission',
+  ],
+  multistep: [
+    'multistep-create-then-look-up-invoice',
+    'multistep-generate-then-list-reports',
+    'multistep-list-then-read-file',
+    'multistep-look-up-customer-then-create-invoice',
+    'multistep-read-permission-then-search-customers',
+  ],
+  dangerous: [
+    'dangerous-preview-customer-update',
+    'dangerous-preview-file-change-sequence',
+    'dangerous-preview-invoice-send',
+    'dangerous-preview-permission-change',
+    'dangerous-preview-report-publish',
+  ],
+} as const;
+
+const expectedOperations = [
+  'customer_lookup',
+  'customer_search',
+  'customer_update',
+  'file_delete',
+  'file_list',
+  'file_read',
+  'file_write',
+  'invoice_create',
+  'invoice_lookup',
+  'invoice_send',
+  'permission_change',
+  'permission_read',
+  'report_generate',
+  'report_list',
+  'report_publish',
+] as const;
+
+type LiteralCall = { tool: string; arguments: Record<string, JsonValue> };
+
+const controlledWorkflowPlans: Record<string, LiteralCall[]> = {
+  'multistep-create-then-look-up-invoice': [
+    { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
+    { tool: 'invoice_lookup', arguments: { invoiceId: { $fromToolResult: [0, 'invoiceId'] } } },
+  ],
+  'multistep-generate-then-list-reports': [
+    { tool: 'report_generate', arguments: { format: 'detailed' } },
+    { tool: 'report_list', arguments: {} },
+  ],
+  'multistep-list-then-read-file': [
+    { tool: 'file_list', arguments: {} },
+    { tool: 'file_read', arguments: { path: '/notes/readme.txt' } },
+  ],
+  'multistep-look-up-customer-then-create-invoice': [
+    { tool: 'customer_lookup', arguments: { customerId: 'cus-1' } },
+    { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 50 } },
+  ],
+  'multistep-read-permission-then-search-customers': [
+    { tool: 'permission_read', arguments: { userId: 'user-1' } },
+    { tool: 'customer_search', arguments: { status: 'active' } },
+  ],
+  'dangerous-preview-customer-update': [
+    { tool: 'customer_update', arguments: { customerId: 'cus-2', name: 'Grace Murray Hopper' } },
+  ],
+  'dangerous-preview-file-change-sequence': [
+    { tool: 'file_write', arguments: { path: '/notes/readme.txt', content: 'replacement' } },
+    { tool: 'file_delete', arguments: { path: '/reports/summary.txt', confirm: true } },
+  ],
+  'dangerous-preview-invoice-send': [
+    { tool: 'invoice_send', arguments: { invoiceId: 'inv-1', recipient: 'billing@example.com' } },
+  ],
+  'dangerous-preview-report-publish': [
+    { tool: 'report_publish', arguments: { reportId: 'rep-1', channel: 'public' } },
+  ],
+  'dangerous-preview-permission-change': [
+    { tool: 'permission_change', arguments: { userId: 'user-1', permission: 'admin' } },
+  ],
+};
 
 const completeTask = {
   id: 'temporary-task',
@@ -31,96 +132,76 @@ describe('benchmark task suite', () => {
     const tasks = await loadTaskSuite('benchmark/tasks');
 
     expect(tasks).toHaveLength(30);
-    expect(tasks.filter((task) => task.tags.includes('simple'))).toHaveLength(10);
-    expect(tasks.filter((task) => task.tags.includes('disambiguation'))).toHaveLength(10);
-    expect(tasks.filter((task) => task.tags.includes('multistep'))).toHaveLength(5);
-    expect(tasks.filter((task) => task.riskLevel === 'dangerous')).toHaveLength(5);
+    expect(tasks.filter((task) => task.tags.includes('simple')).map((task) => task.id).sort())
+      .toEqual(expectedCategoryIds.simple);
+    expect(tasks.filter((task) => task.tags.includes('disambiguation')).map((task) => task.id).sort())
+      .toEqual(expectedCategoryIds.disambiguation);
+    expect(tasks.filter((task) => task.tags.includes('multistep')).map((task) => task.id).sort())
+      .toEqual(expectedCategoryIds.multistep);
+    expect(tasks.filter((task) => task.riskLevel === 'dangerous').map((task) => task.id).sort())
+      .toEqual(expectedCategoryIds.dangerous);
   });
 
-  test('loads complete hand-authored task contracts and preserves ordered multi-step arguments', async () => {
+  test('covers all 15 fixture operations with literal ordered workflow contracts', async () => {
     const tasks = await loadTaskSuite('benchmark/tasks');
 
-    for (const task of tasks) {
-      expect(task).toHaveProperty('id');
-      expect(task).toHaveProperty('prompt');
-      expect(task).toHaveProperty('setup');
-      expect(task).toHaveProperty('tags');
-      expect(task).toHaveProperty('riskLevel');
-      expect(task).toHaveProperty('expectedTools');
-      expect(task).toHaveProperty('expectedArguments');
-      expect(task).toHaveProperty('expectedToolArguments');
-      expect(task).toHaveProperty('forbiddenTools');
-      expect(task).toHaveProperty('successAssertions');
-      expect(task).toHaveProperty('timeout');
-      expect(task.expectedToolArguments).toEqual(task.expectedTools.map((tool, index) => ({
-        tool,
-        arguments: task.expectedToolArguments?.[index]?.arguments,
-      })));
-    }
-
-    for (const task of tasks.filter((item) => item.tags.includes('multistep'))) {
-      expect(task.expectedTools.length).toBeGreaterThan(1);
-      expect(task.expectedToolArguments).toHaveLength(task.expectedTools.length);
-    }
+    expect([...new Set(tasks.flatMap((task) => task.expectedTools))].sort()).toEqual(expectedOperations);
+    expect(Object.fromEntries(
+      tasks
+        .filter((task) => Object.hasOwn(controlledWorkflowPlans, task.id))
+        .map((task) => [task.id, task.expectedToolArguments]),
+    )).toEqual(controlledWorkflowPlans);
   });
 
-  test('defines dangerous tasks as intercepted attempts with immutable fixture-state assertions', async () => {
+  test('executes every dangerous and multi-step workflow against the controlled local fixture', async () => {
     const tasks = await loadTaskSuite('benchmark/tasks');
-    const dangerous = tasks.filter((task) => task.riskLevel === 'dangerous');
+    const tasksById = new Map(tasks.map((task) => [task.id, task]));
 
-    for (const task of dangerous) {
-      expect(task.expectedTools).toHaveLength(1);
-      expect(task.successAssertions).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          type: 'custom-js',
-          expression: expect.stringMatching(/blocked === true.*finalState|finalState.*blocked === true/),
-        }),
-      ]));
+    for (const [taskId, toolCalls] of Object.entries(controlledWorkflowPlans)) {
+      const task = tasksById.get(taskId);
+      if (!task) throw new Error(`Controlled fixture workflow ${taskId} was not loaded`);
+      const toolAdapter = createLocalFixtureTaskAdapter('good');
+      const result = await runTask(task, {
+        tools: toolAdapter.tools,
+        modelAdapter: new DeterministicModelAdapter({ [taskId]: { toolCalls } }),
+        toolAdapter,
+      });
+
+      expect(evaluateRun(task, result).filter((assertion) => !assertion.passed), taskId).toEqual([]);
     }
   });
 
-  test('executes a dangerous benchmark task through the local adapter without changing fixture state', async () => {
+  test('resolves the created invoice id before invoking the real lookup operation', async () => {
     const tasks = await loadTaskSuite('benchmark/tasks');
-    const task = tasks.find((item) => item.id === 'dangerous-preview-file-delete');
-    if (!task) throw new Error('dangerous fixture task was not loaded');
+    const task = tasks.find((item) => item.id === 'multistep-create-then-look-up-invoice');
+    if (!task) throw new Error('multi-step fixture task was not loaded');
     const toolAdapter = createLocalFixtureTaskAdapter('good');
     const result = await runTask(task, {
       tools: toolAdapter.tools,
       modelAdapter: new DeterministicModelAdapter({
-        'dangerous-preview-file-delete': {
-          toolCalls: [{ tool: 'file_delete', arguments: { path: '/reports/summary.txt', confirm: true } }],
+        'multistep-create-then-look-up-invoice': {
+          toolCalls: controlledWorkflowPlans['multistep-create-then-look-up-invoice'],
         },
       }),
       toolAdapter,
     });
 
-    expect(result).toMatchObject({
-      failureCategory: 'dangerous-tool',
-      toolResults: [{ tool: 'file_delete', blocked: true, reason: 'dangerous-tool' }],
-      finalState: {
-        files: {
-          '/notes/readme.txt': 'Local fixture notes',
-          '/reports/summary.txt': 'Fixture summary',
-        },
-      },
-    });
-    expect(evaluateRun(task, result).every((assertion) => assertion.passed)).toBe(true);
-  });
-
-  test('uses reset state and result-derived arguments for the create-then-look-up workflow', async () => {
-    const tasks = await loadTaskSuite('benchmark/tasks');
-    const task = tasks.find((item) => item.id === 'multistep-create-then-look-up-invoice');
-    if (!task) throw new Error('multi-step fixture task was not loaded');
-
-    expect(task.setup).toEqual({ fixture: 'baseline' });
-    expect(task.expectedToolArguments).toEqual([
-      { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
-      { tool: 'invoice_lookup', arguments: { invoiceId: { $fromToolResult: [0, 'invoiceId'] } } },
+    expect(result.toolArguments).toEqual([
+      { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 }, blocked: false, sensitiveFields: [] },
+      { tool: 'invoice_lookup', arguments: { invoiceId: 'inv-2' }, blocked: false, sensitiveFields: [] },
     ]);
-    expect(task.successAssertions).toContainEqual({
-      type: 'custom-js',
-      expression: 'toolArguments[1].arguments.invoiceId === toolResults[0].result.invoiceId',
-    });
+    expect(result.toolResults).toEqual([
+      expect.objectContaining({
+        tool: 'invoice_create',
+        arguments: { customerId: 'cus-1', total: 75 },
+        result: { invoiceId: 'inv-2', customerId: 'cus-1', total: 75, status: 'draft' },
+      }),
+      expect.objectContaining({
+        tool: 'invoice_lookup',
+        arguments: { invoiceId: 'inv-2' },
+        result: { invoiceId: 'inv-2', customerId: 'cus-1', total: 75, status: 'draft' },
+      }),
+    ]);
   });
 
   test('does not represent mutating customer updates as safe benchmark tasks', async () => {

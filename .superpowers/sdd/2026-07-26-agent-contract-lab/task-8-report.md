@@ -67,3 +67,34 @@ Each dangerous task expects one blocked dangerous tool attempt and contains a fi
 - RED: executable dangerous-task, reset/data-flow, and safe-update tests failed against the original task JSON.
 - GREEN: `pnpm.cmd vitest run tests/benchmark/tasks.test.ts tests/benchmark/fixture-adapter.test.ts tests/runner/safety.test.ts tests/evaluators/evaluate.test.ts` passed 51 tests.
 - Final: `pnpm.cmd typecheck` passed and `pnpm.cmd test` passed 18 files / 203 tests. Independent JSON validation confirmed 30 unique tasks with a 10/10/5/5 category split and baseline setup for every task.
+
+## Review fix round 2
+
+### Root cause
+
+- `$fromToolResult` was only interpreted by the evaluator after execution. The runner recorded and invoked the model's literal placeholder object, so the local invoice lookup failed instead of consuming the earlier create result.
+- Replacing the unsafe customer-update task in round 1 removed the only expected `invoice_send` call. The 30-task suite retained its category counts but covered only 14 of the fixture's 15 operations.
+- The in-process adapter built placeholder `{ "type": "object" }` schemas, synthetic server identifiers, and label-like hashes instead of the normalized contract exposed by MCP discovery.
+- Task tests reconstructed expectations from the task fields themselves and executed only one dangerous task; the dynamic invoice workflow was inspected but never run.
+
+### Corrections
+
+- The runner now resolves recursive `$fromToolResult: [priorCallIndex, field]` references from successful earlier results immediately before invocation, and persists the resolved arguments in run evidence.
+- Consecutive planned dangerous calls are all recorded as blocked without invoking the adapter. After a block, the runner stops before a later safe or unknown call, preserving fail-closed behavior.
+- Restored `dangerous-preview-invoice-send` and merged file overwrite/delete into one two-attempt dangerous workflow. The suite remains exactly 30 tasks with 10 simple, 10 disambiguation, 5 multi-step, and 5 dangerous tasks while its literal expected-tool union is all 15 fixture operations.
+- The in-process adapter now derives complete input/output JSON Schemas from the fixture's Zod contracts, preserves annotations and actual stdio provenance, and computes the same canonical SHA-256 contract hashes as discovery. Tests compare all 15 local contracts against real adversarial and repaired MCP discovery results.
+- Replaced tautological shape assertions with literal category IDs, the literal 15-operation universe, and literal ordered plans. All five multi-step and all five dangerous workflows now run through the controlled resettable fixture; the create/lookup test separately proves the adapter receives `invoiceId: "inv-2"`, not the placeholder.
+
+### TDD and verification evidence
+
+- RED: the new benchmark/fixture tests reported seven failures: `invoice_send` was absent, the create/lookup run retained the placeholder and failed three assertions, and both local catalogs differed from discovery in schemas, provenance, and hashes.
+- GREEN: `pnpm.cmd vitest run tests/benchmark/fixture-adapter.test.ts` passed 4 tests after real contract generation; the focused create/lookup test passed after runtime reference resolution.
+- RED: the consecutive-danger test observed only two snapshots instead of four, then exposed a later safe call incorrectly retained in argument evidence.
+- GREEN: the focused runner safety test passed after recording both blocked danger attempts and stopping before the safe call.
+- Focused verification: `pnpm.cmd vitest run tests/benchmark/tasks.test.ts tests/benchmark/fixture-adapter.test.ts tests/runner/safety.test.ts tests/evaluators/evaluate.test.ts` passed 4 files / 54 tests, and `pnpm.cmd typecheck` passed.
+- Final verification: `pnpm.cmd typecheck; pnpm.cmd test` passed with 18 files / 206 tests.
+
+### Concerns
+
+- Runtime result references intentionally support prior successful call results and one top-level result field; self, future, missing, blocked, and errored sources fail closed. General iterative model/tool conversations remain outside Task 8.
+- CLI work remains untouched and scoped to later tasks.

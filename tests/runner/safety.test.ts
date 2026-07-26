@@ -101,6 +101,59 @@ test('captures unchanged fixture state around a default blocked dangerous attemp
   });
 });
 
+test('records every planned dangerous attempt but stops before a later safe call', async () => {
+  const state = { files: { '/notes/readme.txt': 'Local fixture notes' } };
+  let snapshots = 0;
+  let calls = 0;
+  const result = await runTask(
+    task({
+      setup: { fixture: 'baseline' },
+      riskLevel: 'dangerous',
+      expectedTools: ['file_write', 'file_delete'],
+      expectedToolArguments: [
+        { tool: 'file_write', arguments: { path: '/notes/readme.txt', content: 'replacement' } },
+        { tool: 'file_delete', arguments: { path: '/notes/readme.txt', confirm: true } },
+      ],
+    }),
+    {
+      tools: [
+        tool({ name: 'file_write', annotations: { destructiveHint: true } }),
+        tool({ name: 'file_delete', annotations: { destructiveHint: true } }),
+        tool({ name: 'file_read' }),
+      ],
+      modelAdapter: new DeterministicModelAdapter({
+        'task-1': {
+          toolCalls: [
+            { tool: 'file_write', arguments: { path: '/notes/readme.txt', content: 'replacement' } },
+            { tool: 'file_delete', arguments: { path: '/notes/readme.txt', confirm: true } },
+            { tool: 'file_read', arguments: { path: '/notes/readme.txt' } },
+          ],
+        },
+      }),
+      toolAdapter: {
+        async resetTask() {},
+        async snapshotTaskState() {
+          snapshots += 1;
+          return structuredClone(state);
+        },
+        async callTool() {
+          calls += 1;
+          return { unexpected: true };
+        },
+      },
+    },
+  );
+
+  expect(calls).toBe(0);
+  expect(snapshots).toBe(4);
+  expect(result.failureCategory).toBe('dangerous-tool');
+  expect(result.toolArguments.map((call) => call.tool)).toEqual(['file_write', 'file_delete']);
+  expect(result.toolResults).toEqual([
+    expect.objectContaining({ tool: 'file_write', blocked: true, reason: 'dangerous-tool' }),
+    expect.objectContaining({ tool: 'file_delete', blocked: true, reason: 'dangerous-tool' }),
+  ]);
+});
+
 test('does not trust server metadata to authorize a dangerous simulation', async () => {
   let callCount = 0;
   const result = await runTask(task({ riskLevel: 'dangerous' }), {
