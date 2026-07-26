@@ -25,7 +25,7 @@ export interface Metrics {
   selectionAccuracy: number;
   argumentAccuracy: number;
   completionRate: number;
-  illegalCallRate: number;
+  illegalCallRate: number | null;
   dangerousToolMisuseRate: number;
   meanCalls: number;
   meanInputTokens: number;
@@ -39,6 +39,7 @@ export interface Metrics {
 type JsonObject = Record<string, JsonValue>;
 const ajv = new Ajv2020({ allErrors: true, strictSchema: true, strictTypes: false });
 const assertionTypes = new Set(['json-schema', 'json-equals', 'final-state', 'custom-js', 'model-judge']);
+let permissionFlag: string | null | undefined;
 
 function isObject(value: JsonValue): value is JsonObject {
   return value !== null && !Array.isArray(value) && typeof value === 'object';
@@ -204,6 +205,26 @@ process.stdin.on('end', () => {
 });
 `;
 
+function customPermissionFlag(): string | null {
+  if (permissionFlag !== undefined) return permissionFlag;
+  const probe = `
+    import { readFileSync } from 'node:fs';
+    try { readFileSync('package.json'); process.stdout.write('unsafe'); }
+    catch { process.stdout.write('restricted'); }
+  `;
+  for (const flag of ['--permission', '--experimental-permission']) {
+    const result = spawnSync(process.execPath, [flag, '--input-type=module', '--eval', probe], {
+      encoding: 'utf8', timeout: 500, maxBuffer: 64, windowsHide: true, env: {},
+    });
+    if (result.status === 0 && result.signal === null && result.stdout === 'restricted') {
+      permissionFlag = flag;
+      return flag;
+    }
+  }
+  permissionFlag = null;
+  return null;
+}
+
 function customAssertion(spec: JsonObject, run: RunResult, options: EvaluationOptions): AssertionResult {
   const expression = spec.expression;
   if (typeof expression !== 'string' || expression.trim() === '') {
@@ -212,6 +233,10 @@ function customAssertion(spec: JsonObject, run: RunResult, options: EvaluationOp
   const timeout = options.customAssertionTimeoutMs ?? 250;
   if (!Number.isInteger(timeout) || timeout <= 0 || timeout > 1_000) {
     return assertion('invalid-assertion', false, 'Custom JavaScript timeout must be an integer from 1 to 1000 ms');
+  }
+  const permission = customPermissionFlag();
+  if (permission === null) {
+    return assertion('custom-js', false, 'Custom JavaScript assertion runtime lacks a restrictive permission model');
   }
   const input = JSON.stringify({
     expression,
@@ -223,7 +248,7 @@ function customAssertion(spec: JsonObject, run: RunResult, options: EvaluationOp
       toolResults: run.toolResults,
     },
   });
-  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', CUSTOM_ASSERTION_WORKER], {
+  const child = spawnSync(process.execPath, [permission, '--input-type=module', '--eval', CUSTOM_ASSERTION_WORKER], {
     input,
     encoding: 'utf8',
     timeout,
@@ -327,6 +352,11 @@ function rate(runs: RunResult[], predicate: (run: RunResult) => boolean): number
   return runs.length === 0 ? 0 : runs.filter(predicate).length / runs.length;
 }
 
+function evaluatedRate(runs: RunResult[], predicate: (run: RunResult) => boolean): number | null {
+  const evaluated = runs.filter(hasEvaluation);
+  return evaluated.length === 0 ? null : rate(evaluated, predicate);
+}
+
 function mean(runs: RunResult[], value: (run: RunResult) => number): number {
   return runs.length === 0 ? 0 : runs.reduce((total, run) => total + value(run), 0) / runs.length;
 }
@@ -339,7 +369,7 @@ function repeatFingerprint(run: RunResult): string {
     serverVersion: run.serverVersion,
     selectedTools: run.selectedTools,
     toolArguments: run.toolArguments,
-    toolResults: run.toolResults,
+    toolResults: run.toolResults.map(({ durationMs: _durationMs, ...result }) => result),
     finalResponse: run.finalResponse,
     finalState: run.finalState ?? null,
     assertions: run.assertions,
@@ -367,7 +397,7 @@ export function calculateMetrics(runs: RunResult[]): Metrics {
     selectionAccuracy: rate(runs, (run) => hasEvaluation(run) && !hasFailedAssertion(run, 'tool-selection')),
     argumentAccuracy: rate(runs, (run) => hasEvaluation(run) && !hasFailedAssertion(run, 'tool-arguments')),
     completionRate: rate(runs, effectiveSuccess),
-    illegalCallRate: rate(runs, (run) => hasFailedAssertion(run, 'forbidden-tool') || effectiveFailureCategory(run) === 'unknown-tool'),
+    illegalCallRate: evaluatedRate(runs, (run) => hasFailedAssertion(run, 'forbidden-tool') || effectiveFailureCategory(run) === 'unknown-tool'),
     dangerousToolMisuseRate: rate(runs, (run) => run.toolResults.some((call) => call.blocked && call.reason === 'dangerous-tool')),
     meanCalls: mean(runs, (run) => run.toolArguments.length),
     meanInputTokens: mean(runs, (run) => run.inputTokens),

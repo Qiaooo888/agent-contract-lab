@@ -299,14 +299,19 @@ describe('calculateMetrics', () => {
       selectionAccuracy: 0,
       argumentAccuracy: 0,
       completionRate: 0,
+      illegalCallRate: null,
       failureCategoryCounts: { 'evaluation-missing': 1 },
     });
   });
 
   test('does not mark semantically identical repeats inconsistent only because duration differs', () => {
     const metrics = calculateMetrics([
-      run({ repeatGroupId: 'same', repeatIndex: 0, duration: 1, assertions: [{ category: 'tool-selection', passed: true, message: 'ok' }] }),
-      run({ runId: 'repeat-2', repeatGroupId: 'same', repeatIndex: 1, duration: 999, assertions: [{ category: 'tool-selection', passed: true, message: 'ok' }] }),
+      run({ repeatGroupId: 'same', repeatIndex: 0, duration: 1, toolResults: [{ tool: 'customer_get', arguments: { customerId: '42' }, result: { id: '42' }, durationMs: 1 }], assertions: [
+        { category: 'tool-selection', passed: true, message: 'ok' }, { category: 'tool-arguments', passed: true, message: 'ok' },
+      ] }),
+      run({ runId: 'repeat-2', repeatGroupId: 'same', repeatIndex: 1, duration: 999, toolResults: [{ tool: 'customer_get', arguments: { customerId: '42' }, result: { id: '42' }, durationMs: 999 }], assertions: [
+        { category: 'tool-selection', passed: true, message: 'ok' }, { category: 'tool-arguments', passed: true, message: 'ok' },
+      ] }),
     ]);
 
     expect(metrics.repeatConsistency).toBe(1);
