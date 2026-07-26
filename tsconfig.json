@@ -4,6 +4,7 @@
     { "path": "./packages/core" },
     { "path": "./packages/protocol-adapters" },
     { "path": "./packages/task-runner" },
-    { "path": "./packages/evaluators" }
+    { "path": "./packages/evaluators" },
+    { "path": "./apps/cli" }
   ]
 }

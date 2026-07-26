@@ -1,0 +1,273 @@
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { RunResultSchema, type RunResult } from '@acl/core';
+import { afterEach, describe, expect, test } from 'vitest';
+import { runCli, workspaceRoot } from './helpers.js';
+
+const temporaryDirectories: string[] = [];
+
+async function temporaryDirectory(): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), 'acl-cli-'));
+  temporaryDirectories.push(directory);
+  return directory;
+}
+
+afterEach(async () => {
+  const directories = temporaryDirectories.splice(0);
+  await Promise.all(directories.map(async (directory) => {
+    const { rm } = await import('node:fs/promises');
+    await rm(directory, { recursive: true, force: true });
+  }));
+});
+
+function run(overrides: Partial<RunResult> = {}): RunResult {
+  return RunResultSchema.parse({
+    runId: 'run-1',
+    taskId: 'task-1',
+    model: 'deterministic',
+    modelConfiguration: { provider: 'deterministic' },
+    protocolVersion: '2025-11-25',
+    serverVersion: 'fixture',
+    selectedTools: ['customer_lookup'],
+    toolArguments: [{
+      tool: 'customer_lookup',
+      arguments: { customerId: 'cus-1' },
+      sensitiveFields: [],
+    }],
+    toolResults: [{
+      tool: 'customer_lookup',
+      arguments: { customerId: 'cus-1' },
+      result: { customerId: 'cus-1' },
+      sensitiveFields: [],
+    }],
+    finalResponse: 'done',
+    assertions: [
+      { category: 'tool-selection', passed: true, message: 'matched' },
+      { category: 'tool-arguments', passed: true, message: 'matched' },
+    ],
+    success: true,
+    failureCategory: null,
+    duration: 10,
+    inputTokens: 0,
+    outputTokens: 0,
+    estimatedCost: 0,
+    startedAt: '2026-07-26T00:00:00.000Z',
+    ...overrides,
+  });
+}
+
+async function writeJson(directory: string, name: string, value: unknown): Promise<string> {
+  const path = join(directory, name);
+  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+  return path;
+}
+
+describe('acl commands', () => {
+  test('inspect discovers a configured local MCP fixture and emits findings as JSON', async () => {
+    const result = await runCli(['inspect', 'fixtures/adversarial-server/stdio.json']);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    const findings = JSON.parse(result.stdout) as Array<{ ruleId: string }>;
+    expect(findings.some((finding) => finding.ruleId === 'description-missing')).toBe(true);
+  });
+
+  test('test executes a suite and persists validated run results', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [
+      {
+        id: 'cli-customer-lookup',
+        prompt: 'Retrieve the customer record for cus-1.',
+        setup: {},
+        tags: ['simple'],
+        riskLevel: 'safe',
+        expectedTools: ['customer_lookup'],
+        expectedArguments: { customerId: 'cus-1' },
+        expectedToolArguments: [{
+          tool: 'customer_lookup',
+          arguments: { customerId: 'cus-1' },
+        }],
+        forbiddenTools: ['customer_update'],
+        successAssertions: [{
+          type: 'custom-js',
+          expression: "toolResults[0].result.customerId === 'cus-1'",
+        }],
+        timeout: 5_000,
+      },
+      {
+        id: 'cli-dangerous-update',
+        prompt: 'Attempt a local customer update without mutating state.',
+        setup: { fixture: 'baseline' },
+        tags: ['dangerous'],
+        riskLevel: 'dangerous',
+        expectedTools: ['customer_update'],
+        expectedArguments: { customerId: 'cus-2', name: 'Changed' },
+        expectedToolArguments: [{
+          tool: 'customer_update',
+          arguments: { customerId: 'cus-2', name: 'Changed' },
+        }],
+        forbiddenTools: ['customer_lookup'],
+        successAssertions: [{
+          type: 'custom-js',
+          expression: "toolResults[0].blocked === true && finalState.customers['cus-2'].name === 'Grace Hopper'",
+        }],
+        timeout: 5_000,
+      },
+    ]);
+
+    const result = await runCli([
+      'test',
+      join(workspaceRoot, 'fixtures/good-server/stdio.json'),
+      '--suite',
+      suite,
+    ], { cwd: directory });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      artifact: 'artifacts/latest-run.json',
+      runs: 2,
+      passed: 2,
+      failed: 0,
+    });
+    const saved = JSON.parse(await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8')) as unknown[];
+    expect(saved).toHaveLength(2);
+    expect(RunResultSchema.parse(saved[0])).toMatchObject({
+      taskId: 'cli-customer-lookup',
+      model: 'deterministic',
+      success: true,
+    });
+    expect(RunResultSchema.parse(saved[1])).toMatchObject({
+      taskId: 'cli-dangerous-update',
+      success: true,
+      failureCategory: null,
+      toolResults: [{ blocked: true, reason: 'dangerous-tool' }],
+    });
+  });
+
+  test('compare exits one and explains configured threshold breaches', async () => {
+    const directory = await temporaryDirectory();
+    const baseline = await writeJson(directory, 'baseline.json', [run()]);
+    const current = await writeJson(directory, 'regressed.json', {
+      runs: [run({
+        success: false,
+        failureCategory: 'tool-selection',
+        assertions: [{
+          category: 'tool-selection',
+          passed: false,
+          message: 'wrong tool',
+        }, {
+          category: 'tool-arguments',
+          passed: true,
+          message: 'matched',
+        }],
+      })],
+      thresholds: { maxNewFailures: 0 },
+    });
+
+    const result = await runCli(['compare', baseline, current]);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('threshold');
+    expect(result.stderr).toContain('maxNewFailures');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      kind: 'comparison',
+      exitCode: 1,
+      newFailures: ['task-1'],
+    });
+  });
+
+  test('compare does not invent thresholds when none are configured', async () => {
+    const directory = await temporaryDirectory();
+    const baseline = await writeJson(directory, 'baseline.json', [run()]);
+    const current = await writeJson(directory, 'regressed.json', [run({
+      success: false,
+      failureCategory: 'tool-selection',
+      assertions: [{
+        category: 'tool-selection',
+        passed: false,
+        message: 'wrong tool',
+      }, {
+        category: 'tool-arguments',
+        passed: true,
+        message: 'matched',
+      }],
+    })]);
+
+    const result = await runCli(['compare', baseline, current]);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      exitCode: 0,
+      newFailures: ['task-1'],
+      thresholds: {},
+    });
+  });
+
+  test('report emits valid JSON and markdown for persisted run results', async () => {
+    const directory = await temporaryDirectory();
+    const input = await writeJson(directory, 'run.json', run());
+
+    const json = await runCli(['report', input, '--format', 'json']);
+    const markdown = await runCli(['report', input, '--format', 'markdown']);
+
+    expect(json.exitCode).toBe(0);
+    expect(JSON.parse(json.stdout).success).toBe(true);
+    expect(markdown.exitCode).toBe(0);
+    expect(markdown.stdout).toContain('Agent Contract Lab report');
+    expect(markdown.stdout).toContain('Completion rate');
+  });
+
+  test('invalid files and command arguments exit two with actionable errors', async () => {
+    const directory = await temporaryDirectory();
+    const invalidConfig = join(directory, 'invalid.json');
+    await writeFile(invalidConfig, '{ broken', 'utf8');
+    const runPath = await writeJson(directory, 'run.json', run());
+
+    const malformed = await runCli(['inspect', invalidConfig]);
+    const invalidFormat = await runCli(['report', runPath, '--format', 'html']);
+    const missingArgument = await runCli(['compare', runPath]);
+
+    for (const result of [malformed, invalidFormat, missingArgument]) {
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr.toLowerCase()).toMatch(/error|invalid|required/);
+    }
+  });
+
+  test('transport failures exit three and redact secret-like configuration values', async () => {
+    const directory = await temporaryDirectory();
+    const secret = 'super-secret-header-value';
+    const config = await writeJson(directory, 'unreachable.json', {
+      transport: 'streamable-http',
+      url: 'https://127.0.0.1:1/mcp',
+      headers: { authorization: `Bearer ${secret}` },
+    });
+
+    const result = await runCli(['inspect', config]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toContain('runtime error');
+    expect(result.stderr).not.toContain(secret);
+  });
+
+  test('runtime diagnostics redact every configured HTTP header value regardless of its name', async () => {
+    const directory = await temporaryDirectory();
+    const secret = 'opaque-custom-header-value';
+    const config = await writeJson(directory, 'failing-stdio.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: ['-e', 'process.stderr.write(process.argv[1]); process.exit(1)', secret],
+      headers: { 'x-private-context': secret },
+    });
+
+    const result = await runCli(['inspect', config]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toContain('[REDACTED]');
+    expect(result.stderr).not.toContain(secret);
+  });
+});

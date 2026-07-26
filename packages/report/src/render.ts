@@ -9,7 +9,7 @@ function isComparison(value: ReportInput): value is Comparison {
 
 function runsFor(input: ReportInput): readonly RunResult[] {
   if (isComparison(input)) return [];
-  return Array.isArray(input) ? input : [input];
+  return Array.isArray(input) ? input as readonly RunResult[] : [input as RunResult];
 }
 
 function redactValue(value: JsonValue, fields: ReadonlySet<string>): JsonValue {

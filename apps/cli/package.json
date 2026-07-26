@@ -1,0 +1,21 @@
+{
+  "name": "@acl/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "acl": "./bin/acl.mjs"
+  },
+  "dependencies": {
+    "@acl/contract-inspector": "workspace:*",
+    "@acl/core": "workspace:*",
+    "@acl/evaluators": "workspace:*",
+    "@acl/fixture-runtime": "workspace:*",
+    "@acl/protocol-adapters": "workspace:*",
+    "@acl/regression": "workspace:*",
+    "@acl/report": "workspace:*",
+    "@acl/task-runner": "workspace:*",
+    "commander": "^14.0.0",
+    "tsx": "^4.20.6"
+  }
+}
