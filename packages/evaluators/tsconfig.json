@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
+    "rootDir": "./src",
+    "tsBuildInfoFile": "../../node_modules/.cache/acl-evaluators.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts"]
+}

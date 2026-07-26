@@ -14,6 +14,9 @@ importers:
       '@acl/core':
         specifier: workspace:*
         version: link:packages/core
+      '@acl/evaluators':
+        specifier: workspace:*
+        version: link:packages/evaluators
       '@acl/protocol-adapters':
         specifier: workspace:*
         version: link:packages/protocol-adapters
@@ -41,6 +44,12 @@ importers:
       zod:
         specifier: ^4.0.0
         version: 4.4.3
+
+  packages/evaluators:
+    dependencies:
+      '@acl/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/protocol-adapters:
     dependencies:

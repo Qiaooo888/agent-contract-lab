@@ -14,6 +14,7 @@
   "devDependencies": {
     "@acl/contract-inspector": "workspace:*",
     "@acl/core": "workspace:*",
+    "@acl/evaluators": "workspace:*",
     "@acl/protocol-adapters": "workspace:*",
     "@acl/task-runner": "workspace:*",
     "@types/node": "^22.15.3",

@@ -3,6 +3,7 @@
   "references": [
     { "path": "./packages/core" },
     { "path": "./packages/protocol-adapters" },
-    { "path": "./packages/task-runner" }
+    { "path": "./packages/task-runner" },
+    { "path": "./packages/evaluators" }
   ]
 }
