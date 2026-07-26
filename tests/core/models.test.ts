@@ -52,6 +52,7 @@ const assertion = {
 
 const run = {
   runId: 'run-1',
+  taskId: 'customer-lookup',
   model: 'deterministic',
   modelConfiguration: { temperature: 0 },
   protocolVersion: '2025-11-25',
@@ -114,7 +115,8 @@ describe('normalized core contracts', () => {
       finalResponse: { id: 'customer-1' },
       duration: 42,
     });
-    expect(RunResultSchema.safeParse({ ...run, runId: undefined })).toMatchObject({ success: false });
+    const { taskId: _taskId, ...withoutTaskId } = run;
+    expect(RunResultSchema.safeParse(withoutTaskId)).toMatchObject({ success: false });
   });
 
   test('uses the seven required finding fields', () => {
@@ -147,5 +149,12 @@ describe('JSON serializability', () => {
 
       expect(schema.safeParse(value).success).toBe(false);
     }
+  });
+
+  test('rejects arrays with an own non-index property', () => {
+    const values = ['customer-1'];
+    Object.defineProperty(values, '4294967295', { enumerable: true, value: 'ignored-by-json-array-serialization' });
+
+    expect(ToolCallSchema.safeParse({ ...toolCall, arguments: { values } })).toMatchObject({ success: false });
   });
 });

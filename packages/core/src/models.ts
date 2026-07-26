@@ -26,9 +26,15 @@ function isJsonValue(value: unknown, visited = new WeakSet<object>()): value is 
   }
   visited.add(value);
   try {
-    if (Array.isArray(value)) {
-      const keys = Reflect.ownKeys(value);
-      if (keys.some((key) => key !== 'length' && (typeof key !== 'string' || !/^(0|[1-9]\d*)$/.test(key)))) {
+  if (Array.isArray(value)) {
+    const keys = Reflect.ownKeys(value);
+    if (keys.some((key) => {
+      if (key === 'length') return false;
+      if (typeof key !== 'string') return true;
+
+      const index = Number(key);
+      return !Number.isInteger(index) || index < 0 || index >= 2 ** 32 - 1 || String(index) !== key;
+    })) {
         return false;
       }
 
@@ -138,6 +144,7 @@ export type AssertionResult = z.infer<typeof AssertionResultSchema>;
 
 export const RunResultSchema = serializable(z.object({
   runId: z.string().min(1),
+  taskId: z.string().min(1),
   model: z.string().min(1),
   modelConfiguration: JsonObjectSchema,
   protocolVersion: z.string().min(1),
