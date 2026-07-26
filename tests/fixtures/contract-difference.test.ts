@@ -57,4 +57,27 @@ describe('fixture contract differences', () => {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     });
   });
+
+  test("repaired annotations describe each operation's actual replacement and repeat behavior", async () => {
+    const tools = await discoverFixture('good');
+    const annotations = Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations]));
+
+    expect(annotations).toMatchObject({
+      customer_lookup: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      customer_search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      customer_update: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      invoice_lookup: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      invoice_create: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      invoice_send: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      report_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      report_generate: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      report_publish: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      file_list: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      file_read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      file_write: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      file_delete: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      permission_read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      permission_change: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    });
+  });
 });

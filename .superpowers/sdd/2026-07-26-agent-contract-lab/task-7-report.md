@@ -41,3 +41,17 @@ This report ships in `feat: add adversarial and repaired MCP fixtures`, the Task
 
 - The standalone HTTP scripts create an ephemeral local test certificate and print only the endpoint; programmatic tests receive the CA explicitly. Persisted fixture configuration and CLI UX belong to Tasks 9 and 10 and were intentionally not added here.
 - Native TypeScript fixture startup uses Node's `--experimental-strip-types`, available within the declared Node 22+ baseline; no transpiled fixture artifacts are committed.
+
+## Review fix round 1
+
+Root causes and corrections:
+
+- `file_write` used the general mutable-write handler and shared non-destructive annotations. It now returns an idempotent destructive dry-run preview and never changes the in-memory file map; stdio and HTTPS immutability are tested.
+- The HTTPS request callback constructed a fresh fixture state for every request. It now owns one state for the server lifetime and supplies that state to each stateless MCP request transport; write/read and invoice create/lookup sequences match stdio.
+- Repaired annotations now state each operation's actual semantics: reads are idempotent/read-only, creates are non-idempotent/non-destructive, replacements are destructive/idempotent, and risky dry runs are destructive/idempotent.
+- The HTTPS URL now uses `127.0.0.1`, matching the actual bind address and the certificate SAN.
+- MCP tool registration now uses the stable v1 `ToolCallback<FixtureObjectSchema>` boundary directly instead of erasing the callable to `unknown[]`.
+
+Review RED: focused fixture run exited 1 with 4 expected failures: localhost/bind mismatch, mutable overwrite, reset HTTPS state, and inaccurate replacement annotations.
+
+Review GREEN: `pnpm.cmd vitest run tests/fixtures/catalog.test.ts tests/fixtures/contract-difference.test.ts` exited 0 with 2 files and 10 tests passed. Fresh full-suite and typecheck evidence is recorded in the review commit handoff.
