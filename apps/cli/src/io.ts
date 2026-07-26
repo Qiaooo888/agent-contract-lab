@@ -41,7 +41,7 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 }
 
 const sensitiveName = /authorization|cookie|credential|key|password|secret|token/i;
-const sensitiveStdioFlag = /^--?[^=]*(?:credential|key|pass(?:word|phrase)?|pwd|secret|token)[^=]*(?:=(.*))?$/i;
+const sensitiveStdioFlag = /^--?[^=]*(?:authorization|cookie|credential|key|pass(?:word|phrase)?|pwd|secret|token)[^=]*(?:=(.*))?$/i;
 
 function collectSecrets(value: unknown, key = '', allStringsSensitive = false): string[] {
   if (typeof value === 'string') {

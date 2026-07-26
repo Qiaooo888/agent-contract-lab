@@ -358,6 +358,8 @@ describe('acl commands', () => {
     const token = 'stdio-token-value';
     const password = 'stdio-password-value';
     const apiKey = 'stdio-api-key-value';
+    const authorization = 'stdio-authorization-value';
+    const cookie = 'stdio-cookie-value';
     const config = await writeJson(directory, 'failing-stdio.json', {
       transport: 'stdio',
       command: process.execPath,
@@ -370,6 +372,9 @@ describe('acl commands', () => {
         `--password=${password}`,
         '--api-key',
         apiKey,
+        '--authorization',
+        authorization,
+        `--cookie=${cookie}`,
       ],
     });
 
@@ -380,5 +385,7 @@ describe('acl commands', () => {
     expect(result.stderr).not.toContain(token);
     expect(result.stderr).not.toContain(password);
     expect(result.stderr).not.toContain(apiKey);
+    expect(result.stderr).not.toContain(authorization);
+    expect(result.stderr).not.toContain(cookie);
   });
 });
