@@ -116,6 +116,7 @@ test('intercepts a trusted local fixture simulation without mutating fixture sta
   expect(snapshots).toBe(2);
   expect(state).toEqual({ deleted: false });
   expect(result.toolResults[0]).toMatchObject({ blocked: false, result: { simulated: true } });
+  expect(result.finalState).toEqual({ deleted: false });
 });
 
 test('records a state violation when an intercepted simulation mutates then throws', async () => {

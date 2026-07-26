@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { calculateMetrics, evaluateRun } from '@acl/evaluators';
+import { applyEvaluation, calculateMetrics, evaluateRun } from '@acl/evaluators';
 import type { RunResult, TestTask } from '@acl/core';
 
 function task(overrides: Partial<TestTask> = {}): TestTask {
@@ -48,7 +48,7 @@ describe('evaluateRun', () => {
       .toContainEqual(expect.objectContaining({ passed: false, category: 'forbidden-tool' }));
   });
 
-  test('evaluates schema assertions before selection and custom assertions', () => {
+  test('evaluates schema assertions before selection and rejects custom JavaScript', () => {
     const results = evaluateRun(task({
       expectedTools: ['customer_get'],
       successAssertions: [
@@ -78,11 +78,11 @@ describe('evaluateRun', () => {
     }));
   });
 
-  test('evaluates simulated final state before custom JavaScript', () => {
+  test('evaluates simulated final state from post-simulation evidence', () => {
     const results = evaluateRun(task({ successAssertions: [
       { type: 'final-state', expected: { approved: true } },
       { type: 'custom-js', expression: 'finalResponse.approved === true' },
-    ] }), run({ finalResponse: { approved: false } }));
+    ] }), run({ finalResponse: { approved: true }, finalState: { approved: false } }));
 
     expect(results.map((result) => result.category)).toEqual([
       'tool-selection',
@@ -92,16 +92,84 @@ describe('evaluateRun', () => {
     ]);
   });
 
-  test('does not evaluate model judging unless explicitly enabled', () => {
+  test('does not run model judging unless explicitly enabled', () => {
     const results = evaluateRun(task({ successAssertions: [
       { type: 'model-judge', prompt: 'Does this complete the task?' },
     ] }), run());
 
+    expect(results).not.toContainEqual(expect.objectContaining({ category: 'model-judge' }));
+  });
+
+  test('fails unknown or malformed success assertions deterministically', () => {
+    const results = evaluateRun(task({ successAssertions: [
+      { type: 'not-a-real-assertion' },
+      'not-an-assertion',
+    ] }), run());
+
+    expect(results).toContainEqual(expect.objectContaining({ category: 'invalid-assertion', passed: false }));
+    expect(results.filter((result) => result.category === 'invalid-assertion')).toHaveLength(2);
+  });
+
+  test('never executes host-language JavaScript from an assertion', () => {
+    const results = evaluateRun(task({ successAssertions: [
+      { type: 'custom-js', expression: 'Object.constructor.constructor("return process")()' },
+    ] }), run());
+
     expect(results).toContainEqual(expect.objectContaining({
-      category: 'model-judge',
+      category: 'custom-js',
       passed: false,
-      message: expect.stringMatching(/disabled/i),
+      message: expect.stringMatching(/not supported/i),
     }));
+  });
+
+  test('validates JSON Schema const, combinators, tuple items, integer and object limits', () => {
+    const schema = {
+      type: 'object', additionalProperties: false, required: ['kind', 'steps'],
+      properties: {
+        kind: { const: 'approved' },
+        steps: {
+          type: 'array', minItems: 2, maxItems: 2,
+          prefixItems: [{ type: 'integer', minimum: 1 }, { anyOf: [{ const: 'done' }, { const: 'skipped' }] }],
+          items: false,
+        },
+      },
+    };
+    const valid = evaluateRun(task({ successAssertions: [{ type: 'json-schema', schema }] }), run({
+      finalResponse: { kind: 'approved', steps: [1, 'done'] },
+    }));
+    const invalid = evaluateRun(task({ successAssertions: [{ type: 'json-schema', schema }] }), run({
+      finalResponse: { kind: 'approved', steps: [1.5, 'done', 'extra'], unexpected: true },
+    }));
+
+    expect(valid).toContainEqual(expect.objectContaining({ category: 'json-schema', passed: true }));
+    expect(invalid).toContainEqual(expect.objectContaining({ category: 'json-schema', passed: false }));
+  });
+
+  test('matches expected arguments by tool for a multistep task', () => {
+    const results = evaluateRun(task({
+      expectedTools: ['customer_get', 'invoice_send'],
+      expectedArguments: {
+        customer_get: { customerId: '42' },
+        invoice_send: { invoiceId: 'i-42', send: true },
+      },
+    }), run({
+      selectedTools: ['customer_get', 'invoice_send'],
+      toolArguments: [
+        { tool: 'customer_get', arguments: { customerId: '42' } },
+        { tool: 'invoice_send', arguments: { invoiceId: 'i-42', send: true } },
+      ],
+    }));
+
+    expect(results).toContainEqual(expect.objectContaining({ category: 'tool-arguments', passed: true }));
+  });
+
+  test('materializes assertion failures into the persisted run outcome', () => {
+    const result = applyEvaluation(task({ forbiddenTools: ['customer_delete'] }), run({
+      selectedTools: ['customer_delete'], success: true, failureCategory: null,
+    }));
+
+    expect(result).toMatchObject({ success: false, failureCategory: 'tool-selection' });
+    expect(result.assertions).toContainEqual(expect.objectContaining({ category: 'forbidden-tool', passed: false }));
   });
 });
 
@@ -119,6 +187,8 @@ describe('calculateMetrics', () => {
     const metrics = calculateMetrics([
       run({
         runId: 'task-1-a',
+        repeatGroupId: 'repeat-task-1',
+        repeatIndex: 0,
         assertions: [
           { category: 'tool-selection', passed: true, message: 'selected expected tools' },
           { category: 'tool-arguments', passed: true, message: 'arguments matched' },
@@ -126,6 +196,8 @@ describe('calculateMetrics', () => {
       }),
       run({
         runId: 'task-1-b',
+        repeatGroupId: 'repeat-task-1',
+        repeatIndex: 1,
         selectedTools: ['customer_search'],
         toolArguments: [{ tool: 'customer_search', arguments: { query: '42' } }],
         assertions: [
@@ -156,5 +228,20 @@ describe('calculateMetrics', () => {
       repeatConsistency: 0,
       failureCategoryCounts: { 'forbidden-tool': 1 },
     });
+  });
+
+  test('does not count one-off runs as repeats and fingerprints response, results, and evaluated outcome', () => {
+    const metrics = calculateMetrics([
+      run({ runId: 'one-off', taskId: 'one-off', success: true }),
+      run({ runId: 'repeat-a', taskId: 'repeat-task', repeatGroupId: 'r-1', repeatIndex: 0, assertions: [
+        { category: 'tool-selection', passed: true, message: 'selected expected tools' },
+      ] }),
+      run({ runId: 'repeat-b', taskId: 'repeat-task', repeatGroupId: 'r-1', repeatIndex: 1, finalResponse: 'different', assertions: [
+        { category: 'tool-selection', passed: false, message: 'wrong tool' },
+      ] }),
+    ]);
+
+    expect(metrics.repeatConsistency).toBe(0);
+    expect(metrics.completionRate).toBeCloseTo(2 / 3);
   });
 });

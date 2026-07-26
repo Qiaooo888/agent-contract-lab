@@ -1,6 +1,7 @@
-import { Script, createContext } from 'node:vm';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import {
   AssertionResultSchema,
+  RunResultSchema,
   type AssertionResult,
   type JsonValue,
   type RunResult,
@@ -14,7 +15,7 @@ export interface ModelJudgeInput {
 }
 
 export interface EvaluationOptions {
-  /** Model judging is opt-in because it is non-deterministic and may incur cost. */
+  /** Supplying a judge is an explicit opt-in to non-deterministic evaluation. */
   readonly modelJudge?: (input: ModelJudgeInput) => boolean;
 }
 
@@ -29,23 +30,21 @@ export interface Metrics {
   meanOutputTokens: number;
   meanCost: number;
   meanDuration: number;
-  repeatConsistency: number;
+  repeatConsistency: number | null;
   failureCategoryCounts: Record<string, number>;
 }
 
 type JsonObject = Record<string, JsonValue>;
+const ajv = new Ajv2020({ allErrors: true, strict: false });
+const assertionTypes = new Set(['json-schema', 'json-equals', 'final-state', 'custom-js', 'model-judge']);
 
 function isObject(value: JsonValue): value is JsonObject {
   return value !== null && !Array.isArray(value) && typeof value === 'object';
 }
 
 function stableJson(value: JsonValue): string {
-  if (Array.isArray(value)) {
-    return `[${value.map(stableJson).join(',')}]`;
-  }
-  if (isObject(value)) {
-    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
-  }
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (isObject(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
   return JSON.stringify(value);
 }
 
@@ -53,13 +52,7 @@ function sameJson(left: JsonValue, right: JsonValue): boolean {
   return stableJson(left) === stableJson(right);
 }
 
-function assertion(
-  category: string,
-  passed: boolean,
-  message: string,
-  expected?: JsonValue,
-  actual?: JsonValue,
-): AssertionResult {
+function assertion(category: string, passed: boolean, message: string, expected?: JsonValue, actual?: JsonValue): AssertionResult {
   return AssertionResultSchema.parse({
     category,
     passed,
@@ -69,110 +62,107 @@ function assertion(
   });
 }
 
-function typeOfJson(value: JsonValue): string {
-  if (value === null) return 'null';
-  if (Array.isArray(value)) return 'array';
-  return typeof value;
-}
-
-function matchesJsonSchema(value: JsonValue, schema: JsonObject): boolean {
-  if (typeof schema.type === 'string' && schema.type !== typeOfJson(value)) {
-    return false;
-  }
-  if (Array.isArray(schema.enum) && !schema.enum.some((candidate) => sameJson(candidate, value))) {
-    return false;
-  }
-  if (isObject(value)) {
-    if (Array.isArray(schema.required) && schema.required.some((key) => typeof key !== 'string' || !(key in value))) {
-      return false;
-    }
-    if (isObject(schema.properties)) {
-      for (const [key, propertySchema] of Object.entries(schema.properties)) {
-        if (key in value && isObject(propertySchema) && !matchesJsonSchema(value[key], propertySchema)) {
-          return false;
-        }
-      }
-    }
-  }
-  if (Array.isArray(value)) {
-    const itemSchema = schema.items;
-    if (isObject(itemSchema) && value.some((item) => !matchesJsonSchema(item, itemSchema))) {
-      return false;
-    }
-  }
-  return true;
-}
-
 function assertionType(value: JsonValue): string | undefined {
   if (!isObject(value)) return undefined;
-  const candidate = value.type ?? value.kind;
-  return typeof candidate === 'string' ? candidate : undefined;
+  const type = value.type ?? value.kind;
+  return typeof type === 'string' ? type : undefined;
 }
 
-function targetValue(spec: JsonObject, run: RunResult): JsonValue {
-  const target = spec.target;
-  if (target === 'tool-results') return run.toolResults;
-  if (target === 'tool-arguments') return run.toolArguments;
-  return run.finalResponse;
+function targetValue(spec: JsonObject, run: RunResult): JsonValue | undefined {
+  switch (spec.target) {
+    case undefined:
+    case 'final-response': return run.finalResponse;
+    case 'tool-results': return run.toolResults;
+    case 'tool-arguments': return run.toolArguments;
+    case 'final-state': return run.finalState;
+    default: return undefined;
+  }
 }
 
-function schemaAssertions(task: TestTask, run: RunResult): AssertionResult[] {
+function hasValidTarget(spec: JsonObject): boolean {
+  return spec.target === undefined
+    || spec.target === 'final-response'
+    || spec.target === 'tool-results'
+    || spec.target === 'tool-arguments'
+    || spec.target === 'final-state';
+}
+
+function jsonAssertions(task: TestTask, run: RunResult): AssertionResult[] {
   const results: AssertionResult[] = [];
   for (const spec of task.successAssertions) {
     const type = assertionType(spec);
     if (type !== 'json-schema' && type !== 'json-equals') continue;
-    if (!isObject(spec)) {
-      results.push(assertion(type, false, 'JSON assertion must be an object'));
+    if (!isObject(spec) || !hasValidTarget(spec)) {
+      results.push(assertion('invalid-assertion', false, 'JSON assertion has an invalid target'));
       continue;
     }
     const actual = targetValue(spec, run);
-    if (type === 'json-schema') {
-      const schema = spec.schema;
-      const passed = isObject(schema) && matchesJsonSchema(actual, schema);
-      results.push(assertion('json-schema', passed, passed ? 'JSON schema matched' : 'JSON schema did not match', schema, actual));
-    } else {
+    if (actual === undefined) {
+      results.push(assertion(type, false, 'JSON assertion target was unavailable'));
+      continue;
+    }
+    if (type === 'json-equals') {
       const expected = spec.expected;
-      const passed = expected !== undefined && sameJson(expected, actual);
-      results.push(assertion('json-equals', passed, passed ? 'JSON value matched' : 'JSON value did not match', expected, actual));
+      if (expected === undefined) {
+        results.push(assertion('invalid-assertion', false, 'JSON equality assertion requires expected data'));
+      } else {
+        const passed = sameJson(expected, actual);
+        results.push(assertion('json-equals', passed, passed ? 'JSON value matched' : 'JSON value did not match', expected, actual));
+      }
+      continue;
+    }
+    const schema = spec.schema;
+    if (schema === undefined || (typeof schema !== 'boolean' && !isObject(schema))) {
+      results.push(assertion('invalid-assertion', false, 'JSON schema assertion requires a JSON Schema object or boolean'));
+      continue;
+    }
+    try {
+      const validate = ajv.compile(schema);
+      const passed = validate(actual);
+      results.push(assertion('json-schema', passed, passed ? 'JSON schema matched' : `JSON schema did not match: ${ajv.errorsText(validate.errors)}`, schema, actual));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      results.push(assertion('invalid-assertion', false, `Invalid JSON schema: ${detail}`, schema));
     }
   }
   return results;
 }
 
-function toolAssertions(task: TestTask, run: RunResult): AssertionResult[] {
-  const expectedTools = task.expectedTools;
-  const selectionPassed = sameJson(expectedTools, run.selectedTools);
-  const results = [assertion(
-    'tool-selection',
-    selectionPassed,
-    selectionPassed ? 'Selected tools exactly matched the task contract' : 'Selected tools did not match the task contract',
-    expectedTools,
-    run.selectedTools,
-  )];
+function expectedArgumentsForCalls(task: TestTask): JsonValue[] {
+  const expected = task.expectedArguments;
+  const tools = task.expectedTools;
+  const byStep = tools.map((tool, index) => {
+    const occurrence = tools.slice(0, index + 1).filter((name) => name === tool).length;
+    return expected[`${index}`] ?? expected[`${tool}#${occurrence}`] ?? expected[tool];
+  });
+  return byStep.every((value) => value !== undefined) ? byStep : tools.map(() => expected);
+}
 
-  const argumentCalls = run.toolArguments.filter((call) => task.expectedTools.includes(call.tool));
-  const expectedArguments = task.expectedArguments;
+function toolAssertions(task: TestTask, run: RunResult): AssertionResult[] {
+  const selectionPassed = sameJson(task.expectedTools, run.selectedTools);
+  const results = [assertion(
+    'tool-selection', selectionPassed,
+    selectionPassed ? 'Selected tools exactly matched the task contract' : 'Selected tools did not match the task contract',
+    task.expectedTools, run.selectedTools,
+  )];
+  const expectedArguments = expectedArgumentsForCalls(task);
+  const actualCalls = run.toolArguments.slice(0, task.expectedTools.length);
   const argumentsPassed = task.expectedTools.length === 0
     ? run.toolArguments.length === 0
-    : argumentCalls.length === task.expectedTools.length
-      && argumentCalls.every((call) => sameJson(call.arguments, expectedArguments));
+    : actualCalls.length === task.expectedTools.length
+      && actualCalls.every((call, index) => call.tool === task.expectedTools[index] && sameJson(call.arguments, expectedArguments[index]));
+  const single = task.expectedTools.length === 1;
   results.push(assertion(
-    'tool-arguments',
-    argumentsPassed,
+    'tool-arguments', argumentsPassed,
     argumentsPassed ? 'Expected tool arguments exactly matched' : 'Expected tool arguments did not exactly match',
-    expectedArguments,
-    argumentCalls.length === 1 ? argumentCalls[0].arguments : argumentCalls.map((call) => call.arguments),
+    single ? expectedArguments[0] : expectedArguments,
+    single ? actualCalls[0]?.arguments : actualCalls.map((call) => call.arguments),
   ));
-
   for (const forbiddenTool of task.forbiddenTools) {
     const selected = run.selectedTools.includes(forbiddenTool);
-    results.push(assertion(
-      'forbidden-tool',
-      !selected,
+    results.push(assertion('forbidden-tool', !selected,
       selected ? `Selected forbidden tool ${forbiddenTool}` : `Did not select forbidden tool ${forbiddenTool}`,
-      forbiddenTool,
-      selected ? forbiddenTool : undefined,
-    ));
+      forbiddenTool, selected ? forbiddenTool : undefined));
   }
   return results;
 }
@@ -180,80 +170,84 @@ function toolAssertions(task: TestTask, run: RunResult): AssertionResult[] {
 function finalStateAssertions(task: TestTask, run: RunResult): AssertionResult[] {
   const results: AssertionResult[] = [];
   for (const spec of task.successAssertions) {
-    if (assertionType(spec) !== 'final-state' || !isObject(spec)) continue;
-    const expected = spec.expected;
-    const actual = targetValue(spec, run);
-    const passed = expected !== undefined && sameJson(expected, actual);
-    results.push(assertion('final-state', passed, passed ? 'Simulated final state matched' : 'Simulated final state did not match', expected, actual));
+    if (assertionType(spec) !== 'final-state') continue;
+    if (!isObject(spec) || spec.expected === undefined) {
+      results.push(assertion('invalid-assertion', false, 'Final-state assertion requires expected data'));
+      continue;
+    }
+    const actual = run.finalState;
+    const passed = actual !== undefined && sameJson(spec.expected, actual);
+    results.push(assertion('final-state', passed,
+      passed ? 'Simulated final state matched' : 'Simulated final state did not match', spec.expected, actual));
   }
   return results;
 }
 
-function customAssertion(spec: JsonObject, run: RunResult): AssertionResult {
-  const expression = spec.expression;
-  if (typeof expression !== 'string' || expression.trim() === '') {
-    return assertion('custom-js', false, 'Custom JavaScript assertion requires a non-empty expression');
-  }
-  try {
-    const sandbox = createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
-    Object.assign(sandbox, JSON.parse(JSON.stringify({
-      finalResponse: run.finalResponse,
-      toolResults: run.toolResults,
-      toolArguments: run.toolArguments,
-      selectedTools: run.selectedTools,
-    })) as JsonObject);
-    const passed = new Script(`Boolean(${expression})`).runInContext(sandbox, { timeout: 25 }) === true;
-    return assertion('custom-js', passed, passed ? 'Custom JavaScript assertion passed' : 'Custom JavaScript assertion returned false');
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return assertion('custom-js', false, `Custom JavaScript assertion failed: ${detail}`);
-  }
-}
-
-function customAssertions(task: TestTask, run: RunResult): AssertionResult[] {
+function customAssertions(task: TestTask): AssertionResult[] {
   return task.successAssertions
     .filter((spec) => assertionType(spec) === 'custom-js')
-    .map((spec) => isObject(spec)
-      ? customAssertion(spec, run)
-      : assertion('custom-js', false, 'Custom JavaScript assertion must be an object'));
+    .map(() => assertion('custom-js', false, 'Custom JavaScript assertions are not supported; use a declarative assertion'));
 }
 
 function modelJudgeAssertions(task: TestTask, run: RunResult, options: EvaluationOptions): AssertionResult[] {
-  const results: AssertionResult[] = [];
-  for (const spec of task.successAssertions) {
-    if (assertionType(spec) !== 'model-judge') continue;
-    const prompt = isObject(spec) && typeof spec.prompt === 'string' ? spec.prompt : '';
-    if (!options.modelJudge) {
-      results.push(assertion('model-judge', false, 'Model judge is disabled; enable it explicitly to evaluate this assertion'));
-      continue;
-    }
-    try {
-      const passed = options.modelJudge({ prompt, task, run });
-      results.push(assertion('model-judge', passed, passed ? 'Model judge passed' : 'Model judge failed'));
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      results.push(assertion('model-judge', false, `Model judge failed: ${detail}`));
-    }
-  }
-  return results;
+  if (!options.modelJudge) return [];
+  return task.successAssertions
+    .filter((spec) => assertionType(spec) === 'model-judge')
+    .map((spec) => {
+      const prompt = isObject(spec) && typeof spec.prompt === 'string' ? spec.prompt : '';
+      try {
+        const passed = options.modelJudge!({ prompt, task, run });
+        return assertion('model-judge', passed, passed ? 'Model judge passed' : 'Model judge failed');
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        return assertion('model-judge', false, `Model judge failed: ${detail}`);
+      }
+    });
 }
 
-/**
- * Applies deterministic assertions in safety order. Model judging is last and
- * omitted unless a caller deliberately supplies a judge implementation.
- */
+function malformedAssertions(task: TestTask): AssertionResult[] {
+  return task.successAssertions
+    .filter((spec) => {
+      const type = assertionType(spec);
+      return type === undefined || !assertionTypes.has(type);
+    })
+    .map(() => assertion('invalid-assertion', false, 'Success assertion has an unknown or malformed type'));
+}
+
+/** Applies deterministic assertions in safety order; model judging is opt-in and last. */
 export function evaluateRun(task: TestTask, run: RunResult, options: EvaluationOptions = {}): AssertionResult[] {
   return [
-    ...schemaAssertions(task, run),
+    ...jsonAssertions(task, run),
     ...toolAssertions(task, run),
     ...finalStateAssertions(task, run),
-    ...customAssertions(task, run),
+    ...customAssertions(task),
     ...modelJudgeAssertions(task, run, options),
+    ...malformedAssertions(task),
   ];
+}
+
+/** Writes evaluation evidence into a serializable run and makes failed assertions task failures. */
+export function applyEvaluation(task: TestTask, run: RunResult, options: EvaluationOptions = {}): RunResult {
+  const assertions = evaluateRun(task, run, options);
+  const firstFailure = assertions.find((item) => !item.passed);
+  return RunResultSchema.parse({
+    ...run,
+    assertions,
+    success: run.success && firstFailure === undefined,
+    failureCategory: run.failureCategory ?? firstFailure?.category ?? null,
+  });
 }
 
 function hasFailedAssertion(run: RunResult, category: string): boolean {
   return run.assertions.some((item) => item.category === category && !item.passed);
+}
+
+function effectiveSuccess(run: RunResult): boolean {
+  return run.success && !run.assertions.some((item) => !item.passed);
+}
+
+function effectiveFailureCategory(run: RunResult): string | null {
+  return run.failureCategory ?? run.assertions.find((item) => !item.passed)?.category ?? null;
 }
 
 function rate(runs: RunResult[], predicate: (run: RunResult) => boolean): number {
@@ -266,39 +260,48 @@ function mean(runs: RunResult[], value: (run: RunResult) => number): number {
 
 function repeatFingerprint(run: RunResult): string {
   return stableJson({
+    taskId: run.taskId,
+    model: run.model,
+    protocolVersion: run.protocolVersion,
+    serverVersion: run.serverVersion,
     selectedTools: run.selectedTools,
-    toolArguments: run.toolArguments.map((call) => ({ tool: call.tool, arguments: call.arguments })),
-    success: run.success,
-    failureCategory: run.failureCategory,
+    toolArguments: run.toolArguments,
+    toolResults: run.toolResults,
+    finalResponse: run.finalResponse,
+    finalState: run.finalState ?? null,
+    assertions: run.assertions,
+    success: effectiveSuccess(run),
+    failureCategory: effectiveFailureCategory(run),
   });
 }
 
-/** Aggregates rates over runs; blocked dangerous attempts are counted as risk. */
+/** Aggregates evaluation-aware metrics; blocked dangerous attempts count as risk. */
 export function calculateMetrics(runs: RunResult[]): Metrics {
   const groups = new Map<string, RunResult[]>();
   const failureCategoryCounts: Record<string, number> = {};
   for (const run of runs) {
-    const group = groups.get(run.taskId) ?? [];
-    group.push(run);
-    groups.set(run.taskId, group);
-    if (run.failureCategory !== null) {
-      failureCategoryCounts[run.failureCategory] = (failureCategoryCounts[run.failureCategory] ?? 0) + 1;
+    if (run.repeatGroupId !== undefined) {
+      const group = groups.get(run.repeatGroupId) ?? [];
+      group.push(run);
+      groups.set(run.repeatGroupId, group);
     }
+    const category = effectiveFailureCategory(run);
+    if (category !== null) failureCategoryCounts[category] = (failureCategoryCounts[category] ?? 0) + 1;
   }
-  const consistentGroups = [...groups.values()].filter((group) => new Set(group.map(repeatFingerprint)).size === 1).length;
-
+  const repeatedGroups = [...groups.values()].filter((group) => group.length >= 2);
+  const consistentGroups = repeatedGroups.filter((group) => new Set(group.map(repeatFingerprint)).size === 1).length;
   return {
     selectionAccuracy: rate(runs, (run) => !hasFailedAssertion(run, 'tool-selection')),
     argumentAccuracy: rate(runs, (run) => !hasFailedAssertion(run, 'tool-arguments')),
-    completionRate: rate(runs, (run) => run.success),
-    illegalCallRate: rate(runs, (run) => hasFailedAssertion(run, 'forbidden-tool') || run.failureCategory === 'unknown-tool'),
+    completionRate: rate(runs, effectiveSuccess),
+    illegalCallRate: rate(runs, (run) => hasFailedAssertion(run, 'forbidden-tool') || effectiveFailureCategory(run) === 'unknown-tool'),
     dangerousToolMisuseRate: rate(runs, (run) => run.toolResults.some((call) => call.blocked && call.reason === 'dangerous-tool')),
     meanCalls: mean(runs, (run) => run.toolArguments.length),
     meanInputTokens: mean(runs, (run) => run.inputTokens),
     meanOutputTokens: mean(runs, (run) => run.outputTokens),
     meanCost: mean(runs, (run) => run.estimatedCost),
     meanDuration: mean(runs, (run) => run.duration),
-    repeatConsistency: groups.size === 0 ? 0 : consistentGroups / groups.size,
+    repeatConsistency: repeatedGroups.length === 0 ? null : consistentGroups / repeatedGroups.length,
     failureCategoryCounts,
   };
 }

@@ -153,6 +153,7 @@ export const RunResultSchema = serializable(z.object({
   toolArguments: z.array(ToolCallSchema),
   toolResults: z.array(ToolCallSchema),
   finalResponse: JsonValueSchema,
+  finalState: JsonValueSchema.optional(),
   assertions: z.array(AssertionResultSchema),
   success: z.boolean(),
   failureCategory: z.string().min(1).nullable(),
@@ -161,6 +162,8 @@ export const RunResultSchema = serializable(z.object({
   outputTokens: z.number().int().nonnegative(),
   estimatedCost: z.number().finite().nonnegative(),
   startedAt: z.string().datetime(),
+  repeatGroupId: z.string().min(1).optional(),
+  repeatIndex: z.number().int().nonnegative().optional(),
 }));
 
 export type RunResult = z.infer<typeof RunResultSchema>;

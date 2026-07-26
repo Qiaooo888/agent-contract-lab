@@ -227,6 +227,7 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
   const toolsByName = new Map(options.tools.map((tool) => [tool.name, tool]));
   let selectedTools: string[] = [];
   let finalResponse: JsonValue = '';
+  let finalState: JsonValue | undefined;
   let inputTokens = 0;
   let outputTokens = 0;
   let estimatedCost = 0;
@@ -393,6 +394,7 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
                 Date.now() + integrityTimeoutMs,
                 'Local fixture state after simulation',
               );
+              finalState = stateAfter;
               if (hashContract(stateBefore) !== hashContract(stateAfter)) {
                 throw new SimulationIntegrityError('Intercepted simulation mutated local fixture state');
               }
@@ -459,6 +461,7 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
     toolArguments,
     toolResults,
     finalResponse,
+    ...(finalState === undefined ? {} : { finalState }),
     success: failureCategory === null,
     failureCategory,
     inputTokens,
@@ -474,16 +477,18 @@ export async function runRepeated(
 ): Promise<RunResult[]> {
   const repeatCount = positiveInteger(count, 1, 'repeatCount');
   const runs: RunResult[] = [];
+  const repeatGroupId = randomUUID();
   const policy = options.modelAdapter.costPolicy;
   let remainingCost = policy?.kind === 'metered'
     ? Math.min(options.costBudget ?? policy.cap, policy.cap)
     : undefined;
   for (let index = 0; index < repeatCount; index += 1) {
-    const run = await runTask(task, {
+    const rawRun = await runTask(task, {
       ...options,
       costBudget: remainingCost,
       requireReset: repeatCount > 1,
     });
+    const run = RunResultSchema.parse({ ...rawRun, repeatGroupId, repeatIndex: index });
     runs.push(run);
     if (unusableToolAdapters.has(options.toolAdapter)) {
       break;

@@ -119,6 +119,21 @@ describe('normalized core contracts', () => {
     expect(RunResultSchema.safeParse(withoutTaskId)).toMatchObject({ success: false });
   });
 
+  test('preserves optional simulated state and repeat identity in a run record', () => {
+    const parsed = RunResultSchema.parse({
+      ...run,
+      finalState: { customer: { id: '42', deleted: false } },
+      repeatGroupId: 'benchmark-run-1',
+      repeatIndex: 0,
+    });
+
+    expect(parsed).toMatchObject({
+      finalState: { customer: { id: '42', deleted: false } },
+      repeatGroupId: 'benchmark-run-1',
+      repeatIndex: 0,
+    });
+  });
+
   test('uses the seven required finding fields', () => {
     expect(FindingSchema.parse(finding)).toEqual(finding);
     expect(FindingSchema.safeParse({ ...finding, confidence: 1.1 })).toMatchObject({ success: false });
