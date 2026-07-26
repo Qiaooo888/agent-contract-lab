@@ -83,8 +83,8 @@ describe('compareRuns', () => {
     );
 
     expect(result.deltas).toMatchObject({
-      selection: 1,
-      arguments: 1,
+      selection: 0,
+      arguments: 0,
       calls: 2,
       inputTokens: 20,
       outputTokens: 10,
@@ -103,5 +103,55 @@ describe('compareRuns', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.breaches).toEqual([]);
+  });
+
+  test('treats a task omitted from the current run as a missing new failure', () => {
+    const result = compareRuns([run({ taskId: 'dropped-task' })], [], { maxNewFailures: 0 });
+
+    expect(result.missingTasks).toEqual(['dropped-task']);
+    expect(result.newFailures).toEqual(['dropped-task']);
+    expect(result.exitCode).toBe(1);
+  });
+
+  test('uses only current instability to suppress a stable transition', () => {
+    const result = compareRuns(
+      [
+        run({ taskId: 'legacy-unstable', success: true }),
+        run({ runId: 'legacy-unstable-fail', taskId: 'legacy-unstable', success: false, failureCategory: 'tool-selection' }),
+        run({ taskId: 'currently-unstable', success: true }),
+      ],
+      [
+        run({ runId: 'legacy-now-fixed', taskId: 'legacy-unstable', success: true }),
+        run({ runId: 'current-pass', taskId: 'currently-unstable', success: true }),
+        run({ runId: 'current-fail', taskId: 'currently-unstable', success: false, failureCategory: 'tool-selection' }),
+      ],
+    );
+
+    expect(result.fixed).toEqual(['legacy-unstable']);
+    expect(result.unstable).toEqual(['currently-unstable']);
+    expect(result.newFailures).not.toContain('currently-unstable');
+  });
+
+  test('uses evaluated selection and argument accuracy rather than tool-call cardinality', () => {
+    const result = compareRuns(
+      [run()],
+      [run({ assertions: [
+        { category: 'tool-selection', passed: false, message: 'wrong tool' },
+        { category: 'tool-arguments', passed: false, message: 'wrong arguments' },
+      ] })],
+    );
+
+    expect(result.deltas).toMatchObject({ selection: -1, arguments: -1, calls: 0 });
+  });
+
+  test('compares costs as fixed decimals without floating-point threshold noise', () => {
+    const result = compareRuns(
+      [run({ runId: 'base-a', estimatedCost: 0.1 }), run({ runId: 'base-b', estimatedCost: 0.2 })],
+      [run({ runId: 'current', estimatedCost: 0.3000000001 })],
+      { maxCostIncrease: 0 },
+    );
+
+    expect(result.deltas.cost).toBe(0);
+    expect(result.breaches).not.toContainEqual(expect.objectContaining({ threshold: 'maxCostIncrease' }));
   });
 });

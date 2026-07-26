@@ -46,4 +46,40 @@ describe('report renderers', () => {
     expect(markdown).toContain('### task-1');
     expect(markdown).not.toContain('secret');
   });
+
+  test('gathers marked fields and redacts them everywhere in JSON and Markdown evidence', () => {
+    const sensitive = run({
+      modelConfiguration: { token: 'config-secret' },
+      finalResponse: { token: 'response-secret' },
+      finalState: { nested: { token: 'state-secret' } },
+      assertions: [{
+        category: 'tool-selection', passed: false, message: 'failed',
+        expected: { token: 'expected-secret' }, actual: { nested: { token: 'actual-secret' } },
+      }],
+    });
+
+    const json = renderJson(sensitive);
+    const markdown = renderMarkdown(sensitive);
+
+    for (const secret of ['config-secret', 'response-secret', 'state-secret', 'expected-secret', 'actual-secret']) {
+      expect(json).not.toContain(secret);
+      expect(markdown).not.toContain(secret);
+    }
+    expect(JSON.parse(json).finalResponse).toEqual({ token: '[REDACTED]' });
+    expect(JSON.parse(json).assertions[0].actual).toEqual({ nested: { token: '[REDACTED]' } });
+  });
+
+  test('escapes task and run identifiers before inserting them into Markdown headings', () => {
+    const markdown = renderMarkdown(run({ taskId: 'task#1**spoof**', runId: 'run_[link](bad)' }));
+
+    expect(markdown).toContain('### task\\#1\\*\\*spoof\\*\\*');
+    expect(markdown).toContain('Run: run\\_\\[link\\]\\(bad\\)');
+  });
+
+  test('escapes comparison task identifiers in regression detail lists', () => {
+    const markdown = renderMarkdown(compareRuns([run({ taskId: 'task#injected', success: true, failureCategory: null, assertions: [] })], [], {}));
+
+    expect(markdown).toContain('Newly failing: task\\#injected');
+    expect(markdown).toContain('Missing: task\\#injected');
+  });
 });

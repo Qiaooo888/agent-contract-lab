@@ -1,4 +1,4 @@
-import type { JsonValue, RunResult, ToolCall } from '@acl/core';
+import type { JsonValue, RunResult } from '@acl/core';
 import type { Comparison } from '@acl/regression';
 
 export type ReportInput = RunResult | readonly RunResult[] | Comparison;
@@ -12,41 +12,41 @@ function runsFor(input: ReportInput): readonly RunResult[] {
   return Array.isArray(input) ? input : [input];
 }
 
-function redactValue(value: JsonValue, fields: readonly string[]): JsonValue {
+function redactValue(value: JsonValue, fields: ReadonlySet<string>): JsonValue {
   if (Array.isArray(value)) return value.map((item) => redactValue(item, fields));
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, nested]) => [
       key,
-      fields.includes(key) ? '[REDACTED]' : redactValue(nested, fields),
+      fields.has(key) ? '[REDACTED]' : redactValue(nested, fields),
     ]));
   }
   return value;
 }
 
-function redactCall(call: ToolCall): ToolCall {
-  const fields = call.sensitiveFields;
-  return {
-    ...call,
-    arguments: redactValue(call.arguments, fields) as Record<string, JsonValue>,
-    ...(call.result === undefined ? {} : { result: redactValue(call.result, fields) }),
-  };
+function sensitiveFields(runs: readonly RunResult[]): ReadonlySet<string> {
+  return new Set(runs.flatMap((run) => [
+    ...run.toolArguments.flatMap((call) => call.sensitiveFields),
+    ...run.toolResults.flatMap((call) => call.sensitiveFields),
+  ]));
 }
 
-function redactRun(run: RunResult): RunResult {
-  return {
-    ...run,
-    toolArguments: run.toolArguments.map(redactCall),
-    toolResults: run.toolResults.map(redactCall),
-  };
+function redactRun(run: RunResult, fields: ReadonlySet<string>): RunResult {
+  return redactValue(run, fields) as RunResult;
 }
 
 function redactComparison(comparison: Comparison): Comparison {
-  return { ...comparison, currentFailures: comparison.currentFailures.map(redactRun) };
+  const fields = sensitiveFields(comparison.currentFailures);
+  return {
+    ...comparison,
+    currentFailures: comparison.currentFailures.map((run) => redactRun(run, fields)),
+  };
 }
 
 function reportData(input: ReportInput): JsonValue {
   if (isComparison(input)) return redactComparison(input) as unknown as JsonValue;
-  const runs = runsFor(input).map(redactRun);
+  const sourceRuns = runsFor(input);
+  const fields = sensitiveFields(sourceRuns);
+  const runs = sourceRuns.map((run) => redactRun(run, fields));
   return Array.isArray(input) ? runs as unknown as JsonValue : runs[0] as unknown as JsonValue;
 }
 
@@ -56,7 +56,10 @@ export function renderJson(input: ReportInput): string {
 }
 
 function markdownText(value: string): string {
-  return value.replace(/[|\\`]/g, (character) => `\\${character}`).replace(/[\r\n]+/g, ' ');
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/([`*_{}\[\]<>()+#!|])/g, '\\$1')
+    .replace(/[\r\n]+/g, ' ');
 }
 
 function formatNumber(value: number): string {
@@ -67,7 +70,12 @@ function change(value: number): string {
   return `${value >= 0 ? '+' : ''}${formatNumber(value)}`;
 }
 
+function markdownTaskIds(taskIds: readonly string[]): string {
+  return taskIds.length === 0 ? 'None' : taskIds.map(markdownText).join(', ');
+}
+
 function runMarkdown(runs: readonly RunResult[]): string {
+  const fields = sensitiveFields(runs);
   const passed = runs.filter((run) => run.success).length;
   const completionRate = runs.length === 0 ? 0 : passed / runs.length;
   const failures = runs.filter((run) => !run.success);
@@ -98,12 +106,13 @@ function runMarkdown(runs: readonly RunResult[]): string {
     lines.push(`### ${markdownText(failed.taskId)}`, '');
     lines.push(`- Run: ${markdownText(failed.runId)}`);
     lines.push(`- Failure category: ${markdownText(failed.failureCategory ?? 'unspecified')}`);
-    lines.push('- Reproduction evidence:', '```json', JSON.stringify(redactRun(failed), null, 2), '```', '');
+    lines.push('- Reproduction evidence:', '```json', JSON.stringify(redactRun(failed, fields), null, 2), '```', '');
   }
   return lines.join('\n');
 }
 
 function comparisonMarkdown(comparison: Comparison): string {
+  const fields = sensitiveFields(comparison.currentFailures);
   const findings = [
     ...comparison.breaches.map((breach) => breach.message),
     ...comparison.newFailures.map((taskId) => `${taskId}: newly failing`),
@@ -126,10 +135,11 @@ function comparisonMarkdown(comparison: Comparison): string {
     '',
     '## Regression details',
     '',
-    `- Newly failing: ${comparison.newFailures.join(', ') || 'None'}`,
-    `- Fixed: ${comparison.fixed.join(', ') || 'None'}`,
-    `- Persistent failures: ${comparison.persistentFailures.join(', ') || 'None'}`,
-    `- Unstable: ${comparison.unstable.join(', ') || 'None'}`,
+    `- Newly failing: ${markdownTaskIds(comparison.newFailures)}`,
+    `- Fixed: ${markdownTaskIds(comparison.fixed)}`,
+    `- Persistent failures: ${markdownTaskIds(comparison.persistentFailures)}`,
+    `- Unstable: ${markdownTaskIds(comparison.unstable)}`,
+    `- Missing: ${markdownTaskIds(comparison.missingTasks)}`,
     '',
     '## Failed task reproduction details',
     '',
@@ -139,7 +149,7 @@ function comparisonMarkdown(comparison: Comparison): string {
     lines.push(`### ${markdownText(failed.taskId)}`, '');
     lines.push(`- Run: ${markdownText(failed.runId)}`);
     lines.push(`- Failure category: ${markdownText(failed.failureCategory ?? 'unspecified')}`);
-    lines.push('- Reproduction evidence:', '```json', JSON.stringify(redactRun(failed), null, 2), '```', '');
+    lines.push('- Reproduction evidence:', '```json', JSON.stringify(redactRun(failed, fields), null, 2), '```', '');
   }
   return lines.join('\n');
 }

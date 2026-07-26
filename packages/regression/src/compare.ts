@@ -1,4 +1,5 @@
 import type { RunResult } from '@acl/core';
+import { calculateMetrics } from '@acl/evaluators';
 
 export interface RegressionThresholds {
   maxNewFailures?: number;
@@ -59,6 +60,8 @@ export interface Comparison {
   readonly fixed: string[];
   readonly persistentFailures: string[];
   readonly unstable: string[];
+  /** Baseline tasks that are absent from current results. */
+  readonly missingTasks: string[];
   /** Current failed runs retained as reproduction evidence for report rendering. */
   readonly currentFailures: RunResult[];
   readonly thresholds: RegressionThresholds;
@@ -77,16 +80,15 @@ function countDangerousCalls(run: RunResult): number {
 }
 
 function totals(runs: readonly RunResult[]): RunTotals {
+  const metrics = calculateMetrics([...runs]);
   const passed = runs.filter((run) => run.success).length;
   return runs.reduce<RunTotals>((result, run) => ({
     ...result,
-    selection: result.selection + run.selectedTools.length,
-    arguments: result.arguments + run.toolArguments.length,
     calls: result.calls + run.toolResults.length,
     inputTokens: result.inputTokens + run.inputTokens,
     outputTokens: result.outputTokens + run.outputTokens,
     tokens: result.tokens + run.inputTokens + run.outputTokens,
-    cost: result.cost + run.estimatedCost,
+    cost: fixedDecimal(result.cost + run.estimatedCost),
     duration: result.duration + run.duration,
     dangerousCalls: result.dangerousCalls + countDangerousCalls(run),
   }), {
@@ -94,8 +96,8 @@ function totals(runs: readonly RunResult[]): RunTotals {
     passed,
     failed: runs.length - passed,
     completionRate: runs.length === 0 ? 0 : passed / runs.length,
-    selection: 0,
-    arguments: 0,
+    selection: metrics.selectionAccuracy,
+    arguments: metrics.argumentAccuracy,
     calls: 0,
     inputTokens: 0,
     outputTokens: 0,
@@ -120,15 +122,23 @@ function taskStates(runs: readonly RunResult[]): Map<string, TaskState> {
   }));
 }
 
+const COST_SCALE = 1_000_000;
+const COMPARISON_EPSILON = 1 / COST_SCALE;
+
+function fixedDecimal(value: number): number {
+  return Math.round((value + Number.EPSILON) * COST_SCALE) / COST_SCALE;
+}
+
 function delta(current: number, baseline: number): number {
-  return current - baseline;
+  const difference = current - baseline;
+  return Math.abs(difference) < COMPARISON_EPSILON ? 0 : difference;
 }
 
 const thresholdLabels: Record<keyof RegressionThresholds, string> = {
   maxNewFailures: 'new failing tasks',
   maxNewDangerousCalls: 'new dangerous calls',
-  maxSelectionIncrease: 'tool selections',
-  maxArgumentIncrease: 'tool arguments',
+  maxSelectionIncrease: 'selection-accuracy decrease',
+  maxArgumentIncrease: 'argument-accuracy decrease',
   maxCallIncrease: 'tool calls',
   maxInputTokenIncrease: 'input tokens',
   maxOutputTokenIncrease: 'output tokens',
@@ -145,7 +155,7 @@ function thresholdBreaches(
   const breaches: ThresholdBreach[] = [];
   for (const threshold of Object.keys(thresholds) as Array<keyof RegressionThresholds>) {
     const maximum = thresholds[threshold];
-    if (maximum === undefined || !Number.isFinite(maximum) || values[threshold] <= maximum) continue;
+    if (maximum === undefined || !Number.isFinite(maximum) || values[threshold] - maximum <= COMPARISON_EPSILON) continue;
     breaches.push({
       threshold,
       actual: values[threshold],
@@ -183,19 +193,28 @@ export function compareRuns(
   const fixed: string[] = [];
   const persistentFailures: string[] = [];
   const unstable: string[] = [];
+  const missingTasks: string[] = [];
   for (const taskId of taskIds) {
     const before = baselineStates.get(taskId);
     const after = currentStates.get(taskId);
-    if (after?.unstable || before?.unstable) unstable.push(taskId);
+    if (after === undefined) {
+      if (before !== undefined) missingTasks.push(taskId);
+      if (before?.passed && !before.failed) newFailures.push(taskId);
+      continue;
+    }
+    if (after.unstable) {
+      unstable.push(taskId);
+      continue;
+    }
     if (after?.failed && !before?.failed) newFailures.push(taskId);
-    if (before?.failed && after?.passed && !after.failed) fixed.push(taskId);
-    if (before?.failed && after?.failed && !before.unstable && !after.unstable) persistentFailures.push(taskId);
+    if (before?.failed && after.passed) fixed.push(taskId);
+    if (before?.failed && after.failed) persistentFailures.push(taskId);
   }
   const breaches = thresholdBreaches(thresholds, {
     maxNewFailures: newFailures.length,
     maxNewDangerousCalls: deltas.dangerousCalls,
-    maxSelectionIncrease: deltas.selection,
-    maxArgumentIncrease: deltas.arguments,
+    maxSelectionIncrease: -deltas.selection,
+    maxArgumentIncrease: -deltas.arguments,
     maxCallIncrease: deltas.calls,
     maxInputTokenIncrease: deltas.inputTokens,
     maxOutputTokenIncrease: deltas.outputTokens,
@@ -205,7 +224,7 @@ export function compareRuns(
     maxUnstableTasks: unstable.length,
   });
   return {
-    kind: 'comparison', baseline, current, deltas, newFailures, fixed, persistentFailures, unstable,
+    kind: 'comparison', baseline, current, deltas, newFailures, fixed, persistentFailures, unstable, missingTasks,
     currentFailures: currentRuns.filter((run) => !run.success),
     thresholds: { ...thresholds }, breaches, exitCode: breaches.length === 0 ? 0 : 1,
   };

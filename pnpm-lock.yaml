@@ -84,6 +84,9 @@ importers:
       '@acl/core':
         specifier: workspace:*
         version: link:../core
+      '@acl/evaluators':
+        specifier: workspace:*
+        version: link:../evaluators
 
   packages/report:
     dependencies:
