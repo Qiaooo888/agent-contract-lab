@@ -125,6 +125,10 @@ export const TestTaskSchema = serializable(z.object({
   riskLevel: z.enum(['safe', 'dangerous']),
   expectedTools: z.array(z.string().min(1)),
   expectedArguments: JsonObjectSchema,
+  expectedToolArguments: z.array(serializable(z.object({
+    tool: z.string().min(1),
+    arguments: JsonObjectSchema,
+  }))).optional(),
   forbiddenTools: z.array(z.string().min(1)),
   successAssertions: z.array(JsonValueSchema),
   timeout: z.number().finite().positive(),

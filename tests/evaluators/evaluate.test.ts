@@ -48,7 +48,7 @@ describe('evaluateRun', () => {
       .toContainEqual(expect.objectContaining({ passed: false, category: 'forbidden-tool' }));
   });
 
-  test('evaluates schema assertions before selection and rejects custom JavaScript', () => {
+  test('evaluates schema assertions before selection and custom JavaScript', () => {
     const results = evaluateRun(task({
       expectedTools: ['customer_get'],
       successAssertions: [
@@ -110,16 +110,26 @@ describe('evaluateRun', () => {
     expect(results.filter((result) => result.category === 'invalid-assertion')).toHaveLength(2);
   });
 
-  test('never executes host-language JavaScript from an assertion', () => {
-    const results = evaluateRun(task({ successAssertions: [
-      { type: 'custom-js', expression: 'Object.constructor.constructor("return process")()' },
-    ] }), run());
+  test('runs custom JavaScript in a serialized child boundary without parent environment access', () => {
+    const previousSecret = process.env.ACL_HOST_SECRET;
+    process.env.ACL_HOST_SECRET = 'present';
+    let results;
+    try {
+      results = evaluateRun(task({ successAssertions: [
+        { type: 'custom-js', expression: "finalResponse.customer.id === '42'" },
+        { type: 'custom-js', expression: 'Object.constructor.constructor("return 1")() === 1' },
+        { type: 'custom-js', expression: 'Object.constructor.constructor("return process.env.ACL_HOST_SECRET")() === "present"' },
+      ] }), run(), { customAssertionTimeoutMs: 500 });
+    } finally {
+      if (previousSecret === undefined) delete process.env.ACL_HOST_SECRET;
+      else process.env.ACL_HOST_SECRET = previousSecret;
+    }
 
-    expect(results).toContainEqual(expect.objectContaining({
+    expect(results!).toContainEqual(expect.objectContaining({
       category: 'custom-js',
-      passed: false,
-      message: expect.stringMatching(/not supported/i),
+      passed: true,
     }));
+    expect(results!.filter((result) => result.category === 'custom-js' && !result.passed)).toHaveLength(2);
   });
 
   test('validates JSON Schema const, combinators, tuple items, integer and object limits', () => {
@@ -145,13 +155,23 @@ describe('evaluateRun', () => {
     expect(invalid).toContainEqual(expect.objectContaining({ category: 'json-schema', passed: false }));
   });
 
-  test('matches expected arguments by tool for a multistep task', () => {
+  test('rejects unknown JSON Schema keywords instead of ignoring misspellings', () => {
+    const results = evaluateRun(task({ successAssertions: [{
+      type: 'json-schema', schema: { type: 'object', requierd: ['customer'] },
+    }] }), run());
+
+    expect(results).toContainEqual(expect.objectContaining({
+      category: 'invalid-assertion', passed: false, message: expect.stringMatching(/schema/i),
+    }));
+  });
+
+  test('matches explicit per-call expected arguments and rejects extra calls', () => {
     const results = evaluateRun(task({
       expectedTools: ['customer_get', 'invoice_send'],
-      expectedArguments: {
-        customer_get: { customerId: '42' },
-        invoice_send: { invoiceId: 'i-42', send: true },
-      },
+      expectedToolArguments: [
+        { tool: 'customer_get', arguments: { customerId: '42' } },
+        { tool: 'invoice_send', arguments: { invoiceId: 'i-42', send: true } },
+      ],
     }), run({
       selectedTools: ['customer_get', 'invoice_send'],
       toolArguments: [
@@ -161,6 +181,28 @@ describe('evaluateRun', () => {
     }));
 
     expect(results).toContainEqual(expect.objectContaining({ category: 'tool-arguments', passed: true }));
+
+    const extra = evaluateRun(task({
+      expectedTools: ['customer_get'],
+      expectedToolArguments: [{ tool: 'customer_get', arguments: { customerId: '42' } }],
+    }), run({
+      toolArguments: [
+        { tool: 'customer_get', arguments: { customerId: '42' } },
+        { tool: 'customer_get', arguments: { customerId: '43' } },
+      ],
+    }));
+    expect(extra).toContainEqual(expect.objectContaining({ category: 'tool-arguments', passed: false }));
+  });
+
+  test('marks a malformed model judge invalid before judge execution', () => {
+    let calls = 0;
+    const results = evaluateRun(task({ successAssertions: [{ type: 'model-judge' }] }), run(), {
+      modelJudge: () => { calls += 1; return true; },
+    });
+
+    expect(calls).toBe(0);
+    expect(results.map((result) => result.category)).toContain('invalid-assertion');
+    expect(results).not.toContainEqual(expect.objectContaining({ category: 'model-judge' }));
   });
 
   test('materializes assertion failures into the persisted run outcome', () => {
@@ -232,16 +274,41 @@ describe('calculateMetrics', () => {
 
   test('does not count one-off runs as repeats and fingerprints response, results, and evaluated outcome', () => {
     const metrics = calculateMetrics([
-      run({ runId: 'one-off', taskId: 'one-off', success: true }),
+      run({ runId: 'one-off', taskId: 'one-off', success: true, assertions: [
+        { category: 'tool-selection', passed: true, message: 'selected expected tools' },
+        { category: 'tool-arguments', passed: true, message: 'arguments matched' },
+      ] }),
       run({ runId: 'repeat-a', taskId: 'repeat-task', repeatGroupId: 'r-1', repeatIndex: 0, assertions: [
         { category: 'tool-selection', passed: true, message: 'selected expected tools' },
+        { category: 'tool-arguments', passed: true, message: 'arguments matched' },
       ] }),
       run({ runId: 'repeat-b', taskId: 'repeat-task', repeatGroupId: 'r-1', repeatIndex: 1, finalResponse: 'different', assertions: [
         { category: 'tool-selection', passed: false, message: 'wrong tool' },
+        { category: 'tool-arguments', passed: true, message: 'arguments matched' },
       ] }),
     ]);
 
     expect(metrics.repeatConsistency).toBe(0);
     expect(metrics.completionRate).toBeCloseTo(2 / 3);
+  });
+
+  test('treats raw runs with no evaluation assertions as unknown failures', () => {
+    const metrics = calculateMetrics([run({ assertions: [], success: true, failureCategory: null })]);
+
+    expect(metrics).toMatchObject({
+      selectionAccuracy: 0,
+      argumentAccuracy: 0,
+      completionRate: 0,
+      failureCategoryCounts: { 'evaluation-missing': 1 },
+    });
+  });
+
+  test('does not mark semantically identical repeats inconsistent only because duration differs', () => {
+    const metrics = calculateMetrics([
+      run({ repeatGroupId: 'same', repeatIndex: 0, duration: 1, assertions: [{ category: 'tool-selection', passed: true, message: 'ok' }] }),
+      run({ runId: 'repeat-2', repeatGroupId: 'same', repeatIndex: 1, duration: 999, assertions: [{ category: 'tool-selection', passed: true, message: 'ok' }] }),
+    ]);
+
+    expect(metrics.repeatConsistency).toBe(1);
   });
 });

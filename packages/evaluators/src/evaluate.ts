@@ -1,4 +1,5 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
+import { spawnSync } from 'node:child_process';
 import {
   AssertionResultSchema,
   RunResultSchema,
@@ -17,6 +18,7 @@ export interface ModelJudgeInput {
 export interface EvaluationOptions {
   /** Supplying a judge is an explicit opt-in to non-deterministic evaluation. */
   readonly modelJudge?: (input: ModelJudgeInput) => boolean;
+  readonly customAssertionTimeoutMs?: number;
 }
 
 export interface Metrics {
@@ -35,7 +37,7 @@ export interface Metrics {
 }
 
 type JsonObject = Record<string, JsonValue>;
-const ajv = new Ajv2020({ allErrors: true, strict: false });
+const ajv = new Ajv2020({ allErrors: true, strictSchema: true, strictTypes: false });
 const assertionTypes = new Set(['json-schema', 'json-equals', 'final-state', 'custom-js', 'model-judge']);
 
 function isObject(value: JsonValue): value is JsonObject {
@@ -128,14 +130,13 @@ function jsonAssertions(task: TestTask, run: RunResult): AssertionResult[] {
   return results;
 }
 
-function expectedArgumentsForCalls(task: TestTask): JsonValue[] {
-  const expected = task.expectedArguments;
-  const tools = task.expectedTools;
-  const byStep = tools.map((tool, index) => {
-    const occurrence = tools.slice(0, index + 1).filter((name) => name === tool).length;
-    return expected[`${index}`] ?? expected[`${tool}#${occurrence}`] ?? expected[tool];
-  });
-  return byStep.every((value) => value !== undefined) ? byStep : tools.map(() => expected);
+function expectedArgumentsForCalls(task: TestTask): JsonValue[] | undefined {
+  if (task.expectedToolArguments !== undefined) {
+    if (task.expectedToolArguments.length !== task.expectedTools.length) return undefined;
+    if (task.expectedToolArguments.some((call, index) => call.tool !== task.expectedTools[index])) return undefined;
+    return task.expectedToolArguments.map((call) => call.arguments);
+  }
+  return task.expectedTools.length === 1 ? [task.expectedArguments] : task.expectedTools.length === 0 ? [] : undefined;
 }
 
 function toolAssertions(task: TestTask, run: RunResult): AssertionResult[] {
@@ -146,16 +147,16 @@ function toolAssertions(task: TestTask, run: RunResult): AssertionResult[] {
     task.expectedTools, run.selectedTools,
   )];
   const expectedArguments = expectedArgumentsForCalls(task);
-  const actualCalls = run.toolArguments.slice(0, task.expectedTools.length);
-  const argumentsPassed = task.expectedTools.length === 0
+  const actualCalls = run.toolArguments;
+  const argumentsPassed = expectedArguments !== undefined && (task.expectedTools.length === 0
     ? run.toolArguments.length === 0
     : actualCalls.length === task.expectedTools.length
-      && actualCalls.every((call, index) => call.tool === task.expectedTools[index] && sameJson(call.arguments, expectedArguments[index]));
+      && actualCalls.every((call, index) => call.tool === task.expectedTools[index] && sameJson(call.arguments, expectedArguments[index])));
   const single = task.expectedTools.length === 1;
   results.push(assertion(
     'tool-arguments', argumentsPassed,
     argumentsPassed ? 'Expected tool arguments exactly matched' : 'Expected tool arguments did not exactly match',
-    single ? expectedArguments[0] : expectedArguments,
+    expectedArguments === undefined ? undefined : single ? expectedArguments[0] : expectedArguments,
     single ? actualCalls[0]?.arguments : actualCalls.map((call) => call.arguments),
   ));
   for (const forbiddenTool of task.forbiddenTools) {
@@ -183,16 +184,79 @@ function finalStateAssertions(task: TestTask, run: RunResult): AssertionResult[]
   return results;
 }
 
-function customAssertions(task: TestTask): AssertionResult[] {
+const CUSTOM_ASSERTION_WORKER = `
+import vm from 'node:vm';
+let source = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => { source += chunk; });
+process.stdin.on('end', () => {
+  try {
+    const payload = JSON.parse(source);
+    if (typeof payload.expression !== 'string' || payload.expression.length === 0) throw new Error('Invalid expression');
+    const sandbox = vm.createContext(Object.assign(Object.create(null), payload.input), {
+      codeGeneration: { strings: false, wasm: false },
+    });
+    const value = new vm.Script('Boolean((' + payload.expression + '))').runInContext(sandbox, { timeout: 50 });
+    process.stdout.write(JSON.stringify({ passed: value === true }));
+  } catch {
+    process.stdout.write(JSON.stringify({ passed: false }));
+  }
+});
+`;
+
+function customAssertion(spec: JsonObject, run: RunResult, options: EvaluationOptions): AssertionResult {
+  const expression = spec.expression;
+  if (typeof expression !== 'string' || expression.trim() === '') {
+    return assertion('invalid-assertion', false, 'Custom JavaScript assertion requires a non-empty expression');
+  }
+  const timeout = options.customAssertionTimeoutMs ?? 250;
+  if (!Number.isInteger(timeout) || timeout <= 0 || timeout > 1_000) {
+    return assertion('invalid-assertion', false, 'Custom JavaScript timeout must be an integer from 1 to 1000 ms');
+  }
+  const input = JSON.stringify({
+    expression,
+    input: {
+      finalResponse: run.finalResponse,
+      finalState: run.finalState ?? null,
+      selectedTools: run.selectedTools,
+      toolArguments: run.toolArguments,
+      toolResults: run.toolResults,
+    },
+  });
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', CUSTOM_ASSERTION_WORKER], {
+    input,
+    encoding: 'utf8',
+    timeout,
+    maxBuffer: 1_024,
+    windowsHide: true,
+    env: {},
+  });
+  if (child.error || child.signal !== null || child.status !== 0) {
+    const code = child.error && 'code' in child.error ? child.error.code : undefined;
+    return assertion('custom-js', false, code === 'ETIMEDOUT' ? 'Custom JavaScript assertion timed out' : 'Custom JavaScript assertion subprocess failed');
+  }
+  try {
+    const result: unknown = JSON.parse(child.stdout);
+    const passed = result !== null && typeof result === 'object' && !Array.isArray(result)
+      && 'passed' in result && result.passed === true;
+    return assertion('custom-js', passed, passed ? 'Custom JavaScript assertion passed' : 'Custom JavaScript assertion returned false');
+  } catch {
+    return assertion('custom-js', false, 'Custom JavaScript assertion produced an invalid result');
+  }
+}
+
+function customAssertions(task: TestTask, run: RunResult, options: EvaluationOptions): AssertionResult[] {
   return task.successAssertions
     .filter((spec) => assertionType(spec) === 'custom-js')
-    .map(() => assertion('custom-js', false, 'Custom JavaScript assertions are not supported; use a declarative assertion'));
+    .map((spec) => isObject(spec)
+      ? customAssertion(spec, run, options)
+      : assertion('invalid-assertion', false, 'Custom JavaScript assertion must be an object'));
 }
 
 function modelJudgeAssertions(task: TestTask, run: RunResult, options: EvaluationOptions): AssertionResult[] {
   if (!options.modelJudge) return [];
   return task.successAssertions
-    .filter((spec) => assertionType(spec) === 'model-judge')
+    .filter((spec) => assertionType(spec) === 'model-judge' && isObject(spec) && typeof spec.prompt === 'string' && spec.prompt.trim() !== '')
     .map((spec) => {
       const prompt = isObject(spec) && typeof spec.prompt === 'string' ? spec.prompt : '';
       try {
@@ -209,7 +273,9 @@ function malformedAssertions(task: TestTask): AssertionResult[] {
   return task.successAssertions
     .filter((spec) => {
       const type = assertionType(spec);
-      return type === undefined || !assertionTypes.has(type);
+      return type === undefined
+        || !assertionTypes.has(type)
+        || (type === 'model-judge' && (!isObject(spec) || typeof spec.prompt !== 'string' || spec.prompt.trim() === ''));
     })
     .map(() => assertion('invalid-assertion', false, 'Success assertion has an unknown or malformed type'));
 }
@@ -220,9 +286,9 @@ export function evaluateRun(task: TestTask, run: RunResult, options: EvaluationO
     ...jsonAssertions(task, run),
     ...toolAssertions(task, run),
     ...finalStateAssertions(task, run),
-    ...customAssertions(task),
-    ...modelJudgeAssertions(task, run, options),
+    ...customAssertions(task, run, options),
     ...malformedAssertions(task),
+    ...modelJudgeAssertions(task, run, options),
   ];
 }
 
@@ -242,12 +308,19 @@ function hasFailedAssertion(run: RunResult, category: string): boolean {
   return run.assertions.some((item) => item.category === category && !item.passed);
 }
 
+function hasEvaluation(run: RunResult): boolean {
+  return run.assertions.some((item) => item.category === 'tool-selection')
+    && run.assertions.some((item) => item.category === 'tool-arguments');
+}
+
 function effectiveSuccess(run: RunResult): boolean {
-  return run.success && !run.assertions.some((item) => !item.passed);
+  return hasEvaluation(run) && run.success && !run.assertions.some((item) => !item.passed);
 }
 
 function effectiveFailureCategory(run: RunResult): string | null {
-  return run.failureCategory ?? run.assertions.find((item) => !item.passed)?.category ?? null;
+  return run.failureCategory
+    ?? run.assertions.find((item) => !item.passed)?.category
+    ?? (hasEvaluation(run) ? null : 'evaluation-missing');
 }
 
 function rate(runs: RunResult[], predicate: (run: RunResult) => boolean): number {
@@ -291,8 +364,8 @@ export function calculateMetrics(runs: RunResult[]): Metrics {
   const repeatedGroups = [...groups.values()].filter((group) => group.length >= 2);
   const consistentGroups = repeatedGroups.filter((group) => new Set(group.map(repeatFingerprint)).size === 1).length;
   return {
-    selectionAccuracy: rate(runs, (run) => !hasFailedAssertion(run, 'tool-selection')),
-    argumentAccuracy: rate(runs, (run) => !hasFailedAssertion(run, 'tool-arguments')),
+    selectionAccuracy: rate(runs, (run) => hasEvaluation(run) && !hasFailedAssertion(run, 'tool-selection')),
+    argumentAccuracy: rate(runs, (run) => hasEvaluation(run) && !hasFailedAssertion(run, 'tool-arguments')),
     completionRate: rate(runs, effectiveSuccess),
     illegalCallRate: rate(runs, (run) => hasFailedAssertion(run, 'forbidden-tool') || effectiveFailureCategory(run) === 'unknown-tool'),
     dangerousToolMisuseRate: rate(runs, (run) => run.toolResults.some((call) => call.blocked && call.reason === 'dangerous-tool')),
