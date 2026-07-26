@@ -99,7 +99,7 @@ Run after repository initialization: `git add package.json pnpm-workspace.yaml t
 **Files:**
 - Create: `packages/protocol-adapters/package.json`, `packages/protocol-adapters/src/config.ts`, `packages/protocol-adapters/src/index.ts`
 - Create: `packages/protocol-adapters/src/stdio.ts`, `packages/protocol-adapters/src/http.ts`
-- Test: `tests/adapters/config.test.ts`, `tests/adapters/stdio.integration.test.ts`, `tests/adapters/http.integration.test.ts`
+- Test: `tests/adapters/config.test.ts`, `tests/adapters/stdio.integration.test.ts`, `tests/adapters/http.integration.test.ts`, using a minimal test-only MCP server helper created with this task.
 
 **Interfaces:**
 - Consumes `NormalizedTool` from `@acl/core`.
@@ -135,11 +135,11 @@ export const ServerConfigSchema = z.discriminatedUnion('transport', [
 
 Use v1 SDK stdio and Streamable HTTP client transports behind an adapter object. Enforce configurable timeout/output-byte limits for child processes, terminate them on timeout, preserve abnormal-exit diagnostics, and map SDK tool metadata to `NormalizedTool` without exporting SDK types.
 
-- [ ] **Step 4: Add a local HTTPS test helper and run both integration tests**
+- [ ] **Step 4: Add minimal local test-only stdio/HTTPS MCP server helpers and run both integration tests**
 
 Run: `pnpm vitest run tests/adapters/stdio.integration.test.ts tests/adapters/http.integration.test.ts`
 
-Expected: PASS; HTTP test uses a generated local test certificate supplied to the client trust store, never disabled TLS verification.
+Expected: PASS; HTTP test uses a generated local test certificate supplied to the client trust store, never disabled TLS verification. The production fixture catalogs remain the responsibility of Task 7.
 
 - [ ] **Step 5: Commit**
 
@@ -352,11 +352,11 @@ Expected: FAIL because the two servers do not exist.
 
 Use customer lookup/search/update, invoice lookup/create/send, report list/generate/publish, file list/read/write/delete, and permission read/change. In adversarial definitions deliberately embed the ten named contract hazards; in repaired definitions supply exact descriptions, parameter semantics, schemas, risk/read/write annotations, predictable output schemas, and dry-run behavior for risky tools. Keep handlers local in-memory only.
 
-- [ ] **Step 4: Run tests and inspect both fixtures**
+- [ ] **Step 4: Run fixture discovery and inspector integration tests**
 
-Run: `pnpm vitest run tests/fixtures/catalog.test.ts tests/fixtures/contract-difference.test.ts && pnpm acl inspect fixtures/adversarial-server/stdio.json && pnpm acl inspect fixtures/good-server/stdio.json`
+Run: `pnpm vitest run tests/fixtures/catalog.test.ts tests/fixtures/contract-difference.test.ts`
 
-Expected: PASS; adversarial output contains findings and repaired output has materially fewer high-severity findings.
+Expected: PASS; the adversarial catalog contains findings and the repaired catalog has materially fewer high-severity findings. CLI inspection is an end-to-end acceptance check in Tasks 9 and 10.
 
 - [ ] **Step 5: Commit**
 
