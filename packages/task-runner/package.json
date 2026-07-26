@@ -1,0 +1,13 @@
+{
+  "name": "@acl/task-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@acl/core": "workspace:*",
+    "zod": "^4.0.0"
+  }
+}

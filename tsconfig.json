@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "./packages/core" },
-    { "path": "./packages/protocol-adapters" }
+    { "path": "./packages/protocol-adapters" },
+    { "path": "./packages/task-runner" }
   ]
 }

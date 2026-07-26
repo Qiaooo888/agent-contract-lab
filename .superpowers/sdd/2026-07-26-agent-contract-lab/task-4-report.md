@@ -1,0 +1,80 @@
+# Task 4 report
+
+## Status
+
+Implemented Task 4 only: `@acl/task-runner` now provides a provider-neutral
+`ModelAdapter`, deterministic fixture plans, an OpenAI-compatible adapter,
+conservative danger classification, deny-by-default execution, a local-fixture
+simulation exception, repeated task execution, deadlines, response limits,
+and serializable run records that do not retain API-key literals.
+
+No evaluator, benchmark loader, CLI, or later-task behavior was added.
+
+## TDD evidence
+
+- Initial RED: the required command
+  `pnpm.cmd vitest run tests/runner/safety.test.ts tests/runner/deterministic.test.ts tests/runner/timeout.test.ts tests/runner/process-exit.test.ts`
+  exited 1 because `@acl/task-runner` did not exist; all four suites failed at
+  the missing package boundary.
+- First GREEN: the same four-suite command passed 4 files / 23 tests after the
+  minimal runner implementation.
+- Boundary RED: after removing the untested OpenAI enforcement branches, the
+  deterministic suite failed exactly four tests: absent named credential,
+  excess planned tool calls, provider-reported cost above the cap, and response
+  bytes above the cap all resolved instead of rejecting.
+- Boundary GREEN: restoring only those enforcement branches passed the four
+  required files / 27 tests.
+
+## Final verification
+
+```text
+pnpm.cmd test
+Test Files  11 passed (11)
+Tests       108 passed (108)
+
+pnpm.cmd typecheck
+tsc --build --pretty false
+exit 0
+
+git diff --check
+exit 0
+```
+
+## Scope and files
+
+- Workspace wiring: `package.json`, `pnpm-lock.yaml`, `tsconfig.json`
+- Package: `packages/task-runner/package.json`,
+  `packages/task-runner/tsconfig.json`
+- Production: `packages/task-runner/src/models.ts`,
+  `packages/task-runner/src/safety.ts`,
+  `packages/task-runner/src/runner.ts`,
+  `packages/task-runner/src/index.ts`
+- Tests: `tests/runner/helpers.ts`, `tests/runner/safety.test.ts`,
+  `tests/runner/deterministic.test.ts`, `tests/runner/timeout.test.ts`,
+  `tests/runner/process-exit.test.ts`
+
+## Safety coverage
+
+- Explicit destructive/high-risk annotations and bounded action tokens drive
+  danger classification; unrelated substrings do not.
+- Dangerous calls are recorded and blocked before adapter invocation.
+- Simulation permits a dangerous call only for recognized local fixture server
+  identifiers (`good-server`, `adversarial-server`, or explicit fixture names).
+- Planning and tool calls share the task deadline; execution stops on timeout,
+  abnormal tool failure, an unavailable tool, or a blocked dangerous call.
+- The OpenAI-compatible adapter reads only the configured environment-variable
+  name at request time, publishes only redacted configuration, caps tool calls,
+  cost, response bytes, and request duration, and removes an echoed credential
+  from returned data and errors.
+
+## Concerns
+
+- The local-fixture exception deliberately relies on a small allowlist/name
+  convention because Task 7 fixture servers do not exist yet. Task 7 should keep
+  those identifiers stable or add an authenticated local-fixture identity
+  signal before widening this exception.
+- Model cost enforcement uses provider-reported `estimated_cost_usd` or
+  `estimated_cost` when available. Providers that omit cost report zero; later
+  pricing support must remain provider-specific behind the adapter boundary.
+- `pnpm.cmd` is required in this PowerShell environment because the `pnpm.ps1`
+  shim is blocked by execution policy.
