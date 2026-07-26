@@ -5,6 +5,19 @@ tool contracts, running deterministic tool-use benchmarks, comparing saved
 runs, and rendering JSON or Markdown evidence. It is intended for fixture and
 development environments, not as a production control plane.
 
+## Frozen PoC release evidence
+
+The validated Phase 1 PoC is frozen locally as annotated tag `v0.1.0-poc` at
+commit `ca8947d32330b0505b6921785af619b92014d83b`. It preserves MCP
+`2025-11-25` and `@modelcontextprotocol/sdk` `1.29.0`. The tag has not been
+pushed and no package has been published.
+
+The frozen evidence covers local stdio and HTTPS Streamable HTTP fixtures and
+a deterministic 30-task benchmark; it is not evidence of real-model quality
+or production safety. Read [POC_VALIDATION.md](POC_VALIDATION.md) for the
+recorded results and limits, [DEPENDENCIES.md](DEPENDENCIES.md) for the
+protocol/SDK decision, and [ROADMAP.md](ROADMAP.md) for deferred work.
+
 ## Prerequisites
 
 - Node.js 22 or newer
