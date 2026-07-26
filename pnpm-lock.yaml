@@ -20,6 +20,12 @@ importers:
       '@acl/protocol-adapters':
         specifier: workspace:*
         version: link:packages/protocol-adapters
+      '@acl/regression':
+        specifier: workspace:*
+        version: link:packages/regression
+      '@acl/report':
+        specifier: workspace:*
+        version: link:packages/report
       '@acl/task-runner':
         specifier: workspace:*
         version: link:packages/task-runner
@@ -72,6 +78,21 @@ importers:
       selfsigned:
         specifier: ^3.0.1
         version: 3.0.1
+
+  packages/regression:
+    dependencies:
+      '@acl/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/report:
+    dependencies:
+      '@acl/core':
+        specifier: workspace:*
+        version: link:../core
+      '@acl/regression':
+        specifier: workspace:*
+        version: link:../regression
 
   packages/task-runner:
     dependencies:

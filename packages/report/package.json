@@ -1,0 +1,13 @@
+{
+  "name": "@acl/report",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@acl/core": "workspace:*",
+    "@acl/regression": "workspace:*"
+  }
+}

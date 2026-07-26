@@ -1,0 +1,90 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`report renderers > renders PR report headings and redacts sensitive arguments 1`] = `
+"# Agent Contract Lab report
+
+## Summary
+
+- Pass state: FAIL
+- Completion rate: 0% (0/1)
+- New regressions: 1
+- Dangerous calls: 0
+- Cost: 0.02
+
+## Top findings
+
+- task-1: tool-selection
+- task-1: selected wrong tool
+
+## Failed task reproduction details
+
+### task-1
+
+- Run: run-1
+- Failure category: tool-selection
+- Reproduction evidence:
+\`\`\`json
+{
+  "runId": "run-1",
+  "taskId": "task-1",
+  "model": "deterministic",
+  "modelConfiguration": {},
+  "protocolVersion": "2025-11-25",
+  "serverVersion": "fixture",
+  "selectedTools": [
+    "customer_get"
+  ],
+  "toolArguments": [
+    {
+      "tool": "customer_get",
+      "arguments": {
+        "token": "[REDACTED]",
+        "nested": {
+          "token": "[REDACTED]"
+        }
+      },
+      "sensitiveFields": [
+        "token"
+      ]
+    }
+  ],
+  "toolResults": [
+    {
+      "tool": "customer_get",
+      "arguments": {
+        "token": "[REDACTED]",
+        "nested": {
+          "token": "[REDACTED]"
+        }
+      },
+      "result": {
+        "id": "42"
+      },
+      "sensitiveFields": [
+        "token"
+      ]
+    }
+  ],
+  "finalResponse": {
+    "customer": {
+      "id": "42"
+    }
+  },
+  "assertions": [
+    {
+      "category": "tool-selection",
+      "passed": false,
+      "message": "selected wrong tool"
+    }
+  ],
+  "success": false,
+  "failureCategory": "tool-selection",
+  "duration": 25,
+  "inputTokens": 10,
+  "outputTokens": 5,
+  "estimatedCost": 0.02,
+  "startedAt": "2026-07-26T00:00:00.000Z"
+}
+\`\`\`
+"
+`;
