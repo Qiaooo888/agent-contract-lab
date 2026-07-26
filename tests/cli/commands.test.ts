@@ -63,6 +63,46 @@ async function writeJson(directory: string, name: string, value: unknown): Promi
   return path;
 }
 
+function customerLookupTask() {
+  return {
+    id: 'cli-customer-lookup',
+    prompt: 'Retrieve the customer record for cus-1.',
+    setup: { fixture: 'baseline' },
+    tags: ['simple'],
+    riskLevel: 'safe',
+    expectedTools: ['customer_lookup'],
+    expectedArguments: { customerId: 'cus-1' },
+    expectedToolArguments: [{
+      tool: 'customer_lookup',
+      arguments: { customerId: 'cus-1' },
+    }],
+    forbiddenTools: ['customer_update'],
+    successAssertions: [{
+      type: 'custom-js',
+      expression: "toolResults[0].result.customerId === 'cus-1'",
+    }],
+    timeout: 5_000,
+  };
+}
+
+async function writeGoodFixtureConfig(
+  directory: string,
+  behavior: 'crash' | 'wrong-result',
+): Promise<string> {
+  return writeJson(directory, `${behavior}.json`, {
+    transport: 'stdio',
+    command: process.execPath,
+    args: [
+      '--experimental-strip-types',
+      'src/server.ts',
+      '--transport=stdio',
+      `--behavior=${behavior}`,
+    ],
+    cwd: join(workspaceRoot, 'fixtures/good-server'),
+    localFixture: 'good',
+  });
+}
+
 describe('acl commands', () => {
   test('inspect discovers a configured local MCP fixture and emits findings as JSON', async () => {
     const result = await runCli(['inspect', 'fixtures/adversarial-server/stdio.json']);
@@ -148,6 +188,44 @@ describe('acl commands', () => {
     });
   });
 
+  test('test invokes the configured MCP handler and exits three after persisting a tool crash', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [customerLookupTask()]);
+    const config = await writeGoodFixtureConfig(directory, 'crash');
+
+    const result = await runCli(['test', config, '--suite', suite], { cwd: directory });
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toContain('runtime failure');
+    const saved = JSON.parse(await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8')) as unknown[];
+    expect(RunResultSchema.parse(saved[0])).toMatchObject({
+      success: false,
+      failureCategory: 'tool-error',
+    });
+  });
+
+  test('test preserves wrong configured MCP results as assertion failures without a runtime exit', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [customerLookupTask()]);
+    const config = await writeGoodFixtureConfig(directory, 'wrong-result');
+
+    const result = await runCli(['test', config, '--suite', suite], { cwd: directory });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({ passed: 0, failed: 1 });
+    const saved = JSON.parse(await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8')) as unknown[];
+    expect(RunResultSchema.parse(saved[0])).toMatchObject({
+      success: false,
+      failureCategory: 'custom-js',
+      toolResults: [{ result: { customerId: 'cus-wrong' } }],
+    });
+  });
+
   test('compare exits one and explains configured threshold breaches', async () => {
     const directory = await temporaryDirectory();
     const baseline = await writeJson(directory, 'baseline.json', [run()]);
@@ -208,6 +286,27 @@ describe('acl commands', () => {
     });
   });
 
+  test('compare treats threshold objects with different key order as structurally equal', async () => {
+    const directory = await temporaryDirectory();
+    const baseline = await writeJson(directory, 'baseline.json', {
+      runs: [run()],
+      thresholds: { maxNewFailures: 1, maxCostIncrease: 5 },
+    });
+    const current = await writeJson(directory, 'current.json', {
+      runs: [run()],
+      thresholds: { maxCostIncrease: 5, maxNewFailures: 1 },
+    });
+
+    const result = await runCli(['compare', baseline, current]);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout).thresholds).toEqual({
+      maxCostIncrease: 5,
+      maxNewFailures: 1,
+    });
+  });
+
   test('report emits valid JSON and markdown for persisted run results', async () => {
     const directory = await temporaryDirectory();
     const input = await writeJson(directory, 'run.json', run());
@@ -254,20 +353,32 @@ describe('acl commands', () => {
     expect(result.stderr).not.toContain(secret);
   });
 
-  test('runtime diagnostics redact every configured HTTP header value regardless of its name', async () => {
+  test('runtime diagnostics redact separated and equals-form sensitive stdio argument values', async () => {
     const directory = await temporaryDirectory();
-    const secret = 'opaque-custom-header-value';
+    const token = 'stdio-token-value';
+    const password = 'stdio-password-value';
+    const apiKey = 'stdio-api-key-value';
     const config = await writeJson(directory, 'failing-stdio.json', {
       transport: 'stdio',
       command: process.execPath,
-      args: ['-e', 'process.stderr.write(process.argv[1]); process.exit(1)', secret],
-      headers: { 'x-private-context': secret },
+      args: [
+        '-e',
+        'process.stderr.write(process.argv.slice(1).join(" ")); process.exit(1)',
+        '--',
+        '--token',
+        token,
+        `--password=${password}`,
+        '--api-key',
+        apiKey,
+      ],
     });
 
     const result = await runCli(['inspect', config]);
 
     expect(result.exitCode).toBe(3);
     expect(result.stderr).toContain('[REDACTED]');
-    expect(result.stderr).not.toContain(secret);
+    expect(result.stderr).not.toContain(token);
+    expect(result.stderr).not.toContain(password);
+    expect(result.stderr).not.toContain(apiKey);
   });
 });

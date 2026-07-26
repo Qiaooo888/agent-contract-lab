@@ -41,4 +41,18 @@ describe('ServerConfigSchema', () => {
       headers: { authorization: 42 },
     })).toThrow();
   });
+
+  test('rejects unknown and misspelled transport configuration keys', () => {
+    expect(() => ServerConfigSchema.parse({
+      transport: 'stdio',
+      command: process.execPath,
+      arg: ['server.mjs'],
+    })).toThrow(/unrecognized|unknown/i);
+
+    expect(() => ServerConfigSchema.parse({
+      transport: 'streamable-http',
+      url: 'https://localhost:3000/mcp',
+      header: { authorization: 'Bearer placeholder' },
+    })).toThrow(/unrecognized|unknown/i);
+  });
 });

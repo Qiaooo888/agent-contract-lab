@@ -1,7 +1,17 @@
-import { compareRuns } from '@acl/regression';
+import { compareRuns, type RegressionThresholds } from '@acl/regression';
 import { renderJson } from '@acl/report';
 import { ValidationError } from '../errors.js';
 import { loadRuns } from '../io.js';
+
+function sameThresholds(
+  left: RegressionThresholds,
+  right: RegressionThresholds,
+): boolean {
+  const leftKeys = (Object.keys(left) as Array<keyof RegressionThresholds>).sort();
+  const rightKeys = (Object.keys(right) as Array<keyof RegressionThresholds>).sort();
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key]);
+}
 
 export async function runCompare(baselinePath: string, currentPath: string): Promise<0 | 1> {
   const [baseline, current] = await Promise.all([
@@ -11,7 +21,7 @@ export async function runCompare(baselinePath: string, currentPath: string): Pro
   if (
     Object.keys(baseline.thresholds).length > 0
     && Object.keys(current.thresholds).length > 0
-    && JSON.stringify(baseline.thresholds) !== JSON.stringify(current.thresholds)
+    && !sameThresholds(baseline.thresholds, current.thresholds)
   ) {
     throw new ValidationError('Baseline and current artifacts configure different regression thresholds');
   }

@@ -9,14 +9,17 @@
 - Added actionable help and examples, including no-argument help, plus runtime error redaction for configured header and credential values.
 - Added end-to-end red-green CLI coverage using real child processes and local MCP fixtures.
 - Added a type-only readonly-array narrowing in the report renderer so the CLI project can include the existing report package in workspace typechecking.
+- Review fix round 1: `acl test` now executes every safe call through the configured MCP adapter, while local fixture support supplies only reset/snapshot safety decoration and fresh per-task stdio isolation. MCP handler errors are persisted before exit 3; wrong-but-valid results remain benchmark assertion failures with exit 0.
+- Review fix round 1: stdio credential flags are redacted in separated and `--flag=value` forms, server configuration rejects unknown keys, and threshold configuration equality is structural rather than insertion-order-sensitive.
 
 ## Verification
 
-- `pnpm.cmd vitest run tests/cli/commands.test.ts tests/cli/help.test.ts` — 15 passed.
+- `pnpm.cmd vitest run tests/adapters/config.test.ts tests/cli/commands.test.ts tests/cli/help.test.ts` — 22 passed.
 - `pnpm.cmd acl test fixtures/good-server/stdio.json --suite benchmark/tasks` — 30 runs, 30 passed, 0 failed.
-- `pnpm.cmd test` — 232 passed across 21 files.
+- `pnpm.cmd test` — 236 passed across 21 files.
 - `pnpm.cmd typecheck` — passed.
 - `pnpm.cmd exec acl --help` — executable help returned exit code 0.
+- `pnpm.cmd acl report artifacts/latest-run.json --format markdown` — rendered the persisted 30-run artifact successfully.
 
 ## Concerns
 

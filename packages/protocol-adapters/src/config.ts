@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
-export const StdioServerConfigSchema = z.object({
+export const StdioServerConfigSchema = z.strictObject({
   transport: z.literal('stdio'),
   command: z.string().min(1),
   args: z.array(z.string()).default([]),
   cwd: z.string().optional(),
 });
 
-export const StreamableHttpServerConfigSchema = z.object({
+export const StreamableHttpServerConfigSchema = z.strictObject({
   transport: z.literal('streamable-http'),
   url: z.string().url().refine(
     (url) => new URL(url).protocol === 'https:',

@@ -41,6 +41,7 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 }
 
 const sensitiveName = /authorization|cookie|credential|key|password|secret|token/i;
+const sensitiveStdioFlag = /^--?[^=]*(?:credential|key|pass(?:word|phrase)?|pwd|secret|token)[^=]*(?:=(.*))?$/i;
 
 function collectSecrets(value: unknown, key = '', allStringsSensitive = false): string[] {
   if (typeof value === 'string') {
@@ -73,6 +74,28 @@ function collectSecrets(value: unknown, key = '', allStringsSensitive = false): 
   ));
 }
 
+function collectStdioArgumentSecrets(input: Record<string, unknown>): string[] {
+  if (input.transport !== 'stdio' || !Array.isArray(input.args)) return [];
+  const secrets: string[] = [];
+  for (let index = 0; index < input.args.length; index += 1) {
+    const argument = input.args[index];
+    if (typeof argument !== 'string') continue;
+    const match = sensitiveStdioFlag.exec(argument);
+    if (!match) continue;
+    const equalsValue = match[1];
+    if (equalsValue !== undefined) {
+      if (equalsValue.length > 0) secrets.push(equalsValue);
+      continue;
+    }
+    const next = input.args[index + 1];
+    if (typeof next === 'string' && next.length > 0) {
+      secrets.push(next);
+      index += 1;
+    }
+  }
+  return secrets;
+}
+
 function validationDetail(error: unknown): string {
   if (!plainObject(error) || !Array.isArray(error.issues)) return errorMessage(error);
   return error.issues
@@ -90,13 +113,13 @@ export async function loadServerConfig(path: string): Promise<LoadedServerConfig
   if (!plainObject(input)) {
     throw new ValidationError('Server configuration must be a JSON object');
   }
+  const { localFixture: fixtureStyle, ...serverInput } = input;
   let config: ServerConfig;
   try {
-    config = ServerConfigSchema.parse(input);
+    config = ServerConfigSchema.parse(serverInput);
   } catch (error) {
     throw new ValidationError(`Invalid server configuration: ${validationDetail(error)}`);
   }
-  const fixtureStyle = input.localFixture;
   if (
     fixtureStyle !== undefined
     && fixtureStyle !== 'adversarial'
@@ -116,7 +139,10 @@ export async function loadServerConfig(path: string): Promise<LoadedServerConfig
   return {
     config,
     ...(fixtureStyle === undefined ? {} : { fixtureStyle }),
-    secrets: [...new Set(collectSecrets(input))],
+    secrets: [...new Set([
+      ...collectSecrets(input),
+      ...collectStdioArgumentSecrets(input),
+    ])],
   };
 }
 

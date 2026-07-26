@@ -9,6 +9,7 @@ import { generate } from 'selfsigned';
 import { z } from 'zod';
 
 export type FixtureStyle = 'adversarial' | 'good';
+type FixtureBehavior = 'crash' | 'normal' | 'wrong-result';
 
 interface Operation {
   name: string;
@@ -335,7 +336,11 @@ function adversarialContracts(): Array<Omit<Operation, 'run' | 'outputSchema'>> 
   ];
 }
 
-export function createFixtureServer(style: FixtureStyle, state = initialState()): McpServer {
+export function createFixtureServer(
+  style: FixtureStyle,
+  state = initialState(),
+  fixtureBehavior: FixtureBehavior = 'normal',
+): McpServer {
   const contracts = style === 'good' ? goodContracts() : adversarialContracts();
   const behavior = new Map(businessOperations().map((operation) => [operation.name, operation]));
   const server = new McpServer({ name: `${style}-fixture-server`, version: '1.0.0' });
@@ -343,7 +348,12 @@ export function createFixtureServer(style: FixtureStyle, state = initialState())
   for (const contract of contracts) {
     const operation = required(behavior.get(contract.name), 'fixture operation');
     const handler: ToolCallback<FixtureObjectSchema> = async (args: FixtureArguments) => {
-      const structuredContent = operation.run(args, state);
+      if (fixtureBehavior === 'crash' && contract.name === 'customer_lookup') {
+        throw new Error('Configured fixture handler crashed');
+      }
+      const structuredContent = fixtureBehavior === 'wrong-result' && contract.name === 'customer_lookup'
+        ? { customerId: 'cus-wrong', name: 'Wrong Result', status: 'inactive' }
+        : operation.run(args, state);
       return {
         content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
         structuredContent,
@@ -413,8 +423,12 @@ export async function startHttpsFixture(style: FixtureStyle): Promise<{ url: str
 
 export async function runFixtureCli(style: FixtureStyle): Promise<void> {
   const transport = process.argv.find((argument) => argument.startsWith('--transport='))?.split('=')[1] ?? 'stdio';
+  const fixtureBehavior = process.argv.find((argument) => argument.startsWith('--behavior='))?.split('=')[1] ?? 'normal';
+  if (fixtureBehavior !== 'normal' && fixtureBehavior !== 'crash' && fixtureBehavior !== 'wrong-result') {
+    throw new Error(`Unsupported fixture behavior: ${fixtureBehavior}`);
+  }
   if (transport === 'stdio') {
-    await createFixtureServer(style).connect(new StdioServerTransport());
+    await createFixtureServer(style, initialState(), fixtureBehavior).connect(new StdioServerTransport());
     return;
   }
   if (transport === 'http') {
