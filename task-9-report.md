@@ -13,13 +13,16 @@
 - Review fix round 1: stdio credential flags are redacted in separated and `--flag=value` forms, server configuration rejects unknown keys, and threshold configuration equality is structural rather than insertion-order-sensitive.
 - Final review: configured header and argv credential values are recursively redacted before persistence and rendering, including values echoed by a server into a tool error.
 - Final review: CLI tasks use task-scoped MCP connections, forward `AbortSignal`, and expose adapter closure so a timeout awaits real child termination before a later task begins.
-- Final review: `CallToolResult` normalization now lives only in `@acl/protocol-adapters`; malformed or conflicting envelopes fail closed, while runner references and evaluator assertions consume protocol-neutral JSON.
+- Final review: `CallToolResult` normalization now lives only in `@acl/protocol-adapters`; malformed envelopes and a single conflicting JSON-object mirror fail closed, while runner references and evaluator assertions consume protocol-neutral JSON.
+- Final review round 2: runtime classification now uses the original evaluated run, while a run-aware sanitizer preserves semantic/control fields and redacts persisted evidence; category-like credential values cannot turn exit 3 into exit 0.
+- Final review round 2: `structuredContent` is authoritative for valid `2025-11-25` empty and multimodal results, non-structured multi-block content is preserved, and exactly one conflicting JSON-object text representation still fails closed.
 
 ## Verification
 
-- `pnpm.cmd vitest run tests/adapters tests/runner/result-references.test.ts tests/benchmark/tasks.test.ts tests/fixtures tests/evaluators/evaluate.test.ts tests/cli/commands.test.ts tests/report/render.test.ts` — 81 passed.
+- `pnpm.cmd vitest run tests/core/redaction.test.ts tests/adapters/tool-result.test.ts tests/report/render.test.ts` — 14 passed across 3 files.
+- `pnpm.cmd vitest run tests/cli/commands.test.ts -t "uses the trusted"` — 2 passed.
 - `pnpm.cmd acl test fixtures/good-server/stdio.json --suite benchmark/tasks` — 30 runs, 30 passed, 0 failed.
-- `pnpm.cmd test` — 238 passed across 23 files.
+- `pnpm.cmd test` — 246 passed across 24 files.
 - `pnpm.cmd typecheck` — passed.
 - `pnpm.cmd lint` — passed.
 - `pnpm.cmd exec acl --help` — executable help returned exit code 0.
@@ -31,6 +34,7 @@
 - The deterministic CLI adapter derives calls from declarative benchmark expectations. Real-model provider configuration remains available in the task-runner package but is not exposed as an additional Task 9 CLI option.
 - Live-model/provider validation remains outside this deterministic CLI task.
 
-## Commit
+## Commits
 
-`fix: harden CLI execution boundaries`
+- `fix: harden CLI execution boundaries`
+- `fix: preserve run semantics and valid MCP results`

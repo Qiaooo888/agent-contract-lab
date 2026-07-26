@@ -7,8 +7,10 @@
 - **Reason:** The project needs a stable implementation surface. Protocol
   details stay isolated in `packages/protocol-adapters` so the normalized core
   is not coupled to SDK request/response types. This includes tool-call
-  results: the adapter validates `CallToolResult` envelopes, rejects malformed
-  or conflicting content, and exposes only protocol-neutral JSON downstream.
+  results: the adapter validates `CallToolResult` envelopes, treats
+  `structuredContent` as authoritative across legal empty and multimodal
+  content, rejects a single conflicting JSON-object mirror, and exposes only
+  protocol-neutral JSON downstream while preserving non-structured content.
 - **Review:** The `2026-07-28` protocol review is pending and unverified as of
   the 2026-07-26 acceptance run. No compatibility claim is made for it.
 
@@ -51,3 +53,15 @@
 - **Reason:** A publish/install packaging contract is outside this local PoC.
   The limitation is explicit so a successful `pnpm build` is not mistaken for
   a distributable artifact.
+
+## D-007: Trusted control data and sanitized evidence are separate
+
+- **Decision:** Derive runtime classification and exit status from the original
+  evaluated `RunResult`. Persist and render a run-aware sanitized copy that
+  preserves identifiers, classifications, tool metadata, assertion categories,
+  and other control fields while redacting evidence-bearing data.
+- **Reason:** Redaction is an output-boundary concern and must not alter control
+  flow or corrupt the semantic meaning of a result artifact.
+- **Consequence:** Control fields are not secret-bearing surfaces. Operators
+  must not place credentials in identifiers, tool names, reasons, or failure
+  categories because those values intentionally remain intact.

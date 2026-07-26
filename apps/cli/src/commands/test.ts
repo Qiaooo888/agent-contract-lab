@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
   RunResultSchema,
-  redactSensitiveData,
+  redactRunResult,
   type NormalizedTool,
   type RunResult,
   type TestTask,
@@ -114,7 +114,7 @@ export async function runTest(configPath: string, suiteDirectory: string): Promi
   // await the real transport without invalidating or overlapping a later task.
   const plans = Object.fromEntries(tasks.map((task) => [task.id, deterministicPlan(task)]));
   const modelAdapter = new DeterministicModelAdapter(plans);
-  const results = [];
+  const results: RunResult[] = [];
   for (const task of tasks) {
     const taskConnection = await connectServer(loaded.config);
     try {
@@ -137,17 +137,21 @@ export async function runTest(configPath: string, suiteDirectory: string): Promi
         toolAdapter,
         simulation: false,
       });
-      results.push(...runs.map((run) => RunResultSchema.parse(redactSensitiveData(
+      results.push(...runs.map((run) => RunResultSchema.parse(
         applyEvaluation(task, acceptExpectedInterception(task, run)),
-        { sensitiveValues: loaded.secrets },
-      ))));
+      )));
     } finally {
       await taskConnection.close();
     }
   }
-  await mkdir(dirname(artifactPath), { recursive: true });
-  await writeFile(artifactPath, `${JSON.stringify(results, null, 2)}\n`, 'utf8');
   const passed = results.filter((run) => run.success).length;
+  const runtimeFailures = results.filter((run) => run.failureCategory !== null
+    && runtimeFailureCategories.has(run.failureCategory));
+  const persistedResults = results.map((run) => RunResultSchema.parse(
+    redactRunResult(run, { sensitiveValues: loaded.secrets }),
+  ));
+  await mkdir(dirname(artifactPath), { recursive: true });
+  await writeFile(artifactPath, `${JSON.stringify(persistedResults, null, 2)}\n`, 'utf8');
   process.stdout.write(`${JSON.stringify({
     artifact: artifactPath.replaceAll('\\', '/'),
     runs: results.length,
@@ -155,13 +159,12 @@ export async function runTest(configPath: string, suiteDirectory: string): Promi
     failed: results.length - passed,
     model: 'deterministic',
   }, null, 2)}\n`);
-  const runtimeFailures = results.filter((run) => run.failureCategory !== null
-    && runtimeFailureCategories.has(run.failureCategory));
   for (const run of runtimeFailures) {
-    const detail = run.toolResults.find((call) => call.error !== undefined)?.error
-      ?? (typeof run.finalResponse === 'string' ? run.finalResponse : run.failureCategory);
+    const safeRun = redactRunResult(run, { sensitiveValues: loaded.secrets });
+    const detail = safeRun.toolResults.find((call) => call.error !== undefined)?.error
+      ?? (typeof safeRun.finalResponse === 'string' ? safeRun.finalResponse : safeRun.failureCategory);
     process.stderr.write(`${redactError(
-      `runtime failure in task ${JSON.stringify(run.taskId)} (${run.failureCategory}): ${detail}`,
+      `runtime failure in task ${JSON.stringify(safeRun.taskId)} (${safeRun.failureCategory}): ${detail}`,
       loaded.secrets,
     )}\n`);
   }

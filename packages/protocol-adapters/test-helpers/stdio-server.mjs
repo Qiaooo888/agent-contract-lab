@@ -80,7 +80,7 @@ if (mode === 'hang') {
   if (mode === 'slow-suite') {
     const resultSchema = { concurrent: z.boolean() };
     server.registerTool('slow_check', {
-      inputSchema: { marker: z.string() },
+      inputSchema: { marker: z.string(), echo: z.string().optional() },
       outputSchema: resultSchema,
     }, async ({ marker: taskMarker }) => {
       appendFileSync(taskMarker, `slow-start:${process.pid}\n`, 'utf8');

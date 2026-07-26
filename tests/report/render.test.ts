@@ -82,6 +82,37 @@ describe('report renderers', () => {
     expect(JSON.parse(json).assertions[0].actual).toEqual({ nested: { token: '[REDACTED]' } });
   });
 
+  test.each([
+    { secret: 'tool-error', failureCategory: 'tool-error' },
+    { secret: 'time', failureCategory: 'timeout' },
+  ])('preserves $failureCategory control data while redacting matching evidence', ({
+    secret,
+    failureCategory,
+  }) => {
+    const source = run({
+      failureCategory,
+      toolArguments: [{
+        tool: 'customer_get',
+        arguments: { credential: secret },
+        sensitiveFields: ['credential'],
+      }],
+      toolResults: [{
+        tool: 'customer_get',
+        arguments: { credential: secret },
+        error: `server echoed ${secret}`,
+        sensitiveFields: ['credential'],
+      }],
+    });
+
+    const json = JSON.parse(renderJson(source)) as RunResult;
+    const markdown = renderMarkdown(source);
+
+    expect(json.failureCategory).toBe(failureCategory);
+    expect(json.toolResults[0]?.error).toBe('server echoed [REDACTED]');
+    expect(markdown).toContain(`Failure category: ${failureCategory}`);
+    expect(markdown).not.toContain(`server echoed ${secret}`);
+  });
+
   test('escapes task and run identifiers before inserting them into Markdown headings', () => {
     const markdown = renderMarkdown(run({ taskId: 'task#1**spoof**', runId: 'run_[link](bad)' }));
 

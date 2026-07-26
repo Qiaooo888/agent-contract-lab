@@ -109,17 +109,24 @@ Streamable HTTP requires HTTPS and never disables TLS verification:
 }
 ```
 
-Do not check credentials into a config. ACL recursively redacts known values
-from configured headers and recognized credential-like stdio arguments before
-writing run artifacts, emitting runtime diagnostics, or rendering JSON and
-Markdown reports. Inject credentials outside version control and review
+Do not check credentials into a config. ACL uses a run-aware sanitizer to
+redact known values from configured headers, recognized credential-like stdio
+arguments, and marked evidence fields before writing artifacts or rendering
+reports. It derives exit status from the original evaluated run, then writes a
+sanitized copy that retains identifiers, tool names, classifications, and
+other control fields so redaction cannot change the run's meaning. Runtime
+diagnostics are redacted separately. Inject credentials outside version
+control, never use them as identifiers or classification values, and review
 artifacts before sharing because ACL cannot identify secrets it was not told
 about.
 
 MCP `CallToolResult` envelopes are validated and converted to protocol-neutral
-JSON inside `@acl/protocol-adapters`. Malformed envelopes and conflicting
-structured/JSON-text results fail closed instead of being interpreted
-differently by the CLI, runner, or evaluator.
+JSON inside `@acl/protocol-adapters`. For the `2025-11-25` baseline,
+`structuredContent` is authoritative and may accompany empty, text, image,
+resource, or multi-block content. If exactly one text block contains a JSON
+object representation, it must agree with `structuredContent`; a conflict
+fails closed. Without `structuredContent`, a single text block is normalized
+to text or parsed JSON, while empty and multi-block content is preserved.
 
 ## Tasks and safety
 

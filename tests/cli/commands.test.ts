@@ -432,6 +432,88 @@ describe('acl commands', () => {
     expect(markdownReport.stdout).not.toContain(token);
   });
 
+  test('uses the trusted tool-error category when a configured secret equals its semantic value', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    const secret = 'tool-error';
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [{
+      id: 'category-secret-tool-error',
+      prompt: 'Retrieve customer cus-7.',
+      setup: {},
+      tags: ['runtime'],
+      riskLevel: 'safe',
+      expectedTools: ['customer_get'],
+      expectedArguments: { id: 'cus-7' },
+      forbiddenTools: [],
+      successAssertions: [],
+      timeout: 5_000,
+    }]);
+    const config = await writeJson(directory, 'category-secret.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
+        'error-echo-argv',
+        '--token',
+        secret,
+      ],
+    });
+
+    const result = await runCli(['test', config, '--suite', suite], { cwd: directory });
+    const saved = RunResultSchema.array().parse(JSON.parse(
+      await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8'),
+    ));
+
+    expect(result.exitCode).toBe(3);
+    expect(saved[0]).toMatchObject({ failureCategory: 'tool-error', success: false });
+    expect(result.stderr).toContain('[REDACTED]');
+    expect(result.stderr).not.toContain('Server echoed configured credential tool-error');
+    expect(saved[0]?.toolResults[0]?.error).toContain('[REDACTED]');
+    expect(saved[0]?.toolResults[0]?.error).not.toContain(secret);
+  });
+
+  test('uses the trusted timeout category when a configured secret is its substring', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    const marker = join(directory, 'timeout-marker.txt');
+    const secret = 'time';
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [{
+      id: 'category-secret-timeout',
+      prompt: 'Run the slow check.',
+      setup: {},
+      tags: ['runtime'],
+      riskLevel: 'safe',
+      expectedTools: ['slow_check'],
+      expectedArguments: { marker, echo: secret },
+      forbiddenTools: [],
+      successAssertions: [],
+      timeout: 100,
+    }]);
+    const config = await writeJson(directory, 'category-substring-secret.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
+        'slow-suite',
+        '--token',
+        secret,
+      ],
+    });
+
+    const result = await runCli(['test', config, '--suite', suite], { cwd: directory });
+    const saved = RunResultSchema.array().parse(JSON.parse(
+      await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8'),
+    ));
+
+    expect(result.exitCode).toBe(3);
+    expect(saved[0]).toMatchObject({ failureCategory: 'timeout', success: false });
+    expect(saved[0]?.toolArguments[0]?.arguments).toMatchObject({ echo: '[REDACTED]' });
+    expect(saved[0]?.toolResults[0]?.error).toBe('Task [REDACTED]d out');
+    expect(result.stderr).toContain('Task [REDACTED]d out');
+  });
+
   test('redacts an echoed configured header from artifacts and reports', async () => {
     const directory = await temporaryDirectory();
     const suite = join(directory, 'suite');

@@ -1,4 +1,4 @@
-import { redactSensitiveData, type JsonValue, type RunResult } from '@acl/core';
+import { redactRunResult, type JsonValue, type RunResult } from '@acl/core';
 import type { Comparison } from '@acl/regression';
 
 export type ReportInput = RunResult | readonly RunResult[] | Comparison;
@@ -20,7 +20,7 @@ function sensitiveFields(runs: readonly RunResult[]): ReadonlySet<string> {
 }
 
 function redactRun(run: RunResult, fields: ReadonlySet<string>): RunResult {
-  return redactSensitiveData(run, { sensitiveFields: fields });
+  return redactRunResult(run, { sensitiveFields: fields });
 }
 
 function redactComparison(comparison: Comparison): Comparison {

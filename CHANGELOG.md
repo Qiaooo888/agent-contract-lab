@@ -25,11 +25,16 @@ All notable changes to this proof of concept are documented here.
 ### Fixed
 
 - Centralized recursive redaction of known configured and marked sensitive
-  values before artifact persistence, diagnostics, and report rendering.
+  evidence before artifact persistence and report rendering while preserving
+  run identifiers, classifications, and other control semantics.
+- Classified runtime failures from the original evaluated run so a configured
+  secret matching `tool-error` or part of `timeout` cannot change exit 3.
 - Propagated task cancellation into MCP calls and made CLI task connections
   close and terminate before a timed-out suite advances.
-- Centralized fail-closed MCP tool-result normalization in the protocol adapter
-  so runner references and evaluator assertions consume the same JSON shape.
+- Centralized MCP tool-result normalization in the protocol adapter so runner
+  references and evaluator assertions consume the same JSON shape, including
+  valid empty and multimodal `2025-11-25` results; a single conflicting JSON
+  text representation still fails closed.
 
 ### Known limitations
 

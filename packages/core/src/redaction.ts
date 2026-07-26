@@ -1,4 +1,9 @@
-import type { JsonValue } from './models.js';
+import {
+  type AssertionResult,
+  type JsonValue,
+  type RunResult,
+  type ToolCall,
+} from './models.js';
 
 const REDACTED = '[REDACTED]';
 
@@ -72,4 +77,69 @@ export function redactSensitiveData<T extends JsonValue>(
   collectMarkedValues(value, fields, secrets);
   const orderedSecrets = [...secrets].sort((left, right) => right.length - left.length);
   return redact(value, fields, orderedSecrets) as T;
+}
+
+function restoreToolCallControl(redacted: ToolCall, source: ToolCall): ToolCall {
+  const restored = {
+    ...redacted,
+    tool: source.tool,
+  };
+  if (source.blocked !== undefined) restored.blocked = source.blocked;
+  if (source.sensitiveFields !== undefined) {
+    restored.sensitiveFields = [...source.sensitiveFields];
+  }
+  if (source.reason !== undefined) restored.reason = source.reason;
+  if (source.durationMs !== undefined) restored.durationMs = source.durationMs;
+  return restored;
+}
+
+function restoreAssertionControl(
+  redacted: AssertionResult,
+  source: AssertionResult,
+): AssertionResult {
+  return {
+    ...redacted,
+    category: source.category,
+    passed: source.passed,
+  };
+}
+
+/** Redacts run evidence without altering identifiers, classifications, or other control data. */
+export function redactRunResult(
+  source: RunResult,
+  options: SensitiveDataOptions = {},
+): RunResult {
+  const sensitiveFields = new Set(options.sensitiveFields ?? []);
+  for (const call of [...source.toolArguments, ...source.toolResults]) {
+    for (const field of call.sensitiveFields ?? []) sensitiveFields.add(field);
+  }
+  const redacted = redactSensitiveData(source, { ...options, sensitiveFields });
+  const restored = {
+    ...redacted,
+    runId: source.runId,
+    taskId: source.taskId,
+    model: source.model,
+    protocolVersion: source.protocolVersion,
+    serverVersion: source.serverVersion,
+    selectedTools: [...source.selectedTools],
+    toolArguments: redacted.toolArguments.map((call, index) => (
+      restoreToolCallControl(call, source.toolArguments[index]!)
+    )),
+    toolResults: redacted.toolResults.map((call, index) => (
+      restoreToolCallControl(call, source.toolResults[index]!)
+    )),
+    assertions: redacted.assertions.map((assertion, index) => (
+      restoreAssertionControl(assertion, source.assertions[index]!)
+    )),
+    success: source.success,
+    failureCategory: source.failureCategory,
+    duration: source.duration,
+    inputTokens: source.inputTokens,
+    outputTokens: source.outputTokens,
+    estimatedCost: source.estimatedCost,
+    startedAt: source.startedAt,
+  };
+  if (source.repeatGroupId !== undefined) restored.repeatGroupId = source.repeatGroupId;
+  if (source.repeatIndex !== undefined) restored.repeatIndex = source.repeatIndex;
+  return restored;
 }
