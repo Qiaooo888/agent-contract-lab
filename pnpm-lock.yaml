@@ -17,6 +17,9 @@ importers:
       '@acl/evaluators':
         specifier: workspace:*
         version: link:packages/evaluators
+      '@acl/fixture-runtime':
+        specifier: workspace:*
+        version: link:fixtures/fixture-runtime
       '@acl/protocol-adapters':
         specifier: workspace:*
         version: link:packages/protocol-adapters

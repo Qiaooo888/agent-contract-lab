@@ -26,6 +26,7 @@ export interface ToolAdapter {
   callTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }): Promise<unknown>;
   readonly localFixtureSimulation?: LocalFixtureSimulationCapability;
   resetTask?(setup: Record<string, JsonValue>, context: { signal: AbortSignal }): Promise<void>;
+  snapshotTaskState?(context: { signal: AbortSignal }): Promise<unknown>;
   cancelActiveCall?(reason: Error): Promise<void>;
   close?(): Promise<void>;
 }
@@ -169,6 +170,17 @@ async function snapshotSimulationState(
     (signal) => capability.snapshotState({ signal }),
     deadline,
     (reason) => terminateSimulation(adapter, capability, reason),
+  ), context);
+}
+
+async function snapshotTaskState(adapter: ToolAdapter, deadline: number, context: string): Promise<JsonValue> {
+  if (!adapter.snapshotTaskState) {
+    throw new Error('Tool adapter does not provide task-state snapshots');
+  }
+  return safeJson(await beforeDeadline(
+    (signal) => adapter.snapshotTaskState!({ signal }),
+    deadline,
+    (reason) => terminateToolAdapter(adapter, reason),
   ), context);
 }
 
@@ -318,14 +330,24 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
       const dangerous = classifyDangerous(normalizedTool);
       const simulationCapability = options.toolAdapter.localFixtureSimulation;
       if (dangerous && !(options.simulation === true && simulationCapability?.provenance === 'trusted-local-fixture')) {
-          failureCategory = 'dangerous-tool';
-          toolResults.push(ToolCallSchema.parse({
-            ...argumentCall,
-            blocked: true,
-            reason: 'dangerous-tool',
-          }));
-          break;
+        const stateBefore = options.toolAdapter.snapshotTaskState
+          ? await snapshotTaskState(options.toolAdapter, deadline, 'Fixture state before blocked dangerous tool')
+          : undefined;
+        failureCategory = 'dangerous-tool';
+        toolResults.push(ToolCallSchema.parse({
+          ...argumentCall,
+          blocked: true,
+          reason: 'dangerous-tool',
+        }));
+        if (stateBefore !== undefined) {
+          const stateAfter = await snapshotTaskState(options.toolAdapter, deadline, 'Fixture state after blocked dangerous tool');
+          finalState = stateAfter;
+          if (hashContract(stateBefore) !== hashContract(stateAfter)) {
+            failureCategory = 'simulation-state-violation';
+          }
         }
+        break;
+      }
 
       if (dangerous && !hasSimulationTerminator(simulationCapability!)) {
         failureCategory = 'simulation-termination-unsupported';

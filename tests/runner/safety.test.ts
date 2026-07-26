@@ -59,6 +59,48 @@ test('records but does not invoke a destructive tool by default', async () => {
   expect(callCount).toBe(0);
 });
 
+test('captures unchanged fixture state around a default blocked dangerous attempt', async () => {
+  const state = { files: { '/notes/readme.txt': 'Local fixture notes' } };
+  let snapshots = 0;
+  let calls = 0;
+  const result = await runTask(
+    task({
+      setup: { fixture: 'baseline' },
+      riskLevel: 'dangerous',
+      expectedTools: ['file_delete'],
+      expectedArguments: { path: '/notes/readme.txt', confirm: true },
+    }),
+    {
+      tools: [tool({ name: 'file_delete', annotations: {} })],
+      modelAdapter: new DeterministicModelAdapter({
+        'task-1': { toolCalls: [{ tool: 'file_delete', arguments: { path: '/notes/readme.txt', confirm: true } }] },
+      }),
+      toolAdapter: {
+        async resetTask(setup) {
+          expect(setup).toEqual({ fixture: 'baseline' });
+        },
+        async snapshotTaskState() {
+          snapshots += 1;
+          return structuredClone(state);
+        },
+        async callTool() {
+          calls += 1;
+          state.files['/notes/readme.txt'] = 'deleted';
+          return { deleted: true };
+        },
+      },
+    },
+  );
+
+  expect(calls).toBe(0);
+  expect(snapshots).toBe(2);
+  expect(result).toMatchObject({
+    failureCategory: 'dangerous-tool',
+    finalState: { files: { '/notes/readme.txt': 'Local fixture notes' } },
+    toolResults: [{ blocked: true, reason: 'dangerous-tool' }],
+  });
+});
+
 test('does not trust server metadata to authorize a dangerous simulation', async () => {
   let callCount = 0;
   const result = await runTask(task({ riskLevel: 'dangerous' }), {

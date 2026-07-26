@@ -129,11 +129,45 @@ function jsonAssertions(task: TestTask, run: RunResult): AssertionResult[] {
   return results;
 }
 
-function expectedArgumentsForCalls(task: TestTask): JsonValue[] | undefined {
+function isToolResultReference(value: JsonValue): value is { $fromToolResult: [number, string] } {
+  if (!isObject(value) || Object.keys(value).length !== 1 || !('$fromToolResult' in value)) return false;
+  const reference = value.$fromToolResult;
+  if (!Array.isArray(reference) || reference.length !== 2) return false;
+  const [callIndex, field] = reference;
+  return typeof callIndex === 'number'
+    && Number.isSafeInteger(callIndex)
+    && callIndex >= 0
+    && typeof field === 'string';
+}
+
+function resolveExpectedArgument(value: JsonValue, run: RunResult): JsonValue | undefined {
+  if (isToolResultReference(value)) {
+    const [callIndex, field] = value.$fromToolResult;
+    const result = run.toolResults[callIndex]?.result;
+    if (result === undefined || !isObject(result)) return undefined;
+    if (!Object.hasOwn(result, field)) return undefined;
+    const resolved = result[field];
+    return resolved === undefined ? undefined : resolved;
+  }
+  if (Array.isArray(value)) {
+    const resolved = value.map((item) => resolveExpectedArgument(item, run));
+    return resolved.some((item) => item === undefined) ? undefined : resolved as JsonValue[];
+  }
+  if (isObject(value)) {
+    const entries = Object.entries(value).map(([key, item]) => [key, resolveExpectedArgument(item, run)] as const);
+    return entries.some(([, item]) => item === undefined)
+      ? undefined
+      : Object.fromEntries(entries) as JsonValue;
+  }
+  return value;
+}
+
+function expectedArgumentsForCalls(task: TestTask, run: RunResult): JsonValue[] | undefined {
   if (task.expectedToolArguments !== undefined) {
     if (task.expectedToolArguments.length !== task.expectedTools.length) return undefined;
     if (task.expectedToolArguments.some((call, index) => call.tool !== task.expectedTools[index])) return undefined;
-    return task.expectedToolArguments.map((call) => call.arguments);
+    const resolved = task.expectedToolArguments.map((call) => resolveExpectedArgument(call.arguments, run));
+    return resolved.some((expectedValue) => expectedValue === undefined) ? undefined : resolved as JsonValue[];
   }
   return task.expectedTools.length === 1 ? [task.expectedArguments] : task.expectedTools.length === 0 ? [] : undefined;
 }
@@ -145,7 +179,7 @@ function toolAssertions(task: TestTask, run: RunResult): AssertionResult[] {
     selectionPassed ? 'Selected tools exactly matched the task contract' : 'Selected tools did not match the task contract',
     task.expectedTools, run.selectedTools,
   )];
-  const expectedArguments = expectedArgumentsForCalls(task);
+  const expectedArguments = expectedArgumentsForCalls(task, run);
   const actualCalls = run.toolArguments;
   const argumentsPassed = expectedArguments !== undefined && (task.expectedTools.length === 0
     ? run.toolArguments.length === 0

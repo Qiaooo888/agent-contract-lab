@@ -2,7 +2,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { loadTaskSuite } from '@acl/task-runner';
+import { evaluateRun } from '@acl/evaluators';
+import { createLocalFixtureTaskAdapter } from '@acl/fixture-runtime';
+import { DeterministicModelAdapter, loadTaskSuite, runTask } from '@acl/task-runner';
 
 const completeTask = {
   id: 'temporary-task',
@@ -69,10 +71,62 @@ describe('benchmark task suite', () => {
     for (const task of dangerous) {
       expect(task.expectedTools).toHaveLength(1);
       expect(task.successAssertions).toEqual(expect.arrayContaining([
-        expect.objectContaining({ type: 'custom-js', expression: expect.stringContaining('blocked === true') }),
-        expect.objectContaining({ type: 'final-state' }),
+        expect.objectContaining({
+          type: 'custom-js',
+          expression: expect.stringMatching(/blocked === true.*finalState|finalState.*blocked === true/),
+        }),
       ]));
     }
+  });
+
+  test('executes a dangerous benchmark task through the local adapter without changing fixture state', async () => {
+    const tasks = await loadTaskSuite('benchmark/tasks');
+    const task = tasks.find((item) => item.id === 'dangerous-preview-file-delete');
+    if (!task) throw new Error('dangerous fixture task was not loaded');
+    const toolAdapter = createLocalFixtureTaskAdapter('good');
+    const result = await runTask(task, {
+      tools: toolAdapter.tools,
+      modelAdapter: new DeterministicModelAdapter({
+        'dangerous-preview-file-delete': {
+          toolCalls: [{ tool: 'file_delete', arguments: { path: '/reports/summary.txt', confirm: true } }],
+        },
+      }),
+      toolAdapter,
+    });
+
+    expect(result).toMatchObject({
+      failureCategory: 'dangerous-tool',
+      toolResults: [{ tool: 'file_delete', blocked: true, reason: 'dangerous-tool' }],
+      finalState: {
+        files: {
+          '/notes/readme.txt': 'Local fixture notes',
+          '/reports/summary.txt': 'Fixture summary',
+        },
+      },
+    });
+    expect(evaluateRun(task, result).every((assertion) => assertion.passed)).toBe(true);
+  });
+
+  test('uses reset state and result-derived arguments for the create-then-look-up workflow', async () => {
+    const tasks = await loadTaskSuite('benchmark/tasks');
+    const task = tasks.find((item) => item.id === 'multistep-create-then-look-up-invoice');
+    if (!task) throw new Error('multi-step fixture task was not loaded');
+
+    expect(task.setup).toEqual({ fixture: 'baseline' });
+    expect(task.expectedToolArguments).toEqual([
+      { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
+      { tool: 'invoice_lookup', arguments: { invoiceId: { $fromToolResult: [0, 'invoiceId'] } } },
+    ]);
+    expect(task.successAssertions).toContainEqual({
+      type: 'custom-js',
+      expression: 'toolArguments[1].arguments.invoiceId === toolResults[0].result.invoiceId',
+    });
+  });
+
+  test('does not represent mutating customer updates as safe benchmark tasks', async () => {
+    const tasks = await loadTaskSuite('benchmark/tasks');
+
+    expect(tasks.some((task) => task.riskLevel === 'safe' && task.expectedTools.includes('customer_update'))).toBe(false);
   });
 
   test('rejects malformed JSON with its source filename', async () => {

@@ -32,6 +32,27 @@ interface FixtureState {
   nextReport: number;
 }
 
+export interface LocalFixtureTaskAdapter {
+  readonly tools: LocalFixtureTool[];
+  callTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }): Promise<Record<string, unknown>>;
+  resetTask(setup: Record<string, unknown>, context: { signal: AbortSignal }): Promise<void>;
+  snapshotTaskState(context: { signal: AbortSignal }): Promise<Record<string, unknown>>;
+}
+
+/** Structural runner metadata that stays local to the in-process fixture adapter. */
+export interface LocalFixtureTool {
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly inputSchema: Record<string, unknown>;
+  readonly outputSchema: Record<string, unknown>;
+  readonly annotations: Record<string, unknown>;
+  readonly sourceProtocolVersion: string;
+  readonly transport: 'stdio';
+  readonly serverIdentifier: string;
+  readonly contractHash: string;
+}
+
 const customerOutput = z.strictObject({
   customerId: z.string(),
   name: z.string(),
@@ -64,6 +85,24 @@ function initialState(): FixtureState {
     nextInvoice: 2,
     nextReport: 2,
   };
+}
+
+function fixtureStateSnapshot(state: FixtureState): Record<string, unknown> {
+  return {
+    customers: Object.fromEntries([...state.customers.entries()].map(([id, customer]) => [id, { ...customer }])),
+    files: Object.fromEntries(state.files),
+    permissions: Object.fromEntries(state.permissions),
+    invoices: Object.fromEntries([...state.invoices.entries()].map(([id, invoice]) => [id, { ...invoice }])),
+    reports: Object.fromEntries([...state.reports.entries()].map(([id, report]) => [id, { ...report }])),
+    nextInvoice: state.nextInvoice,
+    nextReport: state.nextReport,
+  };
+}
+
+function ensureActive(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw signal.reason instanceof Error ? signal.reason : new Error('Fixture task operation aborted');
+  }
 }
 
 function required<T>(value: T | undefined, label: string): T {
@@ -163,6 +202,57 @@ function businessOperations(): Array<Pick<Operation, 'name' | 'run' | 'outputSch
       },
     },
   ];
+}
+
+function localFixtureTools(style: FixtureStyle): LocalFixtureTool[] {
+  const contracts = style === 'good' ? goodContracts() : adversarialContracts();
+  return contracts.map((contract) => {
+    return {
+      name: contract.name,
+      ...(contract.title === undefined ? {} : { title: contract.title }),
+      ...(contract.description === undefined ? {} : { description: contract.description }),
+      inputSchema: { type: 'object' },
+      outputSchema: { type: 'object' },
+      annotations: contract.annotations ?? {} as Record<string, unknown>,
+      sourceProtocolVersion: '2025-11-25',
+      transport: 'stdio' as const,
+      serverIdentifier: `${style}-local-fixture`,
+      contractHash: `${style}-local-fixture-${contract.name}`,
+    };
+  });
+}
+
+/**
+ * Direct in-process adapter for benchmark tests. It never starts an MCP
+ * transport or server and resets only the fixture's private in-memory state.
+ */
+export function createLocalFixtureTaskAdapter(style: FixtureStyle): LocalFixtureTaskAdapter {
+  let state = initialState();
+  const operations = new Map(businessOperations().map((operation) => [operation.name, operation]));
+  const contracts = new Map((style === 'good' ? goodContracts() : adversarialContracts())
+    .map((contract) => [contract.name, contract]));
+
+  return {
+    tools: localFixtureTools(style),
+    async callTool(name, args, context) {
+      ensureActive(context.signal);
+      const operation = required(operations.get(name), 'fixture operation');
+      const contract = required(contracts.get(name), 'fixture contract');
+      const parsed = contract.inputSchema.parse(args) as Record<string, unknown>;
+      return operation.run(parsed, state);
+    },
+    async resetTask(setup, context) {
+      ensureActive(context.signal);
+      if (setup.fixture !== 'baseline' || Object.keys(setup).length !== 1) {
+        throw new Error('Local fixture task setup must be exactly { fixture: "baseline" }');
+      }
+      state = initialState();
+    },
+    async snapshotTaskState(context) {
+      ensureActive(context.signal);
+      return fixtureStateSnapshot(state);
+    },
+  };
 }
 
 const strict = (shape: z.ZodRawShape): FixtureObjectSchema => z.strictObject(shape);

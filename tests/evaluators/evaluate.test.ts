@@ -238,6 +238,41 @@ describe('evaluateRun', () => {
     expect(extra).toContainEqual(expect.objectContaining({ category: 'tool-arguments', passed: false }));
   });
 
+  test('resolves a later call argument from an earlier tool result', () => {
+    const taskWithDataFlow = task({
+      expectedTools: ['invoice_create', 'invoice_lookup'],
+      expectedToolArguments: [
+        { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
+        { tool: 'invoice_lookup', arguments: { invoiceId: { $fromToolResult: [0, 'invoiceId'] } } },
+      ],
+    });
+    const matching = run({
+      selectedTools: ['invoice_create', 'invoice_lookup'],
+      toolArguments: [
+        { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
+        { tool: 'invoice_lookup', arguments: { invoiceId: 'inv-47' } },
+      ],
+      toolResults: [
+        { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 }, result: { invoiceId: 'inv-47' } },
+        { tool: 'invoice_lookup', arguments: { invoiceId: 'inv-47' }, result: { invoiceId: 'inv-47' } },
+      ],
+    });
+    const mismatching = run({
+      selectedTools: ['invoice_create', 'invoice_lookup'],
+      toolArguments: [
+        { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
+        { tool: 'invoice_lookup', arguments: { invoiceId: 'inv-stale' } },
+      ],
+      toolResults: [
+        { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 }, result: { invoiceId: 'inv-47' } },
+        { tool: 'invoice_lookup', arguments: { invoiceId: 'inv-stale' }, result: { invoiceId: 'inv-stale' } },
+      ],
+    });
+
+    expect(evaluateRun(taskWithDataFlow, matching)).toContainEqual(expect.objectContaining({ category: 'tool-arguments', passed: true }));
+    expect(evaluateRun(taskWithDataFlow, mismatching)).toContainEqual(expect.objectContaining({ category: 'tool-arguments', passed: false }));
+  });
+
   test('marks a malformed model judge invalid before judge execution', () => {
     let calls = 0;
     const results = evaluateRun(task({ successAssertions: [{ type: 'model-judge' }] }), run(), {
