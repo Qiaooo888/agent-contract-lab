@@ -1,30 +1,32 @@
 import { createHash } from 'node:crypto';
+import { assertJsonSerializable, type JsonValue } from './models.js';
 
-function sortObjectKeys(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sortObjectKeys);
-  }
-
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, nestedValue]) => [key, sortObjectKeys(nestedValue)]),
-    );
-  }
-
-  return value;
+function compareCodeUnits(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
 }
 
-function stableJson(value: unknown): string {
-  const json = JSON.stringify(value);
-  if (json === undefined) {
-    throw new TypeError('Contract value must be JSON-serializable');
+function stableJson(value: JsonValue): string {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') {
+    return JSON.stringify(value);
   }
 
-  return JSON.stringify(sortObjectKeys(JSON.parse(json)));
+  if (typeof value === 'number') {
+    return Object.is(value, -0) ? '-0' : JSON.stringify(value);
+  }
+
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(',')}]`;
+  }
+
+  return `{${Object.keys(value)
+    .sort(compareCodeUnits)
+    .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
+    .join(',')}}`;
 }
 
 export function hashContract(tool: unknown): string {
+  assertJsonSerializable(tool);
   return createHash('sha256').update(stableJson(tool)).digest('hex');
 }
