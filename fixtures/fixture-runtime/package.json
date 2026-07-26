@@ -1,0 +1,14 @@
+{
+  "name": "@acl/fixture-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "selfsigned": "^3.0.1",
+    "zod": "^4.0.0"
+  }
+}

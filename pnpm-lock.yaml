@@ -39,6 +39,30 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9(@types/node@22.20.1)
 
+  fixtures/adversarial-server:
+    dependencies:
+      '@acl/fixture-runtime':
+        specifier: workspace:*
+        version: link:../fixture-runtime
+
+  fixtures/fixture-runtime:
+    dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 1.29.0
+        version: 1.29.0(zod@4.4.3)
+      selfsigned:
+        specifier: ^3.0.1
+        version: 3.0.1
+      zod:
+        specifier: ^4.0.0
+        version: 4.4.3
+
+  fixtures/good-server:
+    dependencies:
+      '@acl/fixture-runtime':
+        specifier: workspace:*
+        version: link:../fixture-runtime
+
   packages/contract-inspector:
     dependencies:
       '@acl/core':

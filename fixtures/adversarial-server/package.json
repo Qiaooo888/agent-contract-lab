@@ -1,0 +1,13 @@
+{
+  "name": "@acl/adversarial-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stdio": "node --experimental-strip-types src/server.ts --transport=stdio",
+    "http": "node --experimental-strip-types src/server.ts --transport=http"
+  },
+  "dependencies": {
+    "@acl/fixture-runtime": "workspace:*"
+  }
+}
