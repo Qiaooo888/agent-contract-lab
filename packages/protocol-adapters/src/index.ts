@@ -45,7 +45,12 @@ export interface DiscoveryResult {
 interface InternalConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
-  run<T>(operation: Promise<T>, label: string): Promise<T>;
+  readonly timeoutMs: number;
+  run<T>(
+    operation: Promise<T>,
+    label: string,
+    deadline?: { durationMs: number; message: string },
+  ): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -80,12 +85,20 @@ async function listAllTools(
   serverIdentifier: string,
 ): Promise<NormalizedTool[]> {
   const normalized: NormalizedTool[] = [];
+  const seenCursors = new Set<string>();
+  const timeoutMessage = `MCP tool discovery timed out after ${connection.timeoutMs} ms`;
+  const deadline = Date.now() + connection.timeoutMs;
   let cursor: string | undefined;
 
   do {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      throw new Error(timeoutMessage);
+    }
     const page = await connection.run(
       connection.client.listTools(cursor === undefined ? undefined : { cursor }),
       'MCP tool discovery',
+      { durationMs: remainingMs, message: timeoutMessage },
     );
     for (const tool of page.tools) {
       const contract = {
@@ -107,6 +120,12 @@ async function listAllTools(
       }));
     }
     cursor = page.nextCursor;
+    if (cursor !== undefined) {
+      if (seenCursors.has(cursor)) {
+        throw new Error(`MCP tool discovery returned repeated cursor ${JSON.stringify(cursor)}`);
+      }
+      seenCursors.add(cursor);
+    }
   } while (cursor !== undefined);
 
   return normalized;

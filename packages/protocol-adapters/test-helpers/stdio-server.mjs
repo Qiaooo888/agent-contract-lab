@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
 
 const [mode = 'good', marker] = process.argv.slice(2);
 
@@ -17,12 +18,54 @@ function installTerminationMarker() {
 if (mode === 'hang') {
   installTerminationMarker();
   setInterval(() => undefined, 1_000);
-} else if (mode === 'flood-stderr') {
+} else if (mode === 'flood-stdout') {
   installTerminationMarker();
-  process.stderr.write('x'.repeat(512));
+  process.stdout.write(`ACL_STDOUT_FLOOD_${'x'.repeat(512)}\n`);
   setInterval(() => undefined, 1_000);
 } else if (mode === 'abnormal-exit') {
   process.stderr.write('fixture exploded\n', () => process.exit(23));
+} else if (['repeat-pagination', 'endless-pagination', 'older-protocol'].includes(mode)) {
+  let page = 0;
+  const input = createInterface({ input: process.stdin });
+  input.on('line', async (line) => {
+    const message = JSON.parse(line);
+    if (message.method === 'initialize') {
+      process.stdout.write(`${JSON.stringify({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: {
+          protocolVersion: mode === 'older-protocol' ? '2025-06-18' : '2025-11-25',
+          capabilities: { tools: {} },
+          serverInfo: { name: `raw-${mode}-server`, version: '1.0.0' },
+        },
+      })}\n`);
+      return;
+    }
+    if (message.method !== 'tools/list') {
+      return;
+    }
+    if (mode === 'endless-pagination') {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    page += 1;
+    const tools = mode === 'older-protocol'
+      ? [{
+          name: 'customer_get',
+          description: 'Gets one customer.',
+          inputSchema: { type: 'object', properties: {} },
+        }]
+      : [];
+    process.stdout.write(`${JSON.stringify({
+      jsonrpc: '2.0',
+      id: message.id,
+      result: {
+        tools,
+        ...(mode === 'older-protocol'
+          ? {}
+          : { nextCursor: mode === 'repeat-pagination' ? 'same' : String(page) }),
+      },
+    })}\n`);
+  });
 } else {
   const [
     { McpServer },

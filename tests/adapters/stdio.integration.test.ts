@@ -2,7 +2,7 @@ import { access, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { connectServer } from '@acl/protocol-adapters';
 
 const stdioServerPath = fileURLToPath(new URL(
@@ -99,17 +99,64 @@ describe('stdio protocol adapter', () => {
     await rm(marker, { force: true });
   });
 
-  test('terminates a child whose diagnostic output exceeds the configured cap', async () => {
+  test('rejects stdout before an over-limit payload reaches the JSON parser', async () => {
     const marker = join(tmpdir(), `acl-output-${process.pid}-${Date.now()}.txt`);
     await rm(marker, { force: true });
 
-    await expect(connectServer(stdioConfig('flood-stderr', marker), {
-      timeoutMs: 2_000,
-      maxOutputBytes: 128,
-    })).rejects.toThrow(/output.*128 bytes/i);
+    let parsedFlood = false;
+    const originalParse = JSON.parse;
+    const parseSpy = vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
+      if (typeof text === 'string' && text.startsWith('ACL_STDOUT_FLOOD_')) {
+        parsedFlood = true;
+      }
+      return originalParse(text, reviver);
+    });
 
+    try {
+      await expect(connectServer(stdioConfig('flood-stdout', marker), {
+        timeoutMs: 2_000,
+        maxOutputBytes: 128,
+      })).rejects.toThrow(/output.*128 bytes/i);
+    } finally {
+      parseSpy.mockRestore();
+    }
+
+    expect(parsedFlood).toBe(false);
     await expectRecordedProcessStopped(marker);
     await rm(marker, { force: true });
+  });
+
+  test('rejects a repeated pagination cursor instead of looping forever', async () => {
+    const adapter = await connectServer(stdioConfig('repeat-pagination'), { timeoutMs: 500 });
+    try {
+      await expect(adapter.discoverTools()).rejects.toThrow(/repeated.*cursor/i);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('applies one total deadline to an endless sequence of distinct pages', async () => {
+    const adapter = await connectServer(stdioConfig('endless-pagination'), { timeoutMs: 100 });
+    try {
+      const testGuard = new Promise<never>((_resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('test guard expired')), 500);
+        timer.unref();
+      });
+      await expect(Promise.race([adapter.discoverTools(), testGuard]))
+        .rejects.toThrow(/tool discovery timed out after 100 ms/i);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('records the protocol version actually negotiated with the server', async () => {
+    const adapter = await connectServer(stdioConfig('older-protocol'), { timeoutMs: 2_000 });
+    try {
+      const tools = await adapter.discoverTools();
+      expect(tools[0]?.sourceProtocolVersion).toBe('2025-06-18');
+    } finally {
+      await adapter.close();
+    }
   });
 
   test('preserves stderr diagnostics and exit status from an abnormal child exit', async () => {

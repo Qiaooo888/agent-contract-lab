@@ -16,6 +16,7 @@ class ManagedStdioTransport extends StdioClientTransport {
   private intentionalClose = false;
   private outputBytes = 0;
   private readonly diagnostics: Buffer[] = [];
+  private negotiatedProtocolVersion?: string;
 
   constructor(
     config: StdioServerConfig,
@@ -31,13 +32,25 @@ class ManagedStdioTransport extends StdioClientTransport {
       this.fail = reject;
     });
     void this.fatal.catch(() => undefined);
+
+    // Guard stdout at the SDK read-buffer boundary. Oversized bytes are never
+    // appended and therefore never reach MCP framing or JSON parsing.
+    const readBuffer = Reflect.get(this, '_readBuffer') as {
+      append(chunk: Buffer): void;
+    };
+    const append = readBuffer.append.bind(readBuffer);
+    readBuffer.append = (chunk) => {
+      if (!this.recordOutput(chunk, false)) {
+        append(chunk);
+      }
+    };
   }
 
   override async start(): Promise<void> {
     await super.start();
-    // SDK v1.29 exposes only pid/stderr publicly. The ChildProcess is needed to
-    // enforce a stdout cap and retain its exit status, so this package pins the
-    // SDK version and keeps the private-handle dependency isolated here.
+    // SDK v1.29 exposes only pid/stderr publicly. The ChildProcess and read
+    // buffer are needed to enforce limits before parsing and retain exit status,
+    // so this package pins the SDK version and isolates private access here.
     const child = Reflect.get(this, '_process') as ChildProcess | undefined;
     if (!child) {
       throw new Error('MCP stdio child process did not start');
@@ -46,9 +59,6 @@ class ManagedStdioTransport extends StdioClientTransport {
 
     this.stderr?.on('data', (chunk: Buffer | string) => {
       this.recordOutput(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk), true);
-    });
-    child.stdout?.on('data', (chunk: Buffer | string) => {
-      this.recordOutput(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk), false);
     });
     child.once('exit', (code, signal) => {
       if (this.intentionalClose || code === 0) {
@@ -94,7 +104,15 @@ class ManagedStdioTransport extends StdioClientTransport {
     await this.terminate();
   }
 
-  private recordOutput(chunk: Buffer, diagnostic: boolean): void {
+  setProtocolVersion(version: string): void {
+    this.negotiatedProtocolVersion = version;
+  }
+
+  get protocolVersion(): string | undefined {
+    return this.negotiatedProtocolVersion;
+  }
+
+  private recordOutput(chunk: Buffer, diagnostic: boolean): boolean {
     if (diagnostic) {
       const retainedBytes = this.diagnostics.reduce((total, part) => total + part.byteLength, 0);
       const remaining = Math.max(0, this.maxOutputBytes - retainedBytes);
@@ -109,14 +127,21 @@ class ManagedStdioTransport extends StdioClientTransport {
         `MCP stdio child output exceeded the configured limit of ${this.maxOutputBytes} bytes`,
       ));
       void this.terminate();
+      return true;
     }
+    return this.outputBytes > this.maxOutputBytes;
   }
 }
 
 export interface StdioConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
-  run<T>(operation: Promise<T>, label: string): Promise<T>;
+  readonly timeoutMs: number;
+  run<T>(
+    operation: Promise<T>,
+    label: string,
+    deadline?: { durationMs: number; message: string },
+  ): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -128,16 +153,21 @@ export async function connectStdio(
   const transport = new ManagedStdioTransport(config, maxOutputBytes);
   const client = new Client({ name: 'agent-contract-lab', version: '0.1.0' });
 
-  const run = async <T>(operation: Promise<T>, label: string): Promise<T> => {
+  const run = async <T>(
+    operation: Promise<T>,
+    label: string,
+    deadline?: { durationMs: number; message: string },
+  ): Promise<T> => {
+    const durationMs = deadline?.durationMs ?? timeoutMs;
     let timeout: NodeJS.Timeout | undefined;
-    const deadline = new Promise<never>((_resolve, reject) => {
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timeout = setTimeout(() => {
-        reject(new Error(`${label} timed out after ${timeoutMs} ms`));
-      }, timeoutMs);
+        reject(new Error(deadline?.message ?? `${label} timed out after ${durationMs} ms`));
+      }, durationMs);
       timeout.unref();
     });
     try {
-      return await Promise.race([operation, transport.fatal, deadline]);
+      return await Promise.race([operation, transport.fatal, timeoutPromise]);
     } catch (error) {
       await transport.terminate();
       throw asError(error);
@@ -149,10 +179,16 @@ export async function connectStdio(
   };
 
   await run(client.connect(transport), 'MCP stdio connection');
+  const sourceProtocolVersion = transport.protocolVersion;
+  if (sourceProtocolVersion === undefined) {
+    await client.close();
+    throw new Error('MCP stdio server did not negotiate a protocol version');
+  }
 
   return {
     client,
-    sourceProtocolVersion: '2025-11-25',
+    sourceProtocolVersion,
+    timeoutMs,
     run,
     async close() {
       await client.close();

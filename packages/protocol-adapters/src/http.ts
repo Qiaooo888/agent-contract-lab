@@ -17,7 +17,12 @@ function errorDetails(error: unknown): string {
 export interface HttpConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
-  run<T>(operation: Promise<T>, label: string): Promise<T>;
+  readonly timeoutMs: number;
+  run<T>(
+    operation: Promise<T>,
+    label: string,
+    deadline?: { durationMs: number; message: string },
+  ): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -45,16 +50,21 @@ export async function connectHttp(
   });
   const client = new Client({ name: 'agent-contract-lab', version: '0.1.0' });
 
-  const run = async <T>(operation: Promise<T>, label: string): Promise<T> => {
+  const run = async <T>(
+    operation: Promise<T>,
+    label: string,
+    deadline?: { durationMs: number; message: string },
+  ): Promise<T> => {
+    const durationMs = deadline?.durationMs ?? timeoutMs;
     let timeout: NodeJS.Timeout | undefined;
-    const deadline = new Promise<never>((_resolve, reject) => {
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timeout = setTimeout(() => {
-        reject(new Error(`${label} timed out after ${timeoutMs} ms`));
-      }, timeoutMs);
+        reject(new Error(deadline?.message ?? `${label} timed out after ${durationMs} ms`));
+      }, durationMs);
       timeout.unref();
     });
     try {
-      return await Promise.race([operation, deadline]);
+      return await Promise.race([operation, timeoutPromise]);
     } catch (error) {
       await transport.close().catch(() => undefined);
       throw new Error(`${label} failed: ${errorDetails(error)}`, { cause: error });
@@ -71,10 +81,17 @@ export async function connectHttp(
     await agent?.close();
     throw error;
   }
+  const sourceProtocolVersion = transport.protocolVersion;
+  if (sourceProtocolVersion === undefined) {
+    await client.close();
+    await agent?.close();
+    throw new Error('MCP Streamable HTTP server did not negotiate a protocol version');
+  }
 
   return {
     client,
-    sourceProtocolVersion: transport.protocolVersion ?? '2025-11-25',
+    sourceProtocolVersion,
+    timeoutMs,
     run,
     async close() {
       await client.close();
