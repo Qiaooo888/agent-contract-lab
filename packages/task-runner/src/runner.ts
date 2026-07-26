@@ -125,19 +125,32 @@ async function terminateSimulation(
   capability: LocalFixtureSimulationCapability,
   reason: Error,
 ): Promise<void> {
-  try {
-    if (capability.cancelIntercept) {
+  let cancellationError: unknown;
+  if (capability.cancelIntercept) {
+    try {
       await capability.cancelIntercept(reason);
       return;
+    } catch (error) {
+      cancellationError = error;
     }
-    if (capability.close) {
-      unusableToolAdapters.add(adapter);
+  }
+  if (capability.close) {
+    unusableToolAdapters.add(adapter);
+    try {
       await capability.close();
       return;
+    } catch (error) {
+      const cancellationContext = cancellationError === undefined
+        ? ''
+        : ` after cancellation failed: ${errorMessage(cancellationError)};`;
+      throw new SimulationIntegrityError(
+        `Could not confirm simulation termination${cancellationContext} close failed: ${errorMessage(error)}`,
+      );
     }
-  } catch (error) {
+  }
+  if (cancellationError !== undefined) {
     throw new SimulationIntegrityError(
-      `Could not confirm simulation termination: ${errorMessage(error)}`,
+      `Could not confirm simulation termination: ${errorMessage(cancellationError)}`,
     );
   }
   throw new SimulationTerminationUnsupportedError(

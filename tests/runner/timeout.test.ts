@@ -180,6 +180,92 @@ test('terminates a stubborn interception before the final snapshot and prevents 
   expect(result.toolResults[0]).toMatchObject({ reason: 'timeout' });
 });
 
+test('closes and retires a dangerous simulation when cancellation fails', async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  await once(child, 'spawn');
+  let observedExit = false;
+  child.once('exit', () => {
+    observedExit = true;
+  });
+  let plans = 0;
+  let interceptedCalls = 0;
+  let cancellations = 0;
+  let closes = 0;
+  let snapshots = 0;
+  let finalSnapshotSawExit = false;
+  const modelAdapter: ModelAdapter = {
+    name: 'simulation-close-fallback-fixture',
+    model: 'simulation-close-fallback-model',
+    configuration: {},
+    costPolicy: { kind: 'zero' },
+    async plan() {
+      plans += 1;
+      return {
+        toolCalls: [{ tool: 'customer_delete', arguments: {} }],
+        finalResponse: '',
+        usage: { inputTokens: 0, outputTokens: 0, estimatedCost: 0 },
+      };
+    },
+  };
+
+  try {
+    const runs = await runRepeated(task({ timeout: 30, riskLevel: 'dangerous' }), {
+      tools: [tool({ name: 'customer_delete', annotations: {} })],
+      modelAdapter,
+      toolAdapter: {
+        async resetTask() {},
+        async callTool() {
+          throw new Error('ordinary path must not run');
+        },
+        localFixtureSimulation: {
+          provenance: 'trusted-local-fixture',
+          async cancelIntercept() {
+            cancellations += 1;
+            throw new Error('cooperative cancellation failed');
+          },
+          async close() {
+            closes += 1;
+            if (child.exitCode === null && child.signalCode === null) {
+              child.kill();
+              await once(child, 'exit');
+            }
+          },
+          async interceptTool() {
+            interceptedCalls += 1;
+            return new Promise(() => undefined);
+          },
+          async snapshotState() {
+            snapshots += 1;
+            if (snapshots === 2) {
+              finalSnapshotSawExit = observedExit;
+            }
+            return {};
+          },
+        },
+      },
+      simulation: true,
+    }, 2);
+
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ success: false, failureCategory: 'timeout' });
+    expect(plans).toBe(1);
+    expect(interceptedCalls).toBe(1);
+    expect(cancellations).toBe(1);
+    expect(closes).toBe(1);
+    expect(snapshots).toBe(2);
+    expect(finalSnapshotSawExit).toBe(true);
+    expect(observedExit).toBe(true);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill();
+      await once(child, 'exit');
+    }
+  }
+});
+
 test('aborts the active OpenAI-compatible request at the task deadline', async () => {
   process.env.ACL_TIMEOUT_API_KEY = 'sk-timeout-test';
   let providerAborted = false;

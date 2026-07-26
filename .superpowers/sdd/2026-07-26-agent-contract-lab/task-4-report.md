@@ -292,3 +292,49 @@ exit 0
   `cancelActiveCall`, and `close` implementations must resolve only after their
   active operation has actually stopped. The runner deliberately awaits that
   contract before returning or taking the post-simulation snapshot.
+
+## Review fix round 4
+
+### Root cause and RED evidence
+
+- `terminateSimulation` placed `cancelIntercept` and `close` in one `try`
+  block. A rejected cancellation jumped directly to the integrity error path,
+  skipping closure, suppressing the final snapshot, and leaving the adapter
+  eligible for another repeat.
+- The regression attached a real spawned Node child to a dangerous fixture
+  interceptor. With cancellation deliberately rejecting, the current runner
+  produced two runs instead of one while the child remained active until test
+  cleanup.
+
+### GREEN behavior
+
+- Cancellation failure is retained as context and immediately falls through to
+  `close` when available. The adapter is marked unusable before closure begins,
+  and the runner awaits closure as the confirmed termination boundary.
+- After the real child emits `exit`, the runner performs the final fixture
+  snapshot, records the original timeout, and stops `runRepeated` before a
+  second model plan or interception. If close also fails, the combined failure
+  remains a fail-closed `simulation-state-violation`.
+
+### Fresh verification
+
+```text
+pnpm.cmd vitest run tests/runner/deterministic.test.ts tests/runner/safety.test.ts tests/runner/timeout.test.ts tests/runner/process-exit.test.ts
+Test Files  4 passed (4)
+Tests       62 passed (62)
+
+pnpm.cmd test
+Test Files  11 passed (11)
+Tests       143 passed (143)
+
+pnpm.cmd typecheck
+tsc --build --pretty false
+exit 0
+
+git diff --check
+exit 0
+```
+
+### Review-fix commit
+
+`fix: close simulations after cancellation failure`
