@@ -83,6 +83,9 @@ importers:
       tsx:
         specifier: ^4.20.6
         version: 4.23.1
+      zod:
+        specifier: ^4.0.0
+        version: 4.4.3
 
   fixtures/adversarial-server:
     dependencies:

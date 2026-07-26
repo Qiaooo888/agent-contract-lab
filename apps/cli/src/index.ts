@@ -1,15 +1,25 @@
 #!/usr/bin/env node
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
+import { runBaseline } from './commands/baseline.js';
 import { runCompare } from './commands/compare.js';
-import { runInspect } from './commands/inspect.js';
+import {
+  runInspect,
+  type FailOnSeverity,
+  type FindingSeverity,
+  type InspectFormat,
+} from './commands/inspect.js';
+import { runInit } from './commands/init.js';
 import { runReport, type ReportFormat } from './commands/report.js';
 import { runTest } from './commands/test.js';
+import { loadProjectConfig } from './config.js';
 import { ValidationError, errorMessage, redactError } from './errors.js';
 import { loadServerConfig } from './io.js';
 
 const examples = {
-  inspect: 'Examples:\n  acl inspect fixtures/adversarial-server/stdio.json\n  acl inspect fixtures/good-server/stdio.json',
-  test: 'Examples:\n  acl test fixtures/good-server/stdio.json --suite benchmark/tasks\n  acl test fixtures/adversarial-server/stdio.json --suite benchmark/tasks',
+  init: 'Examples:\n  acl init fixtures/good-server/stdio.json --output .',
+  inspect: 'Examples:\n  acl inspect fixtures/adversarial-server/stdio.json --format json\n  acl inspect fixtures/good-server/stdio.json --format markdown --fail-on high',
+  test: 'Examples:\n  acl test fixtures/good-server/stdio.json --suite benchmark/tasks\n  acl test --config acl.config.json --tag simple',
+  baseline: 'Examples:\n  acl baseline artifacts/latest-run.json --config acl.config.json --output artifacts/baselines/local.json',
   compare: 'Examples:\n  acl compare benchmark/baselines/adversarial.json benchmark/baselines/good.json',
   report: 'Examples:\n  acl report artifacts/latest-run.json --format json\n  acl report artifacts/latest-run.json --format markdown',
 };
@@ -21,6 +31,37 @@ function reportFormat(value: string): ReportFormat {
   return value;
 }
 
+function inspectFormat(value: string): InspectFormat {
+  if (value !== 'json' && value !== 'markdown') {
+    throw new InvalidArgumentError('format must be "json" or "markdown"');
+  }
+  return value;
+}
+
+function findingSeverity(value: string): FindingSeverity {
+  if (value !== 'info' && value !== 'low' && value !== 'medium' && value !== 'high') {
+    throw new InvalidArgumentError('severity must be "info", "low", "medium", or "high"');
+  }
+  return value;
+}
+
+function failOnSeverity(value: string): FailOnSeverity {
+  if (value === 'none') return value;
+  return findingSeverity(value);
+}
+
+function positiveInteger(value: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new InvalidArgumentError('value must be a positive integer');
+  }
+  return parsed;
+}
+
+function collect(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
+
 export function createProgram(setExitCode: (code: number) => void): Command {
   const program = new Command();
   program
@@ -30,8 +71,10 @@ export function createProgram(setExitCode: (code: number) => void): Command {
     .showHelpAfterError()
     .addHelpText('after', `
 Command syntax:
+  acl init <server-config> --output <directory>
   acl inspect <server-config>
-  acl test <server-config> --suite <directory>
+  acl test [<server-config>] [--config <project-config>] [--suite <directory>]
+  acl baseline <run-result> --config <project-config> --output <path>
   acl compare <baseline> <current>
   acl report <run-result> --format <json|markdown>
 
@@ -42,21 +85,70 @@ Local fixture examples:
   acl test fixtures/good-server/stdio.json --suite benchmark/tasks
 `);
 
+  program.command('init')
+    .description('Discover a server catalog and create safe local project templates.')
+    .argument('<server-config>', 'path to a local JSON server configuration')
+    .requiredOption('--output <directory>', 'directory for generated project templates')
+    .option('--force', 'replace non-empty generated target files')
+    .addHelpText('after', `\n${examples.init}\n`)
+    .action(async (configPath: string, options: { output: string; force?: boolean }) => {
+      setExitCode(await runInit(configPath, options.output, options.force ?? false));
+    });
+
   program.command('inspect')
     .description('Inspect normalized tool contracts from a configured MCP server.')
     .argument('<server-config>', 'path to a local JSON server configuration')
+    .option('--format <format>', 'output format: json or markdown', inspectFormat, 'json')
+    .option('--min-severity <severity>', 'minimum emitted severity', findingSeverity, 'info')
+    .option('--fail-on <severity>', 'exit one at severity: high, medium, low, info, or none', failOnSeverity, 'none')
     .addHelpText('after', `\n${examples.inspect}\n`)
-    .action(async (configPath: string) => {
-      setExitCode(await runInspect(configPath));
+    .action(async (configPath: string, options: {
+      format: InspectFormat;
+      minSeverity: FindingSeverity;
+      failOn: FailOnSeverity;
+    }) => {
+      setExitCode(await runInspect(configPath, options));
     });
 
   program.command('test')
-    .description('Run a deterministic benchmark task suite against a configured MCP server.')
-    .argument('<server-config>', 'path to a local JSON server configuration')
-    .requiredOption('--suite <directory>', 'directory containing declarative JSON tasks')
+    .description('Run a benchmark task suite against a configured MCP server.')
+    .argument('[server-config]', 'path to a local JSON server configuration')
+    .option('--config <path>', 'validated ACL project configuration')
+    .option('--suite <directory>', 'directory containing declarative JSON tasks')
+    .option('--id <id>', 'run only a task id; repeatable', collect, [])
+    .option('--tag <tag>', 'run only tasks containing a tag; repeatable', collect, [])
+    .option('--repeat <count>', 'repeat each selected task', positiveInteger)
+    .option('--continue-on-error', 'continue after a runtime task failure')
+    .option('--automation', 'apply non-interactive safety validation')
     .addHelpText('after', `\n${examples.test}\n`)
-    .action(async (configPath: string, options: { suite: string }) => {
-      setExitCode(await runTest(configPath, options.suite));
+    .action(async (configPath: string | undefined, options: {
+      config?: string;
+      suite?: string;
+      id: string[];
+      tag: string[];
+      repeat?: number;
+      continueOnError?: boolean;
+      automation?: boolean;
+    }) => {
+      setExitCode(await runTest(configPath, options.suite, {
+        projectConfigPath: options.config,
+        ids: options.id,
+        tags: options.tag,
+        repeat: options.repeat,
+        continueOnError: options.continueOnError,
+        automation: options.automation,
+      }));
+    });
+
+  program.command('baseline')
+    .description('Create an immutable validated baseline from a redacted run artifact.')
+    .argument('<run-result>', 'redacted run result JSON file')
+    .requiredOption('--config <path>', 'validated ACL project configuration')
+    .requiredOption('--output <path>', 'baseline artifact output path')
+    .option('--overwrite', 'replace an existing baseline explicitly')
+    .addHelpText('after', `\n${examples.baseline}\n`)
+    .action(async (runPath: string, options: { config: string; output: string; overwrite?: boolean }) => {
+      setExitCode(await runBaseline(runPath, options.config, options.output, options.overwrite ?? false));
     });
 
   program.command('compare')
@@ -85,7 +177,18 @@ Local fixture examples:
 
 async function secretsForArguments(args: readonly string[]): Promise<string[]> {
   const command = args[0];
-  if (command !== 'inspect' && command !== 'test') return [];
+  if (command === 'test' || command === 'baseline') {
+    const configIndex = args.indexOf('--config');
+    const projectPath = configIndex >= 0 ? args[configIndex + 1] : undefined;
+    if (projectPath) {
+      try {
+        return (await loadProjectConfig(projectPath)).secrets;
+      } catch {
+        return [];
+      }
+    }
+  }
+  if (command !== 'init' && command !== 'inspect' && command !== 'test') return [];
   const configPath = args[1];
   if (!configPath || configPath.startsWith('-')) return [];
   try {

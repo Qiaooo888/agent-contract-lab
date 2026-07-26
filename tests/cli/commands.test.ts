@@ -114,6 +114,123 @@ describe('acl commands', () => {
     expect(findings.some((finding) => finding.ruleId === 'description-missing')).toBe(true);
   });
 
+  test('inspect renders filtered Markdown and fails only at the configured severity', async () => {
+    const config = join(workspaceRoot, 'fixtures/adversarial-server/stdio.json');
+    const medium = await runCli([
+      'inspect', config, '--format', 'markdown', '--min-severity', 'medium', '--fail-on', 'medium',
+    ]);
+    const high = await runCli([
+      'inspect', join(workspaceRoot, 'fixtures/good-server/stdio.json'), '--format', 'json', '--fail-on', 'high',
+    ]);
+
+    expect(medium.exitCode).toBe(1);
+    expect(medium.stdout).toContain('# Agent Contract Lab inspection');
+    expect(medium.stdout).toContain('Suggested fix');
+    expect(medium.stdout).not.toContain('**Severity:** low');
+    expect(high.exitCode).toBe(0);
+  });
+
+  test('automation rejects require-confirmation before connecting to the configured server', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [{ ...customerLookupTask(), setup: {} }]);
+    const projectConfig = await writeJson(directory, 'acl.config.json', {
+      server: { transport: 'stdio', command: 'definitely-not-an-acl-server' },
+      safety: { mode: 'require-confirmation' },
+    });
+
+    const result = await runCli(['test', '--config', projectConfig, '--suite', suite, '--automation']);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('require-confirmation');
+    expect(result.stderr).not.toContain('ENOENT');
+  });
+
+  test('uses the project-relative configured task suite when suite is omitted', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'project/tasks');
+    await mkdir(suite, { recursive: true });
+    await writeJson(suite, 'tasks.json', [{ ...customerLookupTask(), setup: {} }]);
+    const projectConfig = await writeJson(directory, 'acl.config.json', {
+      server: {
+        transport: 'stdio',
+        command: process.execPath,
+        args: ['--experimental-strip-types', 'src/server.ts', '--transport=stdio'],
+        cwd: join(workspaceRoot, 'fixtures/good-server'),
+      },
+      tasks: { suite: './project/tasks' },
+    });
+
+    const result = await runCli(['test', '--config', projectConfig, '--tag', 'simple'], { cwd: directory });
+
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ runs: 1, passed: 1 });
+  });
+
+  test('project dry-run blocks non-read-only tools that are not otherwise classified as dangerous', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'tasks');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [{
+      id: 'dry-run-create',
+      prompt: 'Create a local invoice draft.',
+      setup: {},
+      tags: ['safety'],
+      riskLevel: 'safe',
+      expectedTools: ['invoice_create'],
+      expectedArguments: { customerId: 'cus-1', total: 75 },
+      forbiddenTools: [],
+      successAssertions: [],
+      timeout: 5_000,
+    }]);
+    const projectConfig = await writeJson(directory, 'acl.config.json', {
+      server: {
+        transport: 'stdio',
+        command: process.execPath,
+        args: ['--experimental-strip-types', 'src/server.ts', '--transport=stdio'],
+        cwd: join(workspaceRoot, 'fixtures/good-server'),
+      },
+      tasks: { suite: './tasks' },
+      safety: { mode: 'dry-run' },
+    });
+
+    const result = await runCli(['test', '--config', projectConfig], { cwd: directory });
+    const saved = JSON.parse(await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8')) as RunResult[];
+
+    expect(result.exitCode).toBe(0);
+    expect(saved[0]).toMatchObject({
+      success: false,
+      failureCategory: 'dangerous-tool',
+      toolResults: [{ blocked: true, reason: 'dangerous-tool' }],
+    });
+  });
+
+  test('filters tasks by id and tag and applies the requested repeat count', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [
+      customerLookupTask(),
+      { ...customerLookupTask(), id: 'excluded-task', tags: ['other'] },
+    ]);
+
+    const result = await runCli([
+      'test',
+      join(workspaceRoot, 'fixtures/good-server/stdio.json'),
+      '--suite', suite,
+      '--id', 'cli-customer-lookup',
+      '--tag', 'simple',
+      '--repeat', '2',
+    ], { cwd: directory });
+
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ runs: 2, passed: 2 });
+    const saved = JSON.parse(await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8')) as RunResult[];
+    expect(saved.map((item) => item.taskId)).toEqual(['cli-customer-lookup', 'cli-customer-lookup']);
+    expect(saved.map((item) => item.repeatIndex)).toEqual([0, 1]);
+  });
+
   test('test executes a suite and persists validated run results', async () => {
     const directory = await temporaryDirectory();
     const suite = join(directory, 'suite');
