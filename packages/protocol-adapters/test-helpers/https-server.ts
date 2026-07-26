@@ -1,0 +1,103 @@
+import { createServer } from 'node:https';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { generate } from 'selfsigned';
+import { z } from 'zod';
+
+function createFixtureServer(): McpServer {
+  const server = new McpServer({ name: 'good-https-server', version: '1.0.0' });
+  server.registerTool('customer_get', {
+    title: 'Get customer',
+    description: 'Gets one customer by its stable identifier.',
+    inputSchema: {
+      id: z.string().describe('Stable customer identifier.'),
+    },
+    outputSchema: {
+      id: z.string(),
+      name: z.string(),
+    },
+    annotations: { readOnlyHint: true },
+  }, async ({ id }) => {
+    const structuredContent = { id, name: 'Grace' };
+    return {
+      content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
+      structuredContent,
+    };
+  });
+  return server;
+}
+
+export async function startHttpsMcpServer(): Promise<{
+  url: string;
+  ca: string;
+  close(): Promise<void>;
+}> {
+  const certificate = generate(
+    [{ name: 'commonName', value: 'localhost' }],
+    {
+      algorithm: 'sha256',
+      days: 1,
+      keySize: 2048,
+      extensions: [
+        { name: 'basicConstraints', cA: true },
+        {
+          name: 'subjectAltName',
+          altNames: [
+            { type: 2, value: 'localhost' },
+            { type: 7, ip: '127.0.0.1' },
+          ],
+        },
+      ],
+    },
+  );
+  const server = createServer({
+    key: certificate.private,
+    cert: certificate.cert,
+  }, async (request, response) => {
+    if (request.url !== '/mcp' || request.method !== 'POST') {
+      response.writeHead(405).end();
+      return;
+    }
+
+    const mcpServer = createFixtureServer();
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    response.once('close', () => {
+      void transport.close();
+      void mcpServer.close();
+    });
+    try {
+      await mcpServer.connect(transport);
+      await transport.handleRequest(request, response);
+    } catch {
+      if (!response.headersSent) {
+        response.writeHead(500, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32603, message: 'Internal fixture error' },
+        }));
+      }
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    throw new Error('HTTPS fixture did not bind a TCP port');
+  }
+
+  return {
+    url: `https://localhost:${address.port}/mcp`,
+    ca: certificate.cert,
+    close: () => new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+      server.closeAllConnections();
+    }),
+  };
+}

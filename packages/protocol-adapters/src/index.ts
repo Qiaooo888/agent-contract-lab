@@ -1,0 +1,181 @@
+import {
+  NormalizedToolSchema,
+  assertJsonSerializable,
+  hashContract,
+  type JsonValue,
+  type NormalizedTool,
+} from '@acl/core';
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import {
+  ServerConfigSchema,
+  type ServerConfig,
+} from './config.js';
+import { connectHttp } from './http.js';
+import { connectStdio } from './stdio.js';
+
+export { ServerConfigSchema } from './config.js';
+export type { ServerConfig } from './config.js';
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
+
+export interface DiscoveryOptions {
+  timeoutMs?: number;
+  maxOutputBytes?: number;
+  /**
+   * PEM-encoded CA certificate(s) explicitly trusted for this connection.
+   * Intended for local servers with a private test or development CA.
+   */
+  tlsCa?: string;
+}
+
+export interface ProtocolAdapter {
+  discoverTools(): Promise<NormalizedTool[]>;
+  callTool(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  close(): Promise<void>;
+  [Symbol.asyncDispose](): Promise<void>;
+}
+
+export interface DiscoveryResult {
+  tools: NormalizedTool[];
+  callTool(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  close(): Promise<void>;
+}
+
+interface InternalConnection {
+  readonly client: Client;
+  readonly sourceProtocolVersion: string;
+  run<T>(operation: Promise<T>, label: string): Promise<T>;
+  close(): Promise<void>;
+}
+
+function positiveInteger(value: number | undefined, fallback: number, name: string): number {
+  const resolved = value ?? fallback;
+  if (!Number.isSafeInteger(resolved) || resolved <= 0) {
+    throw new TypeError(`${name} must be a positive integer`);
+  }
+  return resolved;
+}
+
+function jsonValue(value: unknown, context: string): JsonValue {
+  try {
+    assertJsonSerializable(value);
+    return value;
+  } catch (error) {
+    throw new TypeError(`${context} was not JSON-serializable`, { cause: error });
+  }
+}
+
+function jsonObject(value: unknown, context: string): Record<string, JsonValue> {
+  const serializable = jsonValue(value, context);
+  if (serializable === null || Array.isArray(serializable) || typeof serializable !== 'object') {
+    throw new TypeError(`${context} must be a JSON object`);
+  }
+  return serializable;
+}
+
+async function listAllTools(
+  connection: InternalConnection,
+  transport: NormalizedTool['transport'],
+  serverIdentifier: string,
+): Promise<NormalizedTool[]> {
+  const normalized: NormalizedTool[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const page = await connection.run(
+      connection.client.listTools(cursor === undefined ? undefined : { cursor }),
+      'MCP tool discovery',
+    );
+    for (const tool of page.tools) {
+      const contract = {
+        name: tool.name,
+        ...(tool.title === undefined ? {} : { title: tool.title }),
+        ...(tool.description === undefined ? {} : { description: tool.description }),
+        inputSchema: jsonObject(tool.inputSchema, `Input schema for ${tool.name}`),
+        ...(tool.outputSchema === undefined
+          ? {}
+          : { outputSchema: jsonObject(tool.outputSchema, `Output schema for ${tool.name}`) }),
+        annotations: jsonObject(tool.annotations ?? {}, `Annotations for ${tool.name}`),
+        sourceProtocolVersion: connection.sourceProtocolVersion,
+        transport,
+        serverIdentifier,
+      };
+      normalized.push(NormalizedToolSchema.parse({
+        ...contract,
+        contractHash: hashContract(contract),
+      }));
+    }
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+
+  return normalized;
+}
+
+export async function connectServer(
+  input: ServerConfig,
+  options: DiscoveryOptions = {},
+): Promise<ProtocolAdapter> {
+  const config = ServerConfigSchema.parse(input);
+  const timeoutMs = positiveInteger(options.timeoutMs, DEFAULT_TIMEOUT_MS, 'timeoutMs');
+  const maxOutputBytes = positiveInteger(
+    options.maxOutputBytes,
+    DEFAULT_MAX_OUTPUT_BYTES,
+    'maxOutputBytes',
+  );
+  const connection: InternalConnection = config.transport === 'stdio'
+    ? await connectStdio(config, timeoutMs, maxOutputBytes)
+    : await connectHttp(config, timeoutMs, options.tlsCa);
+  const serverIdentifier = connection.client.getServerVersion()?.name
+    ?? (config.transport === 'stdio' ? config.command : new URL(config.url).host);
+
+  let closed = false;
+  const close = async () => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    await connection.close();
+  };
+  const ensureOpen = () => {
+    if (closed) {
+      throw new Error('MCP adapter is closed');
+    }
+  };
+
+  return {
+    async discoverTools() {
+      ensureOpen();
+      return listAllTools(connection, config.transport, serverIdentifier);
+    },
+    async callTool(name, args = {}) {
+      ensureOpen();
+      const safeArgs = jsonObject(args, `Arguments for ${name}`);
+      const result = await connection.run(
+        connection.client.callTool({ name, arguments: safeArgs }),
+        `MCP tool call ${name}`,
+      );
+      return jsonValue(result, `Result from ${name}`);
+    },
+    close,
+    [Symbol.asyncDispose]: close,
+  };
+}
+
+export async function discoverTools(
+  config: ServerConfig,
+  options: DiscoveryOptions = {},
+): Promise<DiscoveryResult> {
+  const adapter = await connectServer(config, options);
+  try {
+    const tools = await adapter.discoverTools();
+    return {
+      tools,
+      callTool: adapter.callTool.bind(adapter),
+      close: adapter.close.bind(adapter),
+    };
+  } catch (error) {
+    await adapter.close();
+    throw error;
+  }
+}

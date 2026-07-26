@@ -1,0 +1,121 @@
+import { access, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+import { connectServer } from '@acl/protocol-adapters';
+
+const stdioServerPath = fileURLToPath(new URL(
+  '../../packages/protocol-adapters/test-helpers/stdio-server.mjs',
+  import.meta.url,
+));
+
+function stdioConfig(mode: string, ...extraArgs: string[]) {
+  return {
+    transport: 'stdio' as const,
+    command: process.execPath,
+    args: [stdioServerPath, mode, ...extraArgs],
+  };
+}
+
+async function waitForFile(path: string, timeoutMs = 2_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      await access(path);
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+  throw new Error(`Timed out waiting for ${path}`);
+}
+
+async function expectRecordedProcessStopped(path: string): Promise<void> {
+  await waitForFile(path);
+  const marker = await readFile(path, 'utf8');
+  const pid = Number(/started:(\d+)/.exec(marker)?.[1]);
+  expect(pid).toBeGreaterThan(0);
+  expect(() => process.kill(pid, 0)).toThrow();
+}
+
+describe('stdio protocol adapter', () => {
+  test('discovers tools with normalized serializable metadata', async () => {
+    const adapter = await connectServer(stdioConfig('good'), { timeoutMs: 2_000 });
+    try {
+      const tools = await adapter.discoverTools();
+      expect(tools).toHaveLength(1);
+      expect(tools[0]).toMatchObject({
+        name: 'customer_get',
+        title: 'Get customer',
+        description: 'Gets one customer by its stable identifier.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'Stable customer identifier.' },
+          },
+          required: ['id'],
+        },
+        outputSchema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            name: { type: 'string' },
+          },
+          required: ['id', 'name'],
+        },
+        annotations: { readOnlyHint: true },
+        sourceProtocolVersion: '2025-11-25',
+        transport: 'stdio',
+        serverIdentifier: 'good-server',
+      });
+      expect(tools[0]?.contractHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(JSON.parse(JSON.stringify(tools[0]))).toEqual(tools[0]);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('calls a discovered tool without exposing SDK result types', async () => {
+    const adapter = await connectServer(stdioConfig('good'), { timeoutMs: 2_000 });
+    try {
+      await expect(adapter.callTool('customer_get', { id: 'cus-7' })).resolves.toMatchObject({
+        structuredContent: { id: 'cus-7', name: 'Ada' },
+      });
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('terminates a child that exceeds the configured timeout', async () => {
+    const marker = join(tmpdir(), `acl-timeout-${process.pid}-${Date.now()}.txt`);
+    await rm(marker, { force: true });
+
+    await expect(connectServer(stdioConfig('hang', marker), {
+      timeoutMs: 100,
+    })).rejects.toThrow(/timed out.*100 ms/i);
+
+    await expectRecordedProcessStopped(marker);
+    await rm(marker, { force: true });
+  });
+
+  test('terminates a child whose diagnostic output exceeds the configured cap', async () => {
+    const marker = join(tmpdir(), `acl-output-${process.pid}-${Date.now()}.txt`);
+    await rm(marker, { force: true });
+
+    await expect(connectServer(stdioConfig('flood-stderr', marker), {
+      timeoutMs: 2_000,
+      maxOutputBytes: 128,
+    })).rejects.toThrow(/output.*128 bytes/i);
+
+    await expectRecordedProcessStopped(marker);
+    await rm(marker, { force: true });
+  });
+
+  test('preserves stderr diagnostics and exit status from an abnormal child exit', async () => {
+    await expect(connectServer(stdioConfig('abnormal-exit'), {
+      timeoutMs: 2_000,
+      maxOutputBytes: 1_024,
+    })).rejects.toThrow(/exit code 23.*fixture exploded/i);
+  });
+});
