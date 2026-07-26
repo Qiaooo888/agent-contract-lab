@@ -232,6 +232,23 @@ function toolResultField(result: JsonValue, field: string): JsonValue | undefine
   if (result.isError === true) {
     return undefined;
   }
+  if (hasStructuredContent && hasContent) {
+    const structuredContent = result.structuredContent;
+    const content = jsonTextContent(result.content);
+    if (
+      !jsonObject(structuredContent)
+      || content === undefined
+      || !Object.hasOwn(structuredContent, field)
+      || !Object.hasOwn(content, field)
+    ) {
+      return undefined;
+    }
+    const structuredValue = structuredContent[field]!;
+    const contentValue = content[field]!;
+    return hashContract(structuredValue) === hashContract(contentValue)
+      ? structuredValue
+      : undefined;
+  }
   if (hasStructuredContent) {
     const structuredContent = result.structuredContent;
     return jsonObject(structuredContent) && Object.hasOwn(structuredContent, field)

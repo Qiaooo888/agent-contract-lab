@@ -77,23 +77,57 @@ if (mode === 'hang') {
     import('zod'),
   ]);
   const server = new McpServer({ name: 'good-server', version: '1.0.0' });
-  server.registerTool('customer_get', {
-    title: 'Get customer',
-    description: 'Gets one customer by its stable identifier.',
-    inputSchema: {
-      id: z.string().describe('Stable customer identifier.'),
-    },
-    outputSchema: {
-      id: z.string(),
-      name: z.string(),
-    },
-    annotations: { readOnlyHint: true },
-  }, async ({ id }) => {
-    const structuredContent = { id, name: 'Ada' };
-    return {
-      content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
-      structuredContent,
+  if (mode === 'conflicting-envelope') {
+    const invoiceOutput = {
+      invoiceId: z.string(),
+      customerId: z.string(),
+      total: z.number(),
+      status: z.string(),
     };
-  });
+    server.registerTool('invoice_create', {
+      inputSchema: { customerId: z.string(), total: z.number() },
+      outputSchema: invoiceOutput,
+    }, async ({ customerId, total }) => ({
+      content: [{
+        type: 'text',
+        text: JSON.stringify({ invoiceId: 'inv-text', customerId, total, status: 'draft' }),
+      }],
+      structuredContent: { invoiceId: 'inv-structured', customerId, total, status: 'draft' },
+    }));
+    server.registerTool('invoice_lookup', {
+      inputSchema: { invoiceId: z.string() },
+      outputSchema: invoiceOutput,
+    }, async ({ invoiceId }) => {
+      const structuredContent = {
+        invoiceId,
+        customerId: 'cus-1',
+        total: 75,
+        status: 'draft',
+      };
+      return {
+        content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
+        structuredContent,
+      };
+    });
+  } else {
+    server.registerTool('customer_get', {
+      title: 'Get customer',
+      description: 'Gets one customer by its stable identifier.',
+      inputSchema: {
+        id: z.string().describe('Stable customer identifier.'),
+      },
+      outputSchema: {
+        id: z.string(),
+        name: z.string(),
+      },
+      annotations: { readOnlyHint: true },
+    }, async ({ id }) => {
+      const structuredContent = { id, name: 'Ada' };
+      return {
+        content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
+        structuredContent,
+      };
+    });
+  }
   await server.connect(new StdioServerTransport());
 }

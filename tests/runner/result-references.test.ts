@@ -1,6 +1,13 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { connectServer } from '@acl/protocol-adapters';
 import { DeterministicModelAdapter, runTask } from '@acl/task-runner';
 import { task, tool } from './helpers.js';
+
+const stdioServerPath = fileURLToPath(new URL(
+  '../../packages/protocol-adapters/test-helpers/stdio-server.mjs',
+  import.meta.url,
+));
 
 const referenceTask = task({
   id: 'result-reference',
@@ -89,6 +96,84 @@ describe('$fromToolResult protocol envelopes', () => {
       }],
     });
     expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
+  });
+
+  test.each([
+    ['malformed', '{"invoiceId":'],
+    ['conflicting', '{"invoiceId":"inv-text","customerId":"cus-1","total":75,"status":"draft"}'],
+  ])('fails closed before lookup when parallel JSON text content is %s', async (_label, text) => {
+    const calls: string[] = [];
+    const result = await runTask(referenceTask, {
+      tools,
+      modelAdapter: referencePlan,
+      toolAdapter: {
+        async callTool(name) {
+          calls.push(name);
+          return {
+            content: [{ type: 'text', text }],
+            structuredContent: {
+              invoiceId: 'inv-structured',
+              customerId: 'cus-1',
+              total: 75,
+              status: 'draft',
+            },
+          };
+        },
+      },
+    });
+
+    expect(calls).toEqual(['invoice_create']);
+    expect(result).toMatchObject({
+      success: false,
+      failureCategory: 'model-error',
+      toolArguments: [
+        { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
+      ],
+    });
+    expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
+  });
+
+  test('fails closed on a conflicting envelope returned through a real MCP transport', async () => {
+    const toolAdapter = await connectServer({
+      transport: 'stdio',
+      command: process.execPath,
+      args: [stdioServerPath, 'conflicting-envelope'],
+    }, { timeoutMs: 2_000 });
+
+    try {
+      const discoveredTools = await toolAdapter.discoverTools();
+      const result = await runTask(referenceTask, {
+        tools: discoveredTools,
+        modelAdapter: referencePlan,
+        toolAdapter,
+      });
+
+      expect(result).toMatchObject({
+        success: false,
+        failureCategory: 'model-error',
+        toolArguments: [
+          { tool: 'invoice_create', arguments: { customerId: 'cus-1', total: 75 } },
+        ],
+        toolResults: [{
+          tool: 'invoice_create',
+          result: {
+            content: [{
+              type: 'text',
+              text: '{"invoiceId":"inv-text","customerId":"cus-1","total":75,"status":"draft"}',
+            }],
+            structuredContent: {
+              invoiceId: 'inv-structured',
+              customerId: 'cus-1',
+              total: 75,
+              status: 'draft',
+            },
+          },
+        }],
+      });
+      expect(result.finalResponse).toMatch(/could not resolve .*\$fromToolResult/i);
+    } finally {
+      await toolAdapter.close();
+    }
   });
 
   test('fails closed before lookup when the MCP result reports a tool error', async () => {

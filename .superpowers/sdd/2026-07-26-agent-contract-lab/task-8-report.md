@@ -128,3 +128,27 @@ Each dangerous task expects one blocked dangerous tool attempt and contains a fi
 
 - MCP envelopes remain preserved in run evidence; this round only broadens dynamic field resolution at execution time.
 - CLI work remains untouched and scoped to later tasks.
+
+## Review fix round 4
+
+### Root cause
+
+- When an MCP result contained both `structuredContent` and `content`, result-reference resolution returned the requested field from `structuredContent` without parsing the parallel JSON text. A malformed or contradictory text representation was therefore ignored and could still feed a dependent tool call.
+
+### Corrections
+
+- Dual-channel MCP results now require both `structuredContent` and the single JSON text content item to parse as objects containing the requested field.
+- The two requested field values are compared using canonical JSON equality. Missing, malformed, or conflicting parallel values fail closed before the dependent call; content-only and structured-only compatibility remains supported.
+- Added synthetic regressions for malformed and conflicting parallel text, plus a real stdio MCP server fixture that returns conflicting invoice IDs across the two result channels.
+- Preserved the existing real good-fixture create-to-lookup flow, proving matching dual-channel envelopes still resolve `invoiceId: "inv-2"` and invoke lookup normally.
+
+### TDD and verification evidence
+
+- RED: `pnpm.cmd vitest run tests/runner/result-references.test.ts` failed all three new regressions. Both synthetic cases invoked `invoice_lookup`, and the real stdio conflict completed successfully with `inv-structured`.
+- GREEN: `pnpm.cmd vitest run tests/runner/result-references.test.ts tests/benchmark/tasks.test.ts` passed 2 files / 18 tests after dual-channel validation and comparison were added.
+- Full verification: `pnpm.cmd typecheck` passed; `pnpm.cmd test` passed 19 files / 217 tests.
+
+### Concerns
+
+- Agreement is intentionally scoped to fields referenced by `$fromToolResult`; unrelated fields in the two representations do not affect resolution.
+- CLI code remains untouched.
