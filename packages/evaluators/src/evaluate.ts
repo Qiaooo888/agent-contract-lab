@@ -1,5 +1,4 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { spawnSync } from 'node:child_process';
 import {
   AssertionResultSchema,
   RunResultSchema,
@@ -8,6 +7,7 @@ import {
   type RunResult,
   type TestTask,
 } from '@acl/core';
+import { evaluateRestrictedExpression } from './restricted-expression.js';
 
 export interface ModelJudgeInput {
   readonly prompt: string;
@@ -18,7 +18,6 @@ export interface ModelJudgeInput {
 export interface EvaluationOptions {
   /** Supplying a judge is an explicit opt-in to non-deterministic evaluation. */
   readonly modelJudge?: (input: ModelJudgeInput) => boolean;
-  readonly customAssertionTimeoutMs?: number;
 }
 
 export interface Metrics {
@@ -39,7 +38,6 @@ export interface Metrics {
 type JsonObject = Record<string, JsonValue>;
 const ajv = new Ajv2020({ allErrors: true, strictSchema: true, strictTypes: false });
 const assertionTypes = new Set(['json-schema', 'json-equals', 'final-state', 'custom-js', 'model-judge']);
-let permissionFlag: string | null | undefined;
 
 function isObject(value: JsonValue): value is JsonObject {
   return value !== null && !Array.isArray(value) && typeof value === 'object';
@@ -185,96 +183,31 @@ function finalStateAssertions(task: TestTask, run: RunResult): AssertionResult[]
   return results;
 }
 
-const CUSTOM_ASSERTION_WORKER = `
-import vm from 'node:vm';
-let source = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { source += chunk; });
-process.stdin.on('end', () => {
-  try {
-    const payload = JSON.parse(source);
-    if (typeof payload.expression !== 'string' || payload.expression.length === 0) throw new Error('Invalid expression');
-    const sandbox = vm.createContext(Object.assign(Object.create(null), payload.input), {
-      codeGeneration: { strings: false, wasm: false },
-    });
-    const value = new vm.Script('Boolean((' + payload.expression + '))').runInContext(sandbox, { timeout: 50 });
-    process.stdout.write(JSON.stringify({ passed: value === true }));
-  } catch {
-    process.stdout.write(JSON.stringify({ passed: false }));
-  }
-});
-`;
-
-function customPermissionFlag(): string | null {
-  if (permissionFlag !== undefined) return permissionFlag;
-  const probe = `
-    import { readFileSync } from 'node:fs';
-    try { readFileSync('package.json'); process.stdout.write('unsafe'); }
-    catch { process.stdout.write('restricted'); }
-  `;
-  for (const flag of ['--permission', '--experimental-permission']) {
-    const result = spawnSync(process.execPath, [flag, '--input-type=module', '--eval', probe], {
-      encoding: 'utf8', timeout: 500, maxBuffer: 64, windowsHide: true, env: {},
-    });
-    if (result.status === 0 && result.signal === null && result.stdout === 'restricted') {
-      permissionFlag = flag;
-      return flag;
-    }
-  }
-  permissionFlag = null;
-  return null;
-}
-
-function customAssertion(spec: JsonObject, run: RunResult, options: EvaluationOptions): AssertionResult {
+function customAssertion(spec: JsonObject, run: RunResult): AssertionResult {
   const expression = spec.expression;
   if (typeof expression !== 'string' || expression.trim() === '') {
     return assertion('invalid-assertion', false, 'Custom JavaScript assertion requires a non-empty expression');
   }
-  const timeout = options.customAssertionTimeoutMs ?? 250;
-  if (!Number.isInteger(timeout) || timeout <= 0 || timeout > 1_000) {
-    return assertion('invalid-assertion', false, 'Custom JavaScript timeout must be an integer from 1 to 1000 ms');
-  }
-  const permission = customPermissionFlag();
-  if (permission === null) {
-    return assertion('custom-js', false, 'Custom JavaScript assertion runtime lacks a restrictive permission model');
-  }
-  const input = JSON.stringify({
-    expression,
-    input: {
+  try {
+    const passed = evaluateRestrictedExpression(expression, {
       finalResponse: run.finalResponse,
       finalState: run.finalState ?? null,
       selectedTools: run.selectedTools,
       toolArguments: run.toolArguments,
       toolResults: run.toolResults,
-    },
-  });
-  const child = spawnSync(process.execPath, [permission, '--input-type=module', '--eval', CUSTOM_ASSERTION_WORKER], {
-    input,
-    encoding: 'utf8',
-    timeout,
-    maxBuffer: 1_024,
-    windowsHide: true,
-    env: {},
-  });
-  if (child.error || child.signal !== null || child.status !== 0) {
-    const code = child.error && 'code' in child.error ? child.error.code : undefined;
-    return assertion('custom-js', false, code === 'ETIMEDOUT' ? 'Custom JavaScript assertion timed out' : 'Custom JavaScript assertion subprocess failed');
-  }
-  try {
-    const result: unknown = JSON.parse(child.stdout);
-    const passed = result !== null && typeof result === 'object' && !Array.isArray(result)
-      && 'passed' in result && result.passed === true;
+    });
     return assertion('custom-js', passed, passed ? 'Custom JavaScript assertion passed' : 'Custom JavaScript assertion returned false');
-  } catch {
-    return assertion('custom-js', false, 'Custom JavaScript assertion produced an invalid result');
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return assertion('custom-js', false, `Custom JavaScript assertion rejected: ${detail}`);
   }
 }
 
-function customAssertions(task: TestTask, run: RunResult, options: EvaluationOptions): AssertionResult[] {
+function customAssertions(task: TestTask, run: RunResult): AssertionResult[] {
   return task.successAssertions
     .filter((spec) => assertionType(spec) === 'custom-js')
     .map((spec) => isObject(spec)
-      ? customAssertion(spec, run, options)
+      ? customAssertion(spec, run)
       : assertion('invalid-assertion', false, 'Custom JavaScript assertion must be an object'));
 }
 
@@ -311,7 +244,7 @@ export function evaluateRun(task: TestTask, run: RunResult, options: EvaluationO
     ...jsonAssertions(task, run),
     ...toolAssertions(task, run),
     ...finalStateAssertions(task, run),
-    ...customAssertions(task, run, options),
+    ...customAssertions(task, run),
     ...malformedAssertions(task),
     ...modelJudgeAssertions(task, run, options),
   ];

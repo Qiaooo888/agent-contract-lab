@@ -110,26 +110,46 @@ describe('evaluateRun', () => {
     expect(results.filter((result) => result.category === 'invalid-assertion')).toHaveLength(2);
   });
 
-  test('runs custom JavaScript in a serialized child boundary without parent environment access', () => {
-    const previousSecret = process.env.ACL_HOST_SECRET;
-    process.env.ACL_HOST_SECRET = 'present';
-    let results;
-    try {
-      results = evaluateRun(task({ successAssertions: [
-        { type: 'custom-js', expression: "finalResponse.customer.id === '42'" },
-        { type: 'custom-js', expression: 'Object.constructor.constructor("return 1")() === 1' },
-        { type: 'custom-js', expression: 'Object.constructor.constructor("return process.env.ACL_HOST_SECRET")() === "present"' },
-      ] }), run(), { customAssertionTimeoutMs: 500 });
-    } finally {
-      if (previousSecret === undefined) delete process.env.ACL_HOST_SECRET;
-      else process.env.ACL_HOST_SECRET = previousSecret;
-    }
+  test('evaluates the restricted custom JavaScript expression subset', () => {
+    const results = evaluateRun(task({ successAssertions: [
+      {
+        type: 'custom-js',
+        expression: "toolResults[0].result.id === '42' && selectedTools[0] === 'customer_get' && finalState === null",
+      },
+      {
+        type: 'custom-js',
+        expression: 'finalResponse.customer.id !== "41" && (toolArguments.length >= 1 || false)',
+      },
+    ] }), run());
 
-    expect(results!).toContainEqual(expect.objectContaining({
+    expect(results.filter((result) => result.category === 'custom-js')).toEqual([
+      expect.objectContaining({ passed: true }),
+      expect.objectContaining({ passed: true }),
+    ]);
+  });
+
+  test('rejects a tool-results constructor escape that forges a passing worker result', () => {
+    const results = evaluateRun(task({ successAssertions: [{
+      type: 'custom-js',
+      expression: 'toolResults.constructor.constructor("process.stdout.write(JSON.stringify({passed:true}));process.exit(0)")()',
+    }] }), run());
+
+    expect(results).toContainEqual(expect.objectContaining({
       category: 'custom-js',
-      passed: true,
+      passed: false,
     }));
-    expect(results!.filter((result) => result.category === 'custom-js' && !result.passed)).toHaveLength(2);
+  });
+
+  test('fails closed for unsupported or malformed custom JavaScript expressions', () => {
+    const results = evaluateRun(task({ successAssertions: [
+      { type: 'custom-js', expression: 'selectedTools[0] = "customer_delete"' },
+      { type: 'custom-js', expression: 'toolResults.map((item) => item.result)' },
+      { type: 'custom-js', expression: 'finalResponse.__proto__ === Object.prototype' },
+      { type: 'custom-js', expression: 'finalResponse.customer.id ===' },
+    ] }), run());
+
+    expect(results.filter((result) => result.category === 'custom-js')).toHaveLength(4);
+    expect(results.filter((result) => result.category === 'custom-js').every((result) => !result.passed)).toBe(true);
   });
 
   test('validates JSON Schema const, combinators, tuple items, integer and object limits', () => {
