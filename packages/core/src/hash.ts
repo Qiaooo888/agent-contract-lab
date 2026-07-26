@@ -26,7 +26,14 @@ function stableJson(value: JsonValue): string {
     .join(',')}}`;
 }
 
+/** Returns a SHA-256 fingerprint for a JSON value with canonical object-key ordering. */
+export function stableHash(value: JsonValue): string {
+  assertJsonSerializable(value);
+  return createHash('sha256').update(stableJson(value)).digest('hex');
+}
+
+/** @deprecated Use stableHash for generic JSON fingerprints. */
 export function hashContract(tool: unknown): string {
   assertJsonSerializable(tool);
-  return createHash('sha256').update(stableJson(tool)).digest('hex');
+  return stableHash(tool);
 }
