@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import {
   DeterministicModelAdapter,
   createOpenAICompatibleAdapter,
+  runRepeated,
   runTask,
   type ModelAdapter,
 } from '@acl/task-runner';
@@ -75,6 +76,7 @@ test('does not start a simulated call when the deadline expires during its state
       },
       localFixtureSimulation: {
         provenance: 'trusted-local-fixture',
+        async cancelIntercept() {},
         async interceptTool() {
           interceptedCalls += 1;
           return { simulated: true };
@@ -106,6 +108,7 @@ test('checks simulation state after an intercepted call times out', async () => 
       },
       localFixtureSimulation: {
         provenance: 'trusted-local-fixture',
+        async cancelIntercept() {},
         async interceptTool(_name, _args, context) {
           state.deleted = true;
           return new Promise((_resolve, reject) => {
@@ -124,6 +127,57 @@ test('checks simulation state after an intercepted call times out', async () => 
   expect(snapshots).toBe(2);
   expect(result.failureCategory).toBe('simulation-state-violation');
   expect(result.toolResults[0]).toMatchObject({ reason: 'simulation-state-violation' });
+});
+
+test('terminates a stubborn interception before the final snapshot and prevents mutation after return', async () => {
+  const state = { deleted: false };
+  let snapshots = 0;
+  let cancellations = 0;
+  let terminated = false;
+  let mutationTimer: NodeJS.Timeout | undefined;
+  const result = await runTask(task({ timeout: 20, riskLevel: 'dangerous' }), {
+    tools: [tool({ name: 'customer_delete', annotations: {} })],
+    modelAdapter: new DeterministicModelAdapter({
+      'task-1': { toolCalls: [{ tool: 'customer_delete', arguments: {} }] },
+    }),
+    toolAdapter: {
+      async callTool() {
+        throw new Error('ordinary path must not run');
+      },
+      localFixtureSimulation: {
+        provenance: 'trusted-local-fixture',
+        async cancelIntercept() {
+          cancellations += 1;
+          if (mutationTimer) {
+            clearTimeout(mutationTimer);
+          }
+          await Promise.resolve();
+          terminated = true;
+        },
+        async interceptTool() {
+          mutationTimer = setTimeout(() => {
+            state.deleted = true;
+          }, 40);
+          return new Promise(() => undefined);
+        },
+        async snapshotState() {
+          snapshots += 1;
+          if (snapshots === 2) {
+            expect(terminated).toBe(true);
+          }
+          return { ...state };
+        },
+      },
+    },
+    simulation: true,
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(cancellations).toBe(1);
+  expect(snapshots).toBe(2);
+  expect(state).toEqual({ deleted: false });
+  expect(result.failureCategory).toBe('timeout');
+  expect(result.toolResults[0]).toMatchObject({ reason: 'timeout' });
 });
 
 test('aborts the active OpenAI-compatible request at the task deadline', async () => {
@@ -239,4 +293,49 @@ test('closes a real child-backed adapter when its active call ignores AbortSigna
       await once(child, 'exit');
     }
   }
+});
+
+test('stops repeats before another model or tool cost after timeout closes the adapter', async () => {
+  let plans = 0;
+  let toolCalls = 0;
+  let closes = 0;
+  let resets = 0;
+  const modelAdapter: ModelAdapter = {
+    name: 'repeat-fixture',
+    model: 'repeat-model',
+    configuration: {},
+    costPolicy: { kind: 'zero' },
+    repeatCount: 3,
+    async plan() {
+      plans += 1;
+      return {
+        toolCalls: [{ tool: 'customer_get', arguments: {} }],
+        finalResponse: '',
+        usage: { inputTokens: 0, outputTokens: 0, estimatedCost: 0 },
+      };
+    },
+  };
+  const runs = await runRepeated(task({ timeout: 20 }), {
+    tools: [tool()],
+    modelAdapter,
+    toolAdapter: {
+      async resetTask() {
+        resets += 1;
+      },
+      async callTool() {
+        toolCalls += 1;
+        return new Promise(() => undefined);
+      },
+      async close() {
+        closes += 1;
+      },
+    },
+  });
+
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toMatchObject({ success: false, failureCategory: 'timeout' });
+  expect(plans).toBe(1);
+  expect(toolCalls).toBe(1);
+  expect(closes).toBe(1);
+  expect(resets).toBe(1);
 });

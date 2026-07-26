@@ -18,6 +18,8 @@ export interface LocalFixtureSimulationCapability {
   readonly provenance: 'trusted-local-fixture';
   interceptTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }): Promise<unknown>;
   snapshotState(context: { signal: AbortSignal }): Promise<unknown>;
+  cancelIntercept?(reason: Error): Promise<void>;
+  close?(): Promise<void>;
 }
 
 export interface ToolAdapter {
@@ -38,7 +40,10 @@ export interface RunnerOptions {
   serverVersion?: string;
   costBudget?: number;
   requireReset?: boolean;
+  simulationIntegrityTimeoutMs?: number;
 }
+
+const unusableToolAdapters = new WeakSet<ToolAdapter>();
 
 class TaskTimeoutError extends Error {
   constructor() {
@@ -55,6 +60,10 @@ class CostPolicyError extends Error {
 class SetupPolicyError extends Error {}
 
 class SimulationIntegrityError extends Error {}
+
+class SimulationTerminationUnsupportedError extends Error {}
+
+class AdapterUnusableError extends Error {}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -100,7 +109,53 @@ function terminateToolAdapter(adapter: ToolAdapter, reason: Error): Promise<void
   if (adapter.cancelActiveCall) {
     return adapter.cancelActiveCall(reason);
   }
-  return adapter.close?.() ?? Promise.resolve();
+  if (adapter.close) {
+    unusableToolAdapters.add(adapter);
+    return adapter.close();
+  }
+  return Promise.resolve();
+}
+
+function hasSimulationTerminator(capability: LocalFixtureSimulationCapability): boolean {
+  return capability.cancelIntercept !== undefined || capability.close !== undefined;
+}
+
+async function terminateSimulation(
+  adapter: ToolAdapter,
+  capability: LocalFixtureSimulationCapability,
+  reason: Error,
+): Promise<void> {
+  try {
+    if (capability.cancelIntercept) {
+      await capability.cancelIntercept(reason);
+      return;
+    }
+    if (capability.close) {
+      unusableToolAdapters.add(adapter);
+      await capability.close();
+      return;
+    }
+  } catch (error) {
+    throw new SimulationIntegrityError(
+      `Could not confirm simulation termination: ${errorMessage(error)}`,
+    );
+  }
+  throw new SimulationTerminationUnsupportedError(
+    'Trusted local fixture simulation does not provide cancellation or close',
+  );
+}
+
+async function snapshotSimulationState(
+  adapter: ToolAdapter,
+  capability: LocalFixtureSimulationCapability,
+  deadline: number,
+  context: string,
+): Promise<JsonValue> {
+  return safeJson(await beforeDeadline(
+    (signal) => capability.snapshotState({ signal }),
+    deadline,
+    (reason) => terminateSimulation(adapter, capability, reason),
+  ), context);
 }
 
 function safeJson(value: unknown, context: string): JsonValue {
@@ -164,6 +219,9 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
   let failureCategory: string | null = null;
 
   try {
+    if (unusableToolAdapters.has(options.toolAdapter)) {
+      throw new AdapterUnusableError('Tool adapter was closed and cannot be reused');
+    }
     const requiresReset = options.requireReset === true || Object.keys(task.setup).length > 0;
     if (requiresReset) {
       if (!options.toolAdapter.resetTask) {
@@ -254,29 +312,71 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
           break;
         }
 
+      if (dangerous && !hasSimulationTerminator(simulationCapability!)) {
+        failureCategory = 'simulation-termination-unsupported';
+        toolResults.push(ToolCallSchema.parse({
+          ...argumentCall,
+          blocked: true,
+          reason: 'simulation-termination-unsupported',
+        }));
+        break;
+      }
+
       const callStarted = Date.now();
       try {
-        const stateBefore = dangerous ? safeJson(await beforeDeadline(
-          (signal) => simulationCapability!.snapshotState({ signal }),
-          deadline,
-        ), 'Local fixture state before simulation') : undefined;
+        const stateBefore = dangerous
+          ? await snapshotSimulationState(
+            options.toolAdapter,
+            simulationCapability!,
+            deadline,
+            'Local fixture state before simulation',
+          )
+          : undefined;
         let rawResult: unknown;
         let callError: unknown;
+        let simulationTerminationConfirmed = !dangerous;
         try {
           rawResult = await beforeDeadline(
             (signal) => dangerous
               ? simulationCapability!.interceptTool(call.tool, call.arguments, { signal })
               : options.toolAdapter.callTool(call.tool, call.arguments, { signal }),
             deadline,
-            dangerous ? undefined : (reason) => terminateToolAdapter(options.toolAdapter, reason),
+            dangerous
+              ? (reason) => terminateSimulation(options.toolAdapter, simulationCapability!, reason)
+              : (reason) => terminateToolAdapter(options.toolAdapter, reason),
           );
+          simulationTerminationConfirmed = true;
         } catch (error) {
           callError = error;
+          if (dangerous) {
+            if (error instanceof TaskTimeoutError) {
+              simulationTerminationConfirmed = true;
+            } else if (!(error instanceof SimulationIntegrityError)) {
+              await terminateSimulation(
+                options.toolAdapter,
+                simulationCapability!,
+                error instanceof Error ? error : new Error(String(error)),
+              );
+              simulationTerminationConfirmed = true;
+            }
+          }
         } finally {
           if (dangerous) {
+            if (!simulationTerminationConfirmed) {
+              throw new SimulationIntegrityError(
+                'Could not verify local fixture state because simulation termination was not confirmed',
+              );
+            }
             try {
-              const stateAfter = safeJson(
-                await simulationCapability!.snapshotState({ signal: new AbortController().signal }),
+              const integrityTimeoutMs = positiveInteger(
+                options.simulationIntegrityTimeoutMs,
+                1_000,
+                'simulationIntegrityTimeoutMs',
+              );
+              const stateAfter = await snapshotSimulationState(
+                options.toolAdapter,
+                simulationCapability!,
+                Date.now() + integrityTimeoutMs,
                 'Local fixture state after simulation',
               );
               if (hashContract(stateBefore) !== hashContract(stateAfter)) {
@@ -331,6 +431,8 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
           ? error.category
         : error instanceof SetupPolicyError
           ? 'setup-unsupported'
+        : error instanceof AdapterUnusableError
+          ? 'adapter-unusable'
         : 'model-error';
     finalResponse = timedOut
       ? 'Task timed out'
@@ -369,6 +471,9 @@ export async function runRepeated(
       requireReset: repeatCount > 1,
     });
     runs.push(run);
+    if (unusableToolAdapters.has(options.toolAdapter)) {
+      break;
+    }
     if (
       run.failureCategory === 'cost-cap'
       || run.failureCategory === 'cost-unknown'

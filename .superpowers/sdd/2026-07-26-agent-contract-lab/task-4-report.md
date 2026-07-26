@@ -229,3 +229,66 @@ exit 0
   cannot reliably honor `AbortSignal` must provide a cancellation or close
   method that resolves only after the active child/call has terminated. The
   runner now waits for that guarantee rather than returning early.
+
+## Review fix round 3
+
+### Root causes and RED evidence
+
+- Trusted fixture interception had no required cancellation or close path. A
+  stubborn interceptor ignored `AbortSignal`, returned control at the task
+  deadline, and mutated fixture state afterward; cancellation was never called.
+- The post-interception snapshot used a fresh signal but no deadline, so a
+  snapshot promise that never settled also prevented `runTask` from settling.
+- Tool timeout correctly invoked the adapter `close` fallback, but repeats
+  treated that closed adapter as reusable. The regression performed three model
+  plans, tool calls, and closes instead of stopping after the first timeout.
+
+### GREEN behavior
+
+- `LocalFixtureSimulationCapability` now requires an available
+  `cancelIntercept` or `close` lifecycle path at runtime before a dangerous
+  interception is authorized. Unsupported simulations are blocked before the
+  interceptor executes.
+- Interception timeout invokes and awaits the simulation terminator. Ordinary
+  interceptor rejection also confirms termination before integrity checking.
+  The final snapshot begins only after successful completion or confirmed
+  termination, so the stubborn mutation timer is cancelled before the runner
+  snapshots or returns.
+- Post-interception state verification has its own positive, bounded
+  `simulationIntegrityTimeoutMs` window (1,000 ms by default). A hanging or
+  failed snapshot is recorded as `simulation-state-violation`, preserving the
+  fail-closed result even after the task deadline has expired.
+- Any timeout path that must fall back to `close` marks the outer tool adapter
+  unusable immediately. `runRepeated` checks this state after the run and stops
+  before another reset, model plan, or tool call; adapters with a successful
+  cancellation method remain eligible for reuse.
+
+### Fresh verification
+
+```text
+pnpm.cmd vitest run tests/runner/deterministic.test.ts tests/runner/safety.test.ts tests/runner/timeout.test.ts tests/runner/process-exit.test.ts
+Test Files  4 passed (4)
+Tests       61 passed (61)
+
+pnpm.cmd test
+Test Files  11 passed (11)
+Tests       142 passed (142)
+
+pnpm.cmd typecheck
+tsc --build --pretty false
+exit 0
+
+git diff --check
+exit 0
+```
+
+### Review-fix commit
+
+`fix: finalize task runner termination safety`
+
+### Remaining concern
+
+- Lifecycle methods are confirmation boundaries: `cancelIntercept`,
+  `cancelActiveCall`, and `close` implementations must resolve only after their
+  active operation has actually stopped. The runner deliberately awaits that
+  contract before returning or taking the post-simulation snapshot.

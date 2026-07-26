@@ -97,6 +97,7 @@ test('intercepts a trusted local fixture simulation without mutating fixture sta
       },
       localFixtureSimulation: {
         provenance: 'trusted-local-fixture',
+        async cancelIntercept() {},
         async interceptTool() {
           interceptedCalls += 1;
           return { simulated: true };
@@ -131,6 +132,7 @@ test('records a state violation when an intercepted simulation mutates then thro
       },
       localFixtureSimulation: {
         provenance: 'trusted-local-fixture',
+        async cancelIntercept() {},
         async interceptTool() {
           state.deleted = true;
           throw new Error('fixture intercept failed');
@@ -170,4 +172,83 @@ test('keeps a dangerous call blocked when simulation targets a non-fixture serve
 
   expect(callCount).toBe(0);
   expect(result.toolResults[0]).toMatchObject({ blocked: true, reason: 'dangerous-tool' });
+});
+
+test('does not start a dangerous simulation without a confirmed termination path', async () => {
+  let interceptedCalls = 0;
+  const result = await runTask(task({ riskLevel: 'dangerous' }), {
+    tools: [tool({ name: 'customer_delete', annotations: {} })],
+    modelAdapter: new DeterministicModelAdapter({
+      'task-1': { toolCalls: [{ tool: 'customer_delete', arguments: {} }] },
+    }),
+    toolAdapter: {
+      async callTool() {
+        throw new Error('ordinary path must not run');
+      },
+      localFixtureSimulation: {
+        provenance: 'trusted-local-fixture',
+        async interceptTool() {
+          interceptedCalls += 1;
+          return { simulated: true };
+        },
+        async snapshotState() {
+          return {};
+        },
+      },
+    },
+    simulation: true,
+  });
+
+  expect(interceptedCalls).toBe(0);
+  expect(result.failureCategory).toBe('simulation-termination-unsupported');
+  expect(result.toolResults[0]).toMatchObject({
+    blocked: true,
+    reason: 'simulation-termination-unsupported',
+  });
+});
+
+test('fails closed when the final simulation snapshot exceeds its bounded deadline', async () => {
+  let snapshots = 0;
+  let cancellations = 0;
+  const pendingRun = runTask(task({ timeout: 1_000, riskLevel: 'dangerous' }), {
+    tools: [tool({ name: 'customer_delete', annotations: {} })],
+    modelAdapter: new DeterministicModelAdapter({
+      'task-1': { toolCalls: [{ tool: 'customer_delete', arguments: {} }] },
+    }),
+    toolAdapter: {
+      async callTool() {
+        throw new Error('ordinary path must not run');
+      },
+      localFixtureSimulation: {
+        provenance: 'trusted-local-fixture',
+        async cancelIntercept() {
+          cancellations += 1;
+        },
+        async interceptTool() {
+          return { simulated: true };
+        },
+        async snapshotState() {
+          snapshots += 1;
+          if (snapshots === 1) {
+            return {};
+          }
+          return new Promise(() => undefined);
+        },
+      },
+    },
+    simulation: true,
+    simulationIntegrityTimeoutMs: 20,
+  });
+  const outcome = await Promise.race([
+    pendingRun,
+    new Promise<'guard-timeout'>((resolve) => setTimeout(() => resolve('guard-timeout'), 250)),
+  ]);
+
+  expect(outcome).not.toBe('guard-timeout');
+  expect(outcome).toMatchObject({
+    success: false,
+    failureCategory: 'simulation-state-violation',
+    toolResults: [{ reason: 'simulation-state-violation' }],
+  });
+  expect(cancellations).toBe(1);
 });
