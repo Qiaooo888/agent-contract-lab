@@ -154,4 +154,31 @@ describe('compareRuns', () => {
     expect(result.deltas.cost).toBe(0);
     expect(result.breaches).not.toContainEqual(expect.objectContaining({ threshold: 'maxCostIncrease' }));
   });
+
+  test('breaches a zero cost threshold for an exact quantized micro-cost increase', () => {
+    const result = compareRuns(
+      [run({ estimatedCost: 0 })],
+      [run({ estimatedCost: 0.000001 })],
+      { maxCostIncrease: 0 },
+    );
+
+    expect(result.deltas.cost).toBe(0.000001);
+    expect(result.breaches).toContainEqual(expect.objectContaining({ threshold: 'maxCostIncrease', actual: 0.000001 }));
+  });
+
+  test('sums sub-micro costs before quantizing the total', () => {
+    const result = compareRuns(
+      [run({ estimatedCost: 0 })],
+      [
+        run({ runId: 'sub-micro-a', estimatedCost: 0.0000004 }),
+        run({ runId: 'sub-micro-b', estimatedCost: 0.0000004 }),
+        run({ runId: 'sub-micro-c', estimatedCost: 0.0000004 }),
+      ],
+      { maxCostIncrease: 0 },
+    );
+
+    expect(result.current.cost).toBe(0.000001);
+    expect(result.deltas.cost).toBe(0.000001);
+    expect(result.breaches).toContainEqual(expect.objectContaining({ threshold: 'maxCostIncrease' }));
+  });
 });

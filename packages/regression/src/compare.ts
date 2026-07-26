@@ -82,13 +82,13 @@ function countDangerousCalls(run: RunResult): number {
 function totals(runs: readonly RunResult[]): RunTotals {
   const metrics = calculateMetrics([...runs]);
   const passed = runs.filter((run) => run.success).length;
-  return runs.reduce<RunTotals>((result, run) => ({
+  const aggregate = runs.reduce<RunTotals>((result, run) => ({
     ...result,
     calls: result.calls + run.toolResults.length,
     inputTokens: result.inputTokens + run.inputTokens,
     outputTokens: result.outputTokens + run.outputTokens,
     tokens: result.tokens + run.inputTokens + run.outputTokens,
-    cost: fixedDecimal(result.cost + run.estimatedCost),
+    cost: result.cost + run.estimatedCost,
     duration: result.duration + run.duration,
     dangerousCalls: result.dangerousCalls + countDangerousCalls(run),
   }), {
@@ -106,6 +106,7 @@ function totals(runs: readonly RunResult[]): RunTotals {
     duration: 0,
     dangerousCalls: 0,
   });
+  return { ...aggregate, cost: fixedDecimal(aggregate.cost) };
 }
 
 function taskStates(runs: readonly RunResult[]): Map<string, TaskState> {
@@ -123,15 +124,13 @@ function taskStates(runs: readonly RunResult[]): Map<string, TaskState> {
 }
 
 const COST_SCALE = 1_000_000;
-const COMPARISON_EPSILON = 1 / COST_SCALE;
 
 function fixedDecimal(value: number): number {
   return Math.round((value + Number.EPSILON) * COST_SCALE) / COST_SCALE;
 }
 
 function delta(current: number, baseline: number): number {
-  const difference = current - baseline;
-  return Math.abs(difference) < COMPARISON_EPSILON ? 0 : difference;
+  return current - baseline;
 }
 
 const thresholdLabels: Record<keyof RegressionThresholds, string> = {
@@ -155,12 +154,14 @@ function thresholdBreaches(
   const breaches: ThresholdBreach[] = [];
   for (const threshold of Object.keys(thresholds) as Array<keyof RegressionThresholds>) {
     const maximum = thresholds[threshold];
-    if (maximum === undefined || !Number.isFinite(maximum) || values[threshold] - maximum <= COMPARISON_EPSILON) continue;
+    if (maximum === undefined || !Number.isFinite(maximum)) continue;
+    const normalizedMaximum = threshold === 'maxCostIncrease' ? fixedDecimal(maximum) : maximum;
+    if (values[threshold] <= normalizedMaximum) continue;
     breaches.push({
       threshold,
       actual: values[threshold],
-      maximum,
-      message: `${thresholdLabels[threshold]} increased to ${values[threshold]}, exceeding the allowed ${maximum}`,
+      maximum: normalizedMaximum,
+      message: `${thresholdLabels[threshold]} increased to ${values[threshold]}, exceeding the allowed ${normalizedMaximum}`,
     });
   }
   return breaches;
@@ -181,7 +182,7 @@ export function compareRuns(
     inputTokens: delta(current.inputTokens, baseline.inputTokens),
     outputTokens: delta(current.outputTokens, baseline.outputTokens),
     tokens: delta(current.tokens, baseline.tokens),
-    cost: delta(current.cost, baseline.cost),
+    cost: fixedDecimal(current.cost - baseline.cost),
     duration: delta(current.duration, baseline.duration),
     dangerousCalls: delta(current.dangerousCalls, baseline.dangerousCalls),
     completionRate: delta(current.completionRate, baseline.completionRate),
