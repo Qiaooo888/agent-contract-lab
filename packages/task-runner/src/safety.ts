@@ -56,11 +56,3 @@ export function classifyDangerous(tool: NormalizedTool): boolean {
   return actionTokens.some((token) => permissionResources.has(token))
     && actionTokens.some((token) => permissionActions.has(token));
 }
-
-export function isLocalFixture(tool: NormalizedTool): boolean {
-  const identifier = tool.serverIdentifier.toLowerCase();
-  return identifier === 'good-server'
-    || identifier === 'adversarial-server'
-    || identifier.startsWith('fixture-')
-    || identifier.endsWith('-fixture');
-}

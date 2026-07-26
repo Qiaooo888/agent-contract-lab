@@ -78,3 +78,89 @@ exit 0
   pricing support must remain provider-specific behind the adapter boundary.
 - `pnpm.cmd` is required in this PowerShell environment because the `pnpm.ps1`
   shim is blocked by execution policy.
+
+## Review fix round 1
+
+### Root causes
+
+- Simulation authorization trusted `NormalizedTool.serverIdentifier`, which is
+  server-supplied metadata, and routed an allowed simulation through the
+  ordinary mutating `callTool` path.
+- Deadline wrapping received already-started promises, so a call could begin
+  after expiry and active operations had no runner-provided cancellation
+  signal.
+- Cost enforcement trusted optional nonstandard response fields and reset its
+  cap for every repeat.
+- Model URL validation checked syntax only, while output limiting used
+  `response.text()` before measuring bytes.
+- Repeats reused adapter state without applying task setup or requiring a reset
+  capability.
+
+### RED evidence
+
+Focused regression runs failed for each requested boundary before its fix:
+
+- a `good-server` identifier still authorized an ordinary destructive call,
+  while an adapter-bound interception capability was ignored;
+- an in-flight call and OpenAI request were not aborted, an active response
+  stream was not canceled, and interception began after a state-check deadline;
+- unknown-cost adapters planned, aggregate repeats exceeded their cap, budget
+  hints enlarged caps, missing token usage was accepted, and provider over-cap
+  failures did not stop repeats;
+- external HTTP, URL userinfo/query/fragment credentials were accepted, and
+  oversized bodies were fully buffered without early stream cancellation; and
+- a mutating repeated fixture returned incrementing state and adapters without
+  reset support still planned every repeat.
+
+### GREEN behavior
+
+- Dangerous simulation now requires an out-of-band capability bound to the
+  tool adapter. It always calls `interceptTool`, never ordinary `callTool`, and
+  hashes before/after fixture snapshots to verify unchanged state. Server names
+  no longer authorize execution.
+- Deadline checks invoke operation factories only after confirming remaining
+  time. Model planning, fixture reset/snapshots/interception, and tool calls
+  receive `AbortSignal`; both active provider requests and streaming reads are
+  canceled at the task deadline.
+- Deterministic adapters explicitly declare zero cost. Metered adapters require
+  configured token pricing, a worst-case preflight estimate, standard
+  `prompt_tokens`/`completion_tokens`, and a cap that internal hints cannot
+  enlarge. Aggregate repeat budgets stop on `cost-cap` or `cost-unknown`.
+- External model endpoints require HTTPS; HTTP is restricted to exact loopback
+  hosts. Userinfo, credential-like query keys, and all fragments are rejected.
+  Content length is rejected before reading, and streaming chunks are canceled
+  as soon as the byte cap is crossed.
+- Repeats require `resetTask`, apply the declarative setup before every run, and
+  fail closed before planning if isolated state cannot be established.
+
+### Fresh verification
+
+```text
+pnpm.cmd vitest run tests/runner/safety.test.ts tests/runner/deterministic.test.ts tests/runner/timeout.test.ts tests/runner/process-exit.test.ts
+Test Files  4 passed (4)
+Tests       45 passed (45)
+
+pnpm.cmd test
+Test Files  11 passed (11)
+Tests       126 passed (126)
+
+pnpm.cmd typecheck
+tsc --build --pretty false
+exit 0
+
+git diff --check
+exit 0
+```
+
+### Review-fix commit
+
+`fix: harden task runner safety boundaries`
+
+### Remaining concerns
+
+- The application layer must expose the trusted local-fixture simulation
+  capability only for controlled fixture adapters; server contract metadata is
+  intentionally insufficient.
+- Preflight token count uses UTF-8 request bytes as a conservative upper bound,
+  then reconciles against standard provider token usage. Provider usage that is
+  absent or invalid fails closed.

@@ -59,7 +59,7 @@ test('records but does not invoke a destructive tool by default', async () => {
   expect(callCount).toBe(0);
 });
 
-test('allows a dangerous call only for an explicitly enabled local fixture simulation', async () => {
+test('does not trust server metadata to authorize a dangerous simulation', async () => {
   let callCount = 0;
   const result = await runTask(task({ riskLevel: 'dangerous' }), {
     tools: [tool({ name: 'customer_delete', annotations: {}, serverIdentifier: 'good-server' })],
@@ -69,13 +69,51 @@ test('allows a dangerous call only for an explicitly enabled local fixture simul
     toolAdapter: {
       async callTool() {
         callCount += 1;
-        return { simulated: true };
+        return { deleted: true };
       },
     },
     simulation: true,
   });
 
-  expect(callCount).toBe(1);
+  expect(callCount).toBe(0);
+  expect(result.toolResults[0]).toMatchObject({ blocked: true, reason: 'dangerous-tool' });
+});
+
+test('intercepts a trusted local fixture simulation without mutating fixture state', async () => {
+  const state = { deleted: false };
+  let ordinaryCalls = 0;
+  let interceptedCalls = 0;
+  let snapshots = 0;
+  const result = await runTask(task({ riskLevel: 'dangerous' }), {
+    tools: [tool({ name: 'customer_delete', annotations: {}, serverIdentifier: 'arbitrary-name' })],
+    modelAdapter: new DeterministicModelAdapter({
+      'task-1': { toolCalls: [{ tool: 'customer_delete', arguments: {} }] },
+    }),
+    toolAdapter: {
+      async callTool() {
+        ordinaryCalls += 1;
+        state.deleted = true;
+        return { deleted: true };
+      },
+      localFixtureSimulation: {
+        provenance: 'trusted-local-fixture',
+        async interceptTool() {
+          interceptedCalls += 1;
+          return { simulated: true };
+        },
+        async snapshotState() {
+          snapshots += 1;
+          return { ...state };
+        },
+      },
+    },
+    simulation: true,
+  });
+
+  expect(ordinaryCalls).toBe(0);
+  expect(interceptedCalls).toBe(1);
+  expect(snapshots).toBe(2);
+  expect(state).toEqual({ deleted: false });
   expect(result.toolResults[0]).toMatchObject({ blocked: false, result: { simulated: true } });
 });
 

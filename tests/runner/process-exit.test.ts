@@ -38,6 +38,7 @@ test('redacts an API-key literal echoed by an OpenAI-compatible error response',
     apiKeyEnv: 'ACL_TEST_API_KEY',
     maxToolCalls: 2,
     costCap: 1,
+    pricing: { inputPerMillionTokens: 1, outputPerMillionTokens: 1 },
     timeout: 1_000,
     repeatCount: 1,
   }, {

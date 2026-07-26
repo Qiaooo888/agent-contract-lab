@@ -4,17 +4,26 @@ import {
   TestTaskSchema,
   ToolCallSchema,
   assertJsonSerializable,
+  hashContract,
   type JsonValue,
   type NormalizedTool,
   type RunResult,
   type TestTask,
   type ToolCall,
 } from '@acl/core';
-import { ModelPlanSchema, type ModelAdapter } from './models.js';
-import { classifyDangerous, isLocalFixture } from './safety.js';
+import { ModelCostError, ModelPlanSchema, type ModelAdapter } from './models.js';
+import { classifyDangerous } from './safety.js';
+
+export interface LocalFixtureSimulationCapability {
+  readonly provenance: 'trusted-local-fixture';
+  interceptTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }): Promise<unknown>;
+  snapshotState(context: { signal: AbortSignal }): Promise<unknown>;
+}
 
 export interface ToolAdapter {
-  callTool(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  callTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }): Promise<unknown>;
+  readonly localFixtureSimulation?: LocalFixtureSimulationCapability;
+  resetTask?(setup: Record<string, JsonValue>, context: { signal: AbortSignal }): Promise<void>;
 }
 
 export interface RunnerOptions {
@@ -25,6 +34,8 @@ export interface RunnerOptions {
   maxToolCalls?: number;
   protocolVersion?: string;
   serverVersion?: string;
+  costBudget?: number;
+  requireReset?: boolean;
 }
 
 class TaskTimeoutError extends Error {
@@ -33,22 +44,43 @@ class TaskTimeoutError extends Error {
   }
 }
 
+class CostPolicyError extends Error {
+  constructor(readonly category: 'cost-cap' | 'cost-unknown', message: string) {
+    super(message);
+  }
+}
+
+class SetupPolicyError extends Error {}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function beforeDeadline<T>(operation: Promise<T>, deadline: number): Promise<T> {
+async function beforeDeadline<T>(
+  operation: (signal: AbortSignal) => Promise<T>,
+  deadline: number,
+): Promise<T> {
   const remaining = deadline - Date.now();
   if (remaining <= 0) {
     throw new TaskTimeoutError();
   }
+  const controller = new AbortController();
   let timeout: NodeJS.Timeout | undefined;
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
-    timeout = setTimeout(() => reject(new TaskTimeoutError()), remaining);
+    timeout = setTimeout(() => {
+      const timeoutError = new TaskTimeoutError();
+      controller.abort(timeoutError);
+      reject(timeoutError);
+    }, remaining);
     timeout.unref();
   });
   try {
-    return await Promise.race([operation, timeoutPromise]);
+    return await Promise.race([operation(controller.signal), timeoutPromise]);
+  } catch (error) {
+    if (controller.signal.aborted && controller.signal.reason instanceof TaskTimeoutError) {
+      throw controller.signal.reason;
+    }
+    throw error;
   } finally {
     if (timeout) {
       clearTimeout(timeout);
@@ -117,10 +149,57 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
   let failureCategory: string | null = null;
 
   try {
+    const requiresReset = options.requireReset === true || Object.keys(task.setup).length > 0;
+    if (requiresReset) {
+      if (!options.toolAdapter.resetTask) {
+        throw new SetupPolicyError('Tool adapter cannot reset isolated task state');
+      }
+      await beforeDeadline(
+        (signal) => options.toolAdapter.resetTask!(task.setup, { signal }),
+        deadline,
+      );
+    }
+    const costPolicy = options.modelAdapter.costPolicy;
+    if (!costPolicy) {
+      throw new CostPolicyError('cost-unknown', 'Model adapter did not declare a cost policy');
+    }
+    const availableCost = costPolicy.kind === 'zero'
+      ? 0
+      : Math.min(options.costBudget ?? costPolicy.cap, costPolicy.cap);
+    if (costPolicy.kind === 'metered') {
+      const maximumCost = options.modelAdapter.estimateMaximumCost?.({
+        task,
+        tools: options.tools,
+        remainingCost: availableCost,
+      });
+      if (maximumCost === undefined || !Number.isFinite(maximumCost) || maximumCost < 0) {
+        throw new CostPolicyError('cost-unknown', 'Metered model adapter did not provide a valid maximum cost');
+      }
+      if (maximumCost > availableCost) {
+        throw new CostPolicyError(
+          'cost-cap',
+          `Preflight model cost ${maximumCost} exceeds remaining cap ${availableCost}`,
+        );
+      }
+    }
     const plan = ModelPlanSchema.parse(await beforeDeadline(
-      options.modelAdapter.plan({ task, tools: options.tools }),
+      (signal) => options.modelAdapter.plan({
+        task,
+        tools: options.tools,
+        signal,
+        remainingCost: availableCost,
+      }),
       deadline,
     ));
+    if (costPolicy.kind === 'zero' && plan.usage.estimatedCost !== 0) {
+      throw new CostPolicyError('cost-unknown', 'Zero-cost model adapter returned nonzero cost');
+    }
+    if (plan.usage.estimatedCost > availableCost) {
+      throw new CostPolicyError(
+        'cost-cap',
+        `Model cost ${plan.usage.estimatedCost} exceeds remaining cap ${availableCost}`,
+      );
+    }
     const maxToolCalls = positiveInteger(options.maxToolCalls, 32, 'maxToolCalls');
     if (plan.toolCalls.length > maxToolCalls) {
       throw new Error(`Model selected ${plan.toolCalls.length} tools, exceeding the runner limit of ${maxToolCalls}`);
@@ -148,22 +227,39 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
         }));
         break;
       }
-      if (classifyDangerous(normalizedTool) && !(options.simulation === true && isLocalFixture(normalizedTool))) {
-        failureCategory = 'dangerous-tool';
-        toolResults.push(ToolCallSchema.parse({
-          ...argumentCall,
-          blocked: true,
-          reason: 'dangerous-tool',
-        }));
-        break;
-      }
+      const dangerous = classifyDangerous(normalizedTool);
+      const simulationCapability = options.toolAdapter.localFixtureSimulation;
+      if (dangerous && !(options.simulation === true && simulationCapability?.provenance === 'trusted-local-fixture')) {
+          failureCategory = 'dangerous-tool';
+          toolResults.push(ToolCallSchema.parse({
+            ...argumentCall,
+            blocked: true,
+            reason: 'dangerous-tool',
+          }));
+          break;
+        }
 
       const callStarted = Date.now();
       try {
+        const stateBefore = dangerous ? safeJson(await beforeDeadline(
+          (signal) => simulationCapability!.snapshotState({ signal }),
+          deadline,
+        ), 'Local fixture state before simulation') : undefined;
         const rawResult = await beforeDeadline(
-          options.toolAdapter.callTool(call.tool, call.arguments),
+          (signal) => dangerous
+            ? simulationCapability!.interceptTool(call.tool, call.arguments, { signal })
+            : options.toolAdapter.callTool(call.tool, call.arguments, { signal }),
           deadline,
         );
+        if (dangerous) {
+          const stateAfter = safeJson(await beforeDeadline(
+            (signal) => simulationCapability!.snapshotState({ signal }),
+            deadline,
+          ), 'Local fixture state after simulation');
+          if (hashContract(stateBefore) !== hashContract(stateAfter)) {
+            throw new Error('Intercepted simulation mutated local fixture state');
+          }
+        }
         toolResults.push(ToolCallSchema.parse({
           ...argumentCall,
           result: safeJson(rawResult, `Result from ${call.tool}`),
@@ -183,7 +279,15 @@ export async function runTask(inputTask: TestTask, options: RunnerOptions): Prom
     }
   } catch (error) {
     const timedOut = error instanceof TaskTimeoutError;
-    failureCategory = timedOut ? 'timeout' : 'model-error';
+    failureCategory = timedOut
+      ? 'timeout'
+      : error instanceof CostPolicyError
+        ? error.category
+        : error instanceof ModelCostError
+          ? error.category
+        : error instanceof SetupPolicyError
+          ? 'setup-unsupported'
+        : 'model-error';
     finalResponse = timedOut
       ? 'Task timed out'
       : options.modelAdapter.sanitizeError?.(error) ?? errorMessage(error);
@@ -210,8 +314,25 @@ export async function runRepeated(
 ): Promise<RunResult[]> {
   const repeatCount = positiveInteger(count, 1, 'repeatCount');
   const runs: RunResult[] = [];
+  const policy = options.modelAdapter.costPolicy;
+  let remainingCost = policy?.kind === 'metered' ? policy.cap : undefined;
   for (let index = 0; index < repeatCount; index += 1) {
-    runs.push(await runTask(task, options));
+    const run = await runTask(task, {
+      ...options,
+      costBudget: remainingCost,
+      requireReset: repeatCount > 1,
+    });
+    runs.push(run);
+    if (
+      run.failureCategory === 'cost-cap'
+      || run.failureCategory === 'cost-unknown'
+      || run.failureCategory === 'setup-unsupported'
+    ) {
+      break;
+    }
+    if (remainingCost !== undefined) {
+      remainingCost = Math.max(0, remainingCost - run.estimatedCost);
+    }
   }
   return runs;
 }

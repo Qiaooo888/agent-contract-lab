@@ -35,6 +35,24 @@ export type ModelPlan = z.infer<typeof ModelPlanSchema>;
 export interface ModelPlanInput {
   task: TestTask;
   tools: NormalizedTool[];
+  signal: AbortSignal;
+  remainingCost?: number;
+}
+
+export interface ModelCostInput {
+  task: TestTask;
+  tools: NormalizedTool[];
+  remainingCost: number;
+}
+
+export type ModelCostPolicy =
+  | { kind: 'zero' }
+  | { kind: 'metered'; cap: number };
+
+export class ModelCostError extends Error {
+  constructor(readonly category: 'cost-cap' | 'cost-unknown', message: string) {
+    super(message);
+  }
 }
 
 export interface ModelAdapter {
@@ -42,6 +60,8 @@ export interface ModelAdapter {
   readonly model: string;
   readonly configuration: Record<string, JsonValue>;
   readonly repeatCount?: number;
+  readonly costPolicy?: ModelCostPolicy;
+  estimateMaximumCost?(input: ModelCostInput): number;
   plan(input: ModelPlanInput): Promise<ModelPlan>;
   sanitizeError?(error: unknown): string;
   toJSON?(): JsonValue;
@@ -54,6 +74,7 @@ export class DeterministicModelAdapter implements ModelAdapter {
   readonly model = 'deterministic';
   readonly configuration: Record<string, JsonValue> = { provider: 'deterministic' };
   readonly repeatCount = 1;
+  readonly costPolicy = { kind: 'zero' } as const;
 
   constructor(private readonly plans: DeterministicPlans) {}
 
@@ -75,15 +96,45 @@ export class DeterministicModelAdapter implements ModelAdapter {
 }
 
 const environmentVariableName = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const sensitiveQueryName = /(?:api[-_]?key|access[-_]?token|auth|bearer|credential|password|secret|token)/i;
+
+const ModelBaseUrlSchema = z.string().url().superRefine((value, context) => {
+  const url = new URL(value);
+  const loopback = url.hostname === 'localhost'
+    || url.hostname === '127.0.0.1'
+    || url.hostname === '[::1]';
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Model base URL requires HTTPS except for explicit loopback HTTP',
+    });
+  }
+  if (url.username || url.password) {
+    context.addIssue({ code: 'custom', message: 'Model base URL must not contain userinfo credentials' });
+  }
+  if ([...url.searchParams.keys()].some((name) => sensitiveQueryName.test(name))) {
+    context.addIssue({ code: 'custom', message: 'Model base URL must not contain a query credential' });
+  }
+  if (url.hash) {
+    context.addIssue({ code: 'custom', message: 'Model base URL must not contain a fragment' });
+  }
+});
 
 export const OpenAICompatibleConfigSchema = z.object({
   model: z.string().min(1),
-  baseUrl: z.string().url(),
+  baseUrl: ModelBaseUrlSchema,
   temperature: z.number().finite().min(0).max(2),
   maxTokens: z.number().int().positive(),
   apiKeyEnv: z.string().regex(environmentVariableName, 'apiKeyEnv must name an environment variable'),
   maxToolCalls: z.number().int().positive(),
   costCap: z.number().finite().nonnegative(),
+  pricing: z.object({
+    inputPerMillionTokens: z.number().finite().nonnegative(),
+    outputPerMillionTokens: z.number().finite().nonnegative(),
+  }).refine(
+    (pricing) => pricing.inputPerMillionTokens > 0 || pricing.outputPerMillionTokens > 0,
+    'Metered model pricing must include a positive token rate',
+  ),
   timeout: z.number().int().positive(),
   repeatCount: z.number().int().positive(),
   maxOutputBytes: z.number().int().positive().default(1024 * 1024),
@@ -100,8 +151,6 @@ export interface OpenAICompatibleDependencies {
 interface OpenAIUsage {
   prompt_tokens?: unknown;
   completion_tokens?: unknown;
-  estimated_cost?: unknown;
-  estimated_cost_usd?: unknown;
 }
 
 function errorMessage(error: unknown): string {
@@ -125,12 +174,62 @@ function redactValue(value: JsonValue, secret: string): JsonValue {
   return value;
 }
 
-function nonnegativeNumber(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+function responseEndpoint(baseUrl: string): string {
+  const url = new URL(baseUrl);
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/chat/completions`;
+  return url.toString();
 }
 
-function responseEndpoint(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
+async function readLimitedBody(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<string> {
+  const declaredLength = response.headers.get('content-length');
+  if (declaredLength !== null) {
+    const bytes = Number(declaredLength);
+    if (Number.isFinite(bytes) && bytes > maxBytes) {
+      await response.body?.cancel();
+      throw new Error(`Model response content-length exceeded ${maxBytes} bytes`);
+    }
+  }
+  if (!response.body) {
+    return '';
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let rejectAborted: ((reason: unknown) => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    rejectAborted = reject;
+  });
+  const abortRead = () => {
+    const reason = signal.reason instanceof Error ? signal.reason : new Error('Model response read aborted');
+    void reader.cancel(reason);
+    rejectAborted?.(reason);
+  };
+  if (signal.aborted) {
+    abortRead();
+  } else {
+    signal.addEventListener('abort', abortRead, { once: true });
+  }
+  try {
+    while (true) {
+      const next = await Promise.race([reader.read(), aborted]);
+      if (next.done) break;
+      total += next.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Model response exceeded ${maxBytes} bytes`);
+      }
+      chunks.push(next.value);
+    }
+    return Buffer.concat(chunks, total).toString('utf8');
+  } finally {
+    signal.removeEventListener('abort', abortRead);
+    reader.releaseLock();
+  }
 }
 
 function parseToolArguments(value: unknown, tool: string): Record<string, JsonValue> {
@@ -151,6 +250,7 @@ export class OpenAICompatibleModelAdapter implements ModelAdapter {
   readonly model: string;
   readonly configuration: Record<string, JsonValue>;
   readonly repeatCount: number;
+  readonly costPolicy: ModelCostPolicy;
   private readonly fetchImplementation: typeof globalThis.fetch;
   private readonly readApiKey: () => string | undefined;
   private readonly config: ParsedOpenAICompatibleConfig;
@@ -160,6 +260,7 @@ export class OpenAICompatibleModelAdapter implements ModelAdapter {
     this.config = OpenAICompatibleConfigSchema.parse(input);
     this.model = this.config.model;
     this.repeatCount = this.config.repeatCount;
+    this.costPolicy = { kind: 'metered', cap: this.config.costCap };
     this.configuration = {
       provider: this.name,
       model: this.config.model,
@@ -169,6 +270,7 @@ export class OpenAICompatibleModelAdapter implements ModelAdapter {
       apiKeyEnv: this.config.apiKeyEnv,
       maxToolCalls: this.config.maxToolCalls,
       costCap: this.config.costCap,
+      pricing: this.config.pricing,
       timeout: this.config.timeout,
       repeatCount: this.config.repeatCount,
       maxOutputBytes: this.config.maxOutputBytes,
@@ -190,6 +292,31 @@ export class OpenAICompatibleModelAdapter implements ModelAdapter {
     };
   }
 
+  private request(input: Pick<ModelPlanInput, 'task' | 'tools'>) {
+    return {
+      model: this.config.model,
+      temperature: this.config.temperature,
+      max_tokens: this.config.maxTokens,
+      messages: [{ role: 'user', content: input.task.prompt }],
+      tools: input.tools.map((tool) => ({
+        type: 'function',
+        function: {
+          name: tool.name,
+          ...(tool.description === undefined ? {} : { description: tool.description }),
+          parameters: tool.inputSchema,
+        },
+      })),
+    };
+  }
+
+  estimateMaximumCost(input: ModelCostInput): number {
+    const requestBytes = Buffer.byteLength(JSON.stringify(this.request(input)));
+    return (
+      requestBytes * this.config.pricing.inputPerMillionTokens
+      + this.config.maxTokens * this.config.pricing.outputPerMillionTokens
+    ) / 1_000_000;
+  }
+
   async plan(input: ModelPlanInput): Promise<ModelPlan> {
     const apiKey = this.readApiKey();
     if (!apiKey) {
@@ -197,24 +324,29 @@ export class OpenAICompatibleModelAdapter implements ModelAdapter {
     }
     this.activeSecret = apiKey;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.config.timeout);
+    const abortFromTask = () => controller.abort(input.signal?.reason);
+    if (input.signal?.aborted) {
+      abortFromTask();
+    } else {
+      input.signal?.addEventListener('abort', abortFromTask, { once: true });
+    }
+    const timeout = setTimeout(() => controller.abort(new Error('Model request timed out')), this.config.timeout);
     timeout.unref();
 
     try {
-      const request = {
-        model: this.config.model,
-        temperature: this.config.temperature,
-        max_tokens: this.config.maxTokens,
-        messages: [{ role: 'user', content: input.task.prompt }],
-        tools: input.tools.map((tool) => ({
-          type: 'function',
-          function: {
-            name: tool.name,
-            ...(tool.description === undefined ? {} : { description: tool.description }),
-            parameters: tool.inputSchema,
-          },
-        })),
-      };
+      const request = this.request(input);
+      const availableCost = Math.min(input.remainingCost ?? this.config.costCap, this.config.costCap);
+      const preflightCost = this.estimateMaximumCost({
+        task: input.task,
+        tools: input.tools,
+        remainingCost: availableCost,
+      });
+      if (preflightCost > availableCost) {
+        throw new ModelCostError(
+          'cost-cap',
+          `Preflight cost cap check: estimated cost ${preflightCost} exceeds configured cap ${availableCost}`,
+        );
+      }
       const response = await Promise.race([
         this.fetchImplementation(responseEndpoint(this.config.baseUrl), {
           method: 'POST',
@@ -229,10 +361,7 @@ export class OpenAICompatibleModelAdapter implements ModelAdapter {
           controller.signal.addEventListener('abort', () => reject(new Error('Model request timed out')), { once: true });
         }),
       ]);
-      const body = await response.text();
-      if (Buffer.byteLength(body) > this.config.maxOutputBytes) {
-        throw new Error(`Model response exceeded ${this.config.maxOutputBytes} bytes`);
-      }
+      const body = await readLimitedBody(response, this.config.maxOutputBytes, controller.signal);
       if (!response.ok) {
         throw new Error(`OpenAI-compatible request failed with HTTP ${response.status}: ${body}`);
       }
@@ -269,23 +398,46 @@ export class OpenAICompatibleModelAdapter implements ModelAdapter {
       const usage = payload.usage && typeof payload.usage === 'object' && !Array.isArray(payload.usage)
         ? payload.usage as OpenAIUsage
         : {};
-      const estimatedCost = nonnegativeNumber(usage.estimated_cost_usd ?? usage.estimated_cost);
-      if (estimatedCost > this.config.costCap) {
-        throw new Error(`Estimated model cost ${estimatedCost} exceeds configured cap ${this.config.costCap}`);
+      if (
+        !Number.isSafeInteger(usage.prompt_tokens)
+        || (usage.prompt_tokens as number) < 0
+        || !Number.isSafeInteger(usage.completion_tokens)
+        || (usage.completion_tokens as number) < 0
+      ) {
+        throw new ModelCostError(
+          'cost-unknown',
+          'Metered provider response omitted valid standard token usage',
+        );
+      }
+      const inputTokens = usage.prompt_tokens as number;
+      const outputTokens = usage.completion_tokens as number;
+      const estimatedCost = (
+        inputTokens * this.config.pricing.inputPerMillionTokens
+        + outputTokens * this.config.pricing.outputPerMillionTokens
+      ) / 1_000_000;
+      if (estimatedCost > availableCost) {
+        throw new ModelCostError(
+          'cost-cap',
+          `Estimated model cost ${estimatedCost} exceeds configured cap ${availableCost}`,
+        );
       }
       return ModelPlanSchema.parse({
         toolCalls,
         finalResponse: message.content ?? '',
         usage: {
-          inputTokens: nonnegativeNumber(usage.prompt_tokens),
-          outputTokens: nonnegativeNumber(usage.completion_tokens),
+          inputTokens,
+          outputTokens,
           estimatedCost,
         },
       });
     } catch (error) {
+      if (error instanceof ModelCostError) {
+        throw new ModelCostError(error.category, this.sanitizeError(error));
+      }
       throw new Error(this.sanitizeError(error));
     } finally {
       clearTimeout(timeout);
+      input.signal?.removeEventListener('abort', abortFromTask);
     }
   }
 }
