@@ -164,16 +164,26 @@ function parseThresholds(value: unknown): RegressionThresholds {
   }
 }
 
+function looksLikeBaselineArtifact(value: unknown): value is Record<string, unknown> {
+  if (!plainObject(value) || !('runs' in value)) return false;
+  return [
+    'schemaVersion',
+    'name',
+    'createdAt',
+    'fingerprint',
+    'taskSetHash',
+    'contractHash',
+    'model',
+  ].some((field) => field in value);
+}
+
 export async function loadRuns(path: string): Promise<LoadedRuns> {
   const input = await readJson(path, 'run artifact');
   let rawRuns: unknown;
   let rawThresholds: unknown;
   if (Array.isArray(input)) {
     rawRuns = input;
-  } else if (
-    plainObject(input)
-    && ('fingerprint' in input || 'taskSetHash' in input || 'contractHash' in input)
-  ) {
+  } else if (looksLikeBaselineArtifact(input)) {
     const parsed = BaselineArtifactSchema.safeParse(input);
     if (!parsed.success) {
       throw new ValidationError(`Invalid baseline artifact: ${validationDetail(parsed.error)}`);

@@ -53,7 +53,7 @@ CLI arguments were unchanged.
 | `pnpm.cmd typecheck` | Exit 0 |
 | `pnpm.cmd build` | Exit 0; completed the no-emit TypeScript project check |
 | `pnpm.cmd build:cli` | Exit 0; emitted `apps/cli/dist/index.js` (reported as 2.9 MB by esbuild) |
-| `pnpm.cmd test` | Exit 0; 33 test files and 340 tests passed, zero failures |
+| `pnpm.cmd test` | Exit 0; 33 test files and 341 tests passed, zero failures |
 | `node apps/cli/dist/index.js --help` | Exit 0; listed all six commands and the four documented exit codes |
 | `pnpm.cmd exec acl init fixtures/good-server/stdio.json --output .` | Exit 0; created `acl.config.json`, `.env.example`, and `acl.catalog.json` in an initially empty target set |
 | `pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json --fail-on high` | Exit 0; one medium finding and no high finding |
@@ -78,7 +78,8 @@ test ended at 5.037 and 5.028 seconds. The test passed alone, and its legitimate
 integration budget was scoped to 30 seconds. A bounded-worker run then passed
 33/321, and the earlier fresh default run passed 33/321 with the package smoke
 taking 5.884 seconds. The final release-foundation fix run recorded above
-passed the expanded 33-file, 340-test suite, including the same package smoke.
+passed the expanded 33-file, 341-test suite, including the same package smoke
+and the final baseline-integrity downgrade regression.
 
 The generated run, baseline, comparison, and JSON report all parsed as valid
 JSON, and an acceptance scan found no Bearer, `sk-`, API-key, password, or

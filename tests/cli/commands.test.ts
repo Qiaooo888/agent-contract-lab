@@ -720,6 +720,25 @@ describe('acl commands', () => {
     expect(result.stderr).toMatch(/fingerprint/i);
   });
 
+  test('compare rejects a baseline-shaped envelope with all integrity fields removed', async () => {
+    const directory = await temporaryDirectory();
+    const baseline = await writeJson(directory, 'baseline-without-integrity.json', {
+      schemaVersion: 1,
+      name: 'integrity-baseline',
+      createdAt: '2026-07-26T00:00:00.000Z',
+      model: { provider: 'deterministic' },
+      thresholds: {},
+      runs: [run()],
+    });
+    const current = await writeJson(directory, 'current.json', [run()]);
+
+    const result = await runCli(['compare', baseline, current]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toMatch(/invalid baseline artifact/i);
+    expect(result.stderr).toMatch(/fingerprint|taskSetHash|contractHash/i);
+  });
+
   test('inspect and compare can persist JSON while emitting Markdown from one command', async () => {
     const directory = await temporaryDirectory();
     const inspectionPath = join(directory, 'inspection.json');

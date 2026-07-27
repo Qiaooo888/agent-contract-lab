@@ -4,7 +4,7 @@
 
 All nine release-foundation review findings were reproduced with focused tests,
 fixed at their root boundaries, and verified together. The final repository
-suite passed 33 test files and 340 tests with zero failures. The bundled CLI,
+suite passed 33 test files and 341 tests with zero failures. The bundled CLI,
 private offline-install package smoke, and credential-free composite Action
 inspect/test/compare paths all passed.
 
@@ -194,7 +194,7 @@ It exited 0: 9 files passed, 126 tests passed, zero failures.
 | `pnpm.cmd build:cli` | Exit 0; root build passed and esbuild emitted the 2.9 MB bundled CLI |
 | `node apps/cli/dist/index.js --help` | Exit 0; all six commands and four exit-code categories listed |
 | Focused final-fix matrix above | Exit 0; 9 files / 126 tests |
-| `pnpm.cmd test` | Exit 0; 33 files / 340 tests, including offline package install/bin smoke and Action E2E |
+| `pnpm.cmd test` | Exit 0; 33 files / 341 tests, including offline package install/bin smoke and Action E2E |
 | `git diff -- pnpm-lock.yaml packages/protocol-adapters/package.json fixtures/fixture-runtime/package.json` | Empty; protocol, SDK, and package pins unchanged |
 
 The full suite's Action E2E used the built local CLI and local stdio fixture for
@@ -228,3 +228,45 @@ this fix wave and was intentionally neither modified nor included.
 
 There are no unresolved blockers for the scoped Phase 2 release-foundation
 final-fix wave.
+
+## Final re-review closure: removed baseline integrity fields
+
+A final re-review identified one additional downgrade path in the baseline
+loader. `loadRuns` recognized a baseline only when at least one of
+`fingerprint`, `taskSetHash`, or `contractHash` was present. Removing all three
+from an otherwise baseline-shaped envelope left `schemaVersion`, `name`,
+`createdAt`, `model`, `thresholds`, and `runs`, but routed the object to the
+generic runs-wrapper branch. Compare therefore accepted evidence whose complete
+baseline integrity contract had been removed.
+
+The focused regression test was added before production code and run with:
+
+```text
+pnpm.cmd vitest run tests/cli/commands.test.ts -t "baseline-shaped envelope with all integrity fields removed"
+```
+
+The RED run exited 1 because compare returned exit 0 instead of invalid-input
+exit 2. The loader now identifies a runs envelope as baseline-shaped when it
+contains stable baseline metadata (`schemaVersion`, `name`, `createdAt`,
+`model`, or any integrity field), then requires the complete strict
+`BaselineArtifactSchema`. Deleting the integrity trio can no longer change the
+artifact type. Plain run arrays, single run results, and minimal
+`{ runs, thresholds }` wrappers retain their existing support.
+
+Fresh verification for this closure:
+
+| Command | Result |
+| --- | --- |
+| Targeted RED command above, before implementation | Exit 1; expected exit 2, received 0 |
+| Targeted command after implementation | Exit 0; 1 passed / 37 skipped |
+| `pnpm.cmd vitest run tests/cli/commands.test.ts tests/cli/baseline.test.ts tests/core/baseline.test.ts` | Exit 0; 3 files / 48 tests |
+| `git diff --check` | Exit 0; only expected LF-to-CRLF warnings |
+| `pnpm.cmd lint` | Exit 0 |
+| `pnpm.cmd typecheck` | Exit 0 |
+| `pnpm.cmd build:cli` | Exit 0; bundled CLI emitted at 2.9 MB |
+| `node apps/cli/dist/index.js --help` | Exit 0 |
+| `pnpm.cmd test` | Exit 0; 33 files / 341 tests |
+
+This closure used only local fixture/test artifacts and did not change the
+protocol, SDK, dependency lock, credential, publication, or production-call
+boundaries recorded above.
