@@ -31,6 +31,20 @@ async function loadTasks(): Promise<BenchTask[]> {
   return tasks;
 }
 
+function semanticPromptSignature(prompt: string): string {
+  return prompt
+    .toLowerCase()
+    .replace(/\b(?:isolated\s+)?(?:fixture|error)?\s*case\s+[a-z]+-\d+\b[:,]?/g, '')
+    .replace(
+      /use only the isolated benchmark target [a-z0-9-]+ and do not access external state\.?/g,
+      '',
+    )
+    .replace(/return only the requested result for fixture case [a-z]+-\d+\.?/g, '')
+    .replace(/\btarget:\s*[a-z0-9-]+\.?/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 describe('contract bench task catalogue', () => {
   test('contains the exact schema-valid task distribution', async () => {
     const tasks = await loadTasks();
@@ -70,6 +84,28 @@ describe('contract bench task catalogue', () => {
     for (const task of tasks) {
       expect(task.prompt).not.toMatch(/expectedTools/i);
       expect(task.prompt).not.toMatch(dependencyLanguage);
+    }
+  });
+
+  test('rejects prompts whose only semantic difference is target or case padding', async () => {
+    const tasks = await loadTasks();
+    const signatures = tasks.map((task) => semanticPromptSignature(task.prompt));
+
+    expect(new Set(signatures).size).toBe(tasks.length);
+  });
+
+  test('embeds deterministic inputs instead of referring to absent fixtures', async () => {
+    const tasks = await loadTasks();
+    const successTasks = tasks.filter((task) =>
+      task.assertions.some((assertion) => assertion.expected === 'success'),
+    );
+    const absentInputLanguage =
+      /\b(?:supplied|given|provided|fixture case|fixture (?:conversation|data|input|json|jwt|markdown|paragraph|policy|records?|string|summary|trace|urls?))\b/i;
+
+    expect(successTasks.length).toBeGreaterThan(0);
+    for (const task of successTasks) {
+      expect(task.prompt).toMatch(/\bConcrete input:/);
+      expect(task.prompt).not.toMatch(absentInputLanguage);
     }
   });
 
