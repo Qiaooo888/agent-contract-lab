@@ -1,0 +1,206 @@
+name: Agent Contract Lab
+description: Inspect, test, or compare MCP contract evidence through the compiled ACL CLI.
+
+inputs:
+  mode:
+    required: false
+    default: inspect
+    description: inspect, test, or compare
+  config:
+    required: false
+    default: acl.config.json
+    description: Caller-workspace server config for inspect or ACL project config for test
+  suite:
+    required: false
+    default: ''
+    description: Optional caller-workspace task suite override for test mode
+  baseline:
+    required: false
+    default: ''
+    description: Caller-workspace redacted baseline artifact for compare mode
+  current:
+    required: false
+    default: ''
+    description: Caller-workspace redacted current artifact for compare mode
+  safety-mode:
+    required: false
+    default: dry-run
+    description: dry-run, mock, sandbox, or deny; require-confirmation is rejected
+  static-only:
+    required: false
+    default: 'false'
+    description: Run inspection only; no server credential is required
+  fail-on:
+    required: false
+    default: high
+    description: Inspection severity that returns exit 1; high, medium, low, info, or none
+
+outputs:
+  exit-code:
+    description: Underlying ACL mode exit code
+    value: ${{ steps.run.outputs.exit-code }}
+  report-path:
+    description: Caller-workspace path to the generated Markdown report
+    value: ${{ steps.run.outputs.report-path }}
+  artifact-path:
+    description: Caller-workspace path to the redacted JSON artifact
+    value: ${{ steps.run.outputs.artifact-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build and run Agent Contract Lab
+      id: run
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        CALLER_WORKSPACE: ${{ github.workspace }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_SUITE: ${{ inputs.suite }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_CURRENT: ${{ inputs.current }}
+        INPUT_SAFETY_MODE: ${{ inputs.safety-mode }}
+        INPUT_STATIC_ONLY: ${{ inputs.static-only }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -uo pipefail
+
+        fail_input() {
+          echo "agent-contract-lab: $1" >&2
+          exit 2
+        }
+
+        resolve_caller_path() {
+          node -e '
+            const path = require("node:path");
+            const workspace = path.resolve(process.argv[1]);
+            const candidate = path.resolve(workspace, process.argv[2]);
+            if (candidate !== workspace && !candidate.startsWith(workspace + path.sep)) {
+              process.stderr.write(`Path escapes github.workspace: ${process.argv[2]}\n`);
+              process.exit(2);
+            }
+            process.stdout.write(candidate);
+          ' "$CALLER_WORKSPACE" "$1"
+        }
+
+        case "$INPUT_MODE" in
+          inspect|test|compare) ;;
+          *) fail_input "mode must be inspect, test, or compare" ;;
+        esac
+
+        case "$INPUT_SAFETY_MODE" in
+          dry-run|mock|sandbox|deny) ;;
+          require-confirmation)
+            fail_input "require-confirmation is rejected in automation"
+            ;;
+          *) fail_input "safety-mode must be dry-run, mock, sandbox, or deny" ;;
+        esac
+
+        case "$INPUT_STATIC_ONLY" in
+          true|false) ;;
+          *) fail_input "static-only must be true or false" ;;
+        esac
+        if [[ "$INPUT_STATIC_ONLY" == "true" && "$INPUT_MODE" != "inspect" ]]; then
+          fail_input "static-only requires mode=inspect"
+        fi
+
+        case "$INPUT_FAIL_ON" in
+          high|medium|low|info|none) ;;
+          *) fail_input "fail-on must be high, medium, low, info, or none" ;;
+        esac
+
+        ACTION_ROOT="$(cd "$ACTION_PATH/../../.." && pwd)"
+        if ! (
+          cd "$ACTION_ROOT" &&
+          corepack pnpm install --frozen-lockfile &&
+          corepack pnpm build:cli
+        ); then
+          echo "agent-contract-lab: could not install and build the checked-out Action source" >&2
+          exit 3
+        fi
+
+        OUTPUT_DIRECTORY="$CALLER_WORKSPACE/artifacts/agent-contract-lab"
+        mkdir -p "$OUTPUT_DIRECTORY"
+        report_path="$OUTPUT_DIRECTORY/report.md"
+        artifact_path=''
+        cli_exit=2
+
+        cd "$CALLER_WORKSPACE"
+        case "$INPUT_MODE" in
+          inspect)
+            config_path="$(resolve_caller_path "$INPUT_CONFIG")" || exit $?
+            artifact_path="$OUTPUT_DIRECTORY/inspection.json"
+            node "$ACTION_ROOT/apps/cli/dist/index.js" inspect "$config_path" \
+              --format json --fail-on "$INPUT_FAIL_ON" > "$artifact_path"
+            cli_exit=$?
+            node "$ACTION_ROOT/apps/cli/dist/index.js" inspect "$config_path" \
+              --format markdown --fail-on none > "$report_path"
+            ;;
+          test)
+            config_path="$(resolve_caller_path "$INPUT_CONFIG")" || exit $?
+            configured_safety="$(
+              node -e '
+                const fs = require("node:fs");
+                const config = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+                process.stdout.write(config.safety?.mode ?? "dry-run");
+              ' "$config_path"
+            )" || fail_input "config must be readable JSON"
+            if [[ "$configured_safety" != "$INPUT_SAFETY_MODE" ]]; then
+              fail_input "safety-mode must match config safety.mode"
+            fi
+            command=(test --config "$config_path" --automation)
+            if [[ -n "$INPUT_SUITE" ]]; then
+              suite_path="$(resolve_caller_path "$INPUT_SUITE")" || exit $?
+              command+=(--suite "$suite_path")
+            fi
+            node "$ACTION_ROOT/apps/cli/dist/index.js" "${command[@]}"
+            cli_exit=$?
+            candidate="$CALLER_WORKSPACE/artifacts/latest-run.json"
+            if [[ -f "$candidate" ]]; then
+              artifact_path="$candidate"
+              node "$ACTION_ROOT/apps/cli/dist/index.js" report "$artifact_path" \
+                --format markdown > "$report_path"
+            fi
+            ;;
+          compare)
+            [[ -n "$INPUT_BASELINE" ]] || fail_input "baseline is required for compare mode"
+            [[ -n "$INPUT_CURRENT" ]] || fail_input "current is required for compare mode"
+            baseline_path="$(resolve_caller_path "$INPUT_BASELINE")" || exit $?
+            current_path="$(resolve_caller_path "$INPUT_CURRENT")" || exit $?
+            artifact_path="$OUTPUT_DIRECTORY/comparison.json"
+            node "$ACTION_ROOT/apps/cli/dist/index.js" compare \
+              "$baseline_path" "$current_path" > "$artifact_path"
+            cli_exit=$?
+            node "$ACTION_ROOT/apps/cli/dist/index.js" report "$current_path" \
+              --format markdown > "$report_path"
+            ;;
+        esac
+
+        if [[ ! -s "$artifact_path" ]]; then
+          artifact_path=''
+        fi
+        if [[ ! -s "$report_path" ]]; then
+          {
+            echo "# Agent Contract Lab"
+            echo
+            echo "No Markdown report was produced."
+          } > "$report_path"
+        fi
+
+        {
+          echo "# Agent Contract Lab"
+          echo
+          echo "- Mode: \`$INPUT_MODE\`"
+          echo "- Exit code: \`$cli_exit\`"
+          echo
+          cat "$report_path"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        {
+          echo "exit-code=$cli_exit"
+          echo "report-path=$report_path"
+          echo "artifact-path=$artifact_path"
+        } >> "$GITHUB_OUTPUT"
+
+        exit "$cli_exit"

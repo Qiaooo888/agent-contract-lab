@@ -1,0 +1,37 @@
+name: Agent Contract Lab example
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  agent-contract-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: 'false'
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Inspect the credential-free good fixture
+        id: acl
+        uses: ./.github/actions/agent-contract-lab
+        with:
+          mode: inspect
+          config: fixtures/good-server/stdio.json
+          safety-mode: dry-run
+          static-only: 'true'
+          fail-on: high
+      - name: Upload redacted inspection evidence
+        if: always() && steps.acl.outputs.artifact-path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-contract-lab-inspection
+          path: ${{ steps.acl.outputs.artifact-path }}
+          if-no-files-found: error

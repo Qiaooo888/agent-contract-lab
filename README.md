@@ -58,6 +58,18 @@ pnpm exec acl --help
 pnpm exec acl inspect fixtures/good-server/stdio.json
 ```
 
+## GitHub Action
+
+The repository includes a reusable, credential-safe composite Action for
+static inspection, benchmark tests, and artifact comparison. It writes a
+GitHub Step Summary and exposes a redacted artifact path suitable for
+`actions/upload-artifact`. The checked-in example runs the local good fixture
+in no-key `static-only` mode.
+
+See [.github/actions/agent-contract-lab/README.md](.github/actions/agent-contract-lab/README.md)
+for inputs, outputs, least-privilege and fork guidance, safety constraints,
+and release versioning.
+
 ## CLI workflow
 
 Run the CLI through the workspace script:
