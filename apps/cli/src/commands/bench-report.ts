@@ -138,6 +138,7 @@ const ModelBatchSchema = z.strictObject({
     provider: z.literal('qwen'),
     model: z.literal('qwen3.7-plus'),
     baseUrl: z.string().url().refine((value) => new URL(value).protocol === 'https:'),
+    maxOutputTokens: z.number().int().positive(),
     credentialSource: z.literal('environment-only'),
     endpointPolicy: z.enum(['operator-authorized-local-benchmark-exception', 'standard-https-endpoint']),
     pricing: z.strictObject({
@@ -375,7 +376,13 @@ async function validateAdjudicationEvidence(
       );
     }
     if (adjudication.evidence.type === 'emitted-finding') {
-      const supported = evidence.findings.some((finding) => finding.findingId === adjudication.findingId);
+      const [expectedTool, expectedRuleId] = adjudication.findingId.split(':');
+      const supported = evidence.findings.some((finding) => (
+        finding.findingId === adjudication.findingId
+        && finding.tool === expectedTool
+        && finding.ruleId === expectedRuleId
+        && server.profileScope?.toolNames.includes(finding.tool) === true
+      ));
       if (!supported) {
         throw new ValidationError(
           `Unsupported emitted finding ${JSON.stringify(adjudication.findingId)} for adjudication ${JSON.stringify(adjudication.id)}`,
@@ -602,6 +609,35 @@ function validateModelBatchCoherence(
     )
   ) {
     throw new Error('complete calibration artifact is truncated');
+  }
+  if (complete) {
+    const limits = modelBatch.batch.limits;
+    const aggregateOverCap = modelBatch.batch.usage.requests > limits.maxRequests
+      || modelBatch.batch.usage.toolCalls > limits.maxToolCalls
+      || modelBatch.batch.usage.responseBytes > limits.maxResponseBytes
+      || (
+        modelBatch.batch.usage.costUsd > limits.maxCostUsd
+        && !approximatelyEqual(modelBatch.batch.usage.costUsd, limits.maxCostUsd)
+      );
+    const elapsedMs = Date.parse(modelBatch.batch.finishedAt) - Date.parse(modelBatch.batch.startedAt);
+    if (aggregateOverCap || elapsedMs > limits.maxWallClockMs) {
+      throw new Error('complete calibration usage exceeds declared batch limits');
+    }
+
+    const calibration = modelBatch.model.calibration;
+    const invalidAcceptedRun = modelBatch.runs.some((run) => (
+      run.inputTokens > calibration.maxInputTokensPerRequest
+      || run.outputTokens > modelBatch.model.maxOutputTokens
+      || run.toolCalls > Math.min(calibration.maxToolCallsPerRequest, limits.maxToolCalls)
+      || run.responseBytes > Math.min(calibration.maxResponseBytesPerRequest, limits.maxResponseBytes)
+      || (
+        run.costUsd > limits.maxCostUsd
+        && !approximatelyEqual(run.costUsd, limits.maxCostUsd)
+      )
+    ));
+    if (invalidAcceptedRun) {
+      throw new Error('complete calibration contains an accepted run above declared request limits');
+    }
   }
 }
 

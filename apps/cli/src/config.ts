@@ -94,6 +94,7 @@ export interface BenchModelSummary {
   readonly provider: 'qwen';
   readonly model: 'qwen3.7-plus';
   readonly baseUrl: string;
+  readonly maxOutputTokens: number;
   readonly credentialSource: 'environment-only';
   readonly endpointPolicy: 'operator-authorized-local-benchmark-exception' | 'standard-https-endpoint';
   readonly pricing: BenchModelConfig['pricing'];
@@ -108,6 +109,7 @@ export function benchModelSummary(config: BenchModelConfig): BenchModelSummary {
     provider: parsed.provider,
     model: parsed.model,
     baseUrl: parsed.baseUrl,
+    maxOutputTokens: parsed.maxOutputTokens,
     credentialSource: 'environment-only',
     endpointPolicy: endpoint.hostname === 'coding.dashscope.aliyuncs.com'
       ? 'operator-authorized-local-benchmark-exception'

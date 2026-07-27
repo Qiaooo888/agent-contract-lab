@@ -127,6 +127,7 @@ describe('controlled Qwen benchmark model configuration', () => {
     expect(summary).toMatchObject({
       provider: 'qwen',
       model: 'qwen3.7-plus',
+      maxOutputTokens: 100,
       credentialSource: 'environment-only',
       endpointPolicy: 'operator-authorized-local-benchmark-exception',
     });

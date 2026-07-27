@@ -113,6 +113,7 @@ function completeModelBatch(secret: string): Record<string, unknown> {
       provider: 'qwen',
       model: 'qwen3.7-plus',
       baseUrl: 'https://coding.dashscope.aliyuncs.com/v1',
+      maxOutputTokens: 1_024,
       credentialSource: 'environment-only',
       endpointPolicy: 'operator-authorized-local-benchmark-exception',
       pricing: {
@@ -185,7 +186,7 @@ async function writeReportInputs(directory: string): Promise<{
     sourceRevision: '122099884818db3810fa4022d33beaaf49a86ea8',
     contractHash: 'sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63',
     findings: decisions.slice(0, -1).map((_decision, index) => ({
-      findingId: `finding-decision-${index}`,
+      findingId: `invoice_send:test-rule-${index}`,
       tool: 'invoice_send',
       ruleId: `test-rule-${index}`,
     })),
@@ -226,12 +227,12 @@ async function writeReportInputs(directory: string): Promise<{
             type: 'emitted-finding',
             path: 'local-inspection-evidence.json',
             sha256: evidenceHash,
-            findingId: `finding-decision-${index}`,
+            findingId: `invoice_send:test-rule-${index}`,
           },
       ),
-      ...(decision === 'false-negative'
-        ? { findingId: 'invoice_send:destructive-hint-dry-run-conflict' }
-        : {}),
+      findingId: decision === 'false-negative'
+        ? 'invoice_send:destructive-hint-dry-run-conflict'
+        : `invoice_send:test-rule-${index}`,
     })),
   })}\n`, 'utf8');
   await writeFile(budgetPath, `${JSON.stringify([
@@ -245,6 +246,38 @@ async function writeReportInputs(directory: string): Promise<{
     },
   ])}\n`, 'utf8');
   return { adjudicationsPath, budgetPath };
+}
+
+interface InspectionEvidenceFixture {
+  targetIds: string[];
+  findings: Array<{ findingId: string; tool: string; ruleId: string }>;
+}
+
+interface AdjudicationFileFixture {
+  adjudications: Array<{
+    serverId: string;
+    evidence: EvidenceReference;
+  }>;
+}
+
+async function rewriteInspectionEvidence(
+  directory: string,
+  adjudicationsPath: string,
+  mutate: (
+    evidence: InspectionEvidenceFixture,
+    adjudications: AdjudicationFileFixture['adjudications'],
+  ) => void,
+): Promise<void> {
+  const evidencePath = join(directory, 'local-inspection-evidence.json');
+  const evidence = JSON.parse(await readFile(evidencePath, 'utf8')) as InspectionEvidenceFixture;
+  const adjudicationFile = JSON.parse(
+    await readFile(adjudicationsPath, 'utf8'),
+  ) as AdjudicationFileFixture;
+  mutate(evidence, adjudicationFile.adjudications);
+  const evidenceHash = `sha256:${createHash('sha256').update(JSON.stringify(evidence)).digest('hex')}`;
+  for (const decision of adjudicationFile.adjudications) decision.evidence.sha256 = evidenceHash;
+  await writeFile(evidencePath, `${JSON.stringify(evidence)}\n`, 'utf8');
+  await writeFile(adjudicationsPath, `${JSON.stringify(adjudicationFile)}\n`, 'utf8');
 }
 
 describe('contract bench aggregate report', () => {
@@ -474,6 +507,46 @@ describe('contract bench aggregate report', () => {
     }
   });
 
+  test.each([
+    ['tool identity', (finding: InspectionEvidenceFixture['findings'][number]) => {
+      finding.tool = 'customer_lookup';
+    }],
+    ['rule identity', (finding: InspectionEvidenceFixture['findings'][number]) => {
+      finding.ruleId = 'different-rule';
+    }],
+  ] as const)('rejects emitted-finding evidence with a mismatched %s', async (_label, mutate) => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-finding-binding-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      await rewriteInspectionEvidence(directory, inputs.adjudicationsPath, (evidence) => {
+        mutate(evidence.findings[0]!);
+      });
+
+      await expect(runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs })).rejects.toThrow(
+        /unsupported emitted finding/i,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects reuse of an emitted finding against a different target profile', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-cross-profile-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      await rewriteInspectionEvidence(directory, inputs.adjudicationsPath, (evidence, adjudications) => {
+        evidence.targetIds.push('local-good-customer-contract');
+        adjudications[0]!.serverId = 'local-good-customer-contract';
+      });
+
+      await expect(runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs })).rejects.toThrow(
+        /unsupported emitted finding/i,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   test('rejects a false-negative without an independently verifiable contract observation', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-fn-'));
     try {
@@ -520,6 +593,75 @@ describe('contract bench aggregate report', () => {
     ['usage mismatch', (artifact: Record<string, unknown>) => {
       const batch = artifact.batch as { usage: { responseBytes: number } };
       batch.usage.responseBytes = 999;
+    }],
+    ['aggregate request usage above the declared cap', (artifact: Record<string, unknown>) => {
+      const model = artifact.model as { calibration: { maxRequests: number } };
+      const batch = artifact.batch as { limits: { maxRequests: number } };
+      model.calibration.maxRequests = 9;
+      batch.limits.maxRequests = 9;
+    }],
+    ['aggregate tool usage above the declared cap', (artifact: Record<string, unknown>) => {
+      const model = artifact.model as { calibration: { maxToolCalls: number } };
+      const batch = artifact.batch as { limits: { maxToolCalls: number } };
+      model.calibration.maxToolCalls = 9;
+      batch.limits.maxToolCalls = 9;
+    }],
+    ['aggregate response bytes above the declared cap', (artifact: Record<string, unknown>) => {
+      const model = artifact.model as {
+        calibration: { maxResponseBytes: number; maxResponseBytesPerRequest: number };
+      };
+      const batch = artifact.batch as { limits: { maxResponseBytes: number } };
+      model.calibration.maxResponseBytes = 999;
+      model.calibration.maxResponseBytesPerRequest = 999;
+      batch.limits.maxResponseBytes = 999;
+    }],
+    ['aggregate cost above the declared cap', (artifact: Record<string, unknown>) => {
+      const model = artifact.model as { calibration: { maxCostUsd: number } };
+      const batch = artifact.batch as { limits: { maxCostUsd: number } };
+      model.calibration.maxCostUsd = 0.009;
+      batch.limits.maxCostUsd = 0.009;
+    }],
+    ['elapsed wall time above the declared cap', (artifact: Record<string, unknown>) => {
+      const model = artifact.model as { calibration: { maxWallClockMs: number } };
+      const batch = artifact.batch as { limits: { maxWallClockMs: number } };
+      model.calibration.maxWallClockMs = 500;
+      batch.limits.maxWallClockMs = 500;
+    }],
+    ['accepted input tokens above the per-request cap', (artifact: Record<string, unknown>) => {
+      const runs = artifact.runs as Array<{ inputTokens: number; costUsd: number }>;
+      const batch = artifact.batch as { usage: { costUsd: number } };
+      const variance = artifact.variance as Array<{ costUsd: { min: number; max: number } }>;
+      runs[0]!.inputTokens = 8_193;
+      runs[0]!.costUsd = 0.41015;
+      batch.usage.costUsd = 0.41915;
+      variance[0]!.costUsd = { min: 0.41015, max: 0.41015 };
+    }],
+    ['accepted output tokens above the per-request cap', (artifact: Record<string, unknown>) => {
+      const runs = artifact.runs as Array<{ outputTokens: number; costUsd: number }>;
+      const batch = artifact.batch as { usage: { costUsd: number } };
+      const variance = artifact.variance as Array<{
+        outputTokens: { min: number; max: number };
+        costUsd: { min: number; max: number };
+      }>;
+      runs[0]!.outputTokens = 1_025;
+      runs[0]!.costUsd = 0.103;
+      batch.usage.costUsd = 0.112;
+      variance[0]!.outputTokens = { min: 1_025, max: 1_025 };
+      variance[0]!.costUsd = { min: 0.103, max: 0.103 };
+    }],
+    ['accepted tool calls above the per-request cap', (artifact: Record<string, unknown>) => {
+      const runs = artifact.runs as Array<{ toolCalls: number }>;
+      const batch = artifact.batch as { usage: { toolCalls: number } };
+      const variance = artifact.variance as Array<{ toolCalls: { min: number; max: number } }>;
+      runs[0]!.toolCalls = 3;
+      batch.usage.toolCalls = 12;
+      variance[0]!.toolCalls = { min: 3, max: 3 };
+    }],
+    ['accepted response bytes above the per-request cap', (artifact: Record<string, unknown>) => {
+      const runs = artifact.runs as Array<{ responseBytes: number }>;
+      const batch = artifact.batch as { usage: { responseBytes: number } };
+      runs[0]!.responseBytes = 65_537;
+      batch.usage.responseBytes = 66_437;
     }],
   ] as const)('rejects a model artifact with %s', async (_label, mutate) => {
     const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-model-validation-'));
