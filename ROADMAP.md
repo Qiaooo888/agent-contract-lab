@@ -6,8 +6,14 @@ Phase 1 PoC tag.
 
 ## Deferred validation
 
-1. Curate and run a real-server benchmark with 300 tasks, with documented
-   server selection, repeat policy, and redacted reproducible evidence.
+1. Expand the approved 30-target catalogue from 11 verified public servers
+   plus 19 explicitly local mock/sandbox profiles to 30 verified public
+   servers. This requires 9 additional medium and 10 additional complex
+   public servers that meet the existing provenance, licensing, maintenance,
+   isolation, and reproducibility bar. Then run the real-server benchmark with
+   300 tasks, documented server selection, repeat policy, and redacted
+   reproducible evidence. Until those replacements exist, every aggregate
+   report must disclose the 11-public/19-local composition.
 2. Run blinded, repeated evaluations against at least one explicitly selected
    real model/provider, capturing model version, usage, pricing, variance,
    timeouts, and cost caps. The deterministic 30-task result must not be used

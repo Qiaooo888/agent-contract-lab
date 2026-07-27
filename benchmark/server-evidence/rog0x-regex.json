@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "serverId": "rog0x-regex",
+  "verifiedAt": "2026-07-27T19:55:52Z",
+  "registryName": "io.github.rog0x/regex",
+  "sourceRevision": "b5ed2c95b40c74e2a56df814e56bdaae8744bed2",
+  "sourceLastMaintainedAt": "2026-03-21T20:21:36Z",
+  "license": "MIT",
+  "package": "@rog0x/mcp-regex-tools@1.0.1",
+  "packageIntegrity": "sha512-RB24VoMrafD4PVt6ryCpIy3Wx5OzwpL3ONXwQEjrF0E7cX4NaYZWnQva6c5DAVO83JSGhsC+J7NOyPuq30ejKw==",
+  "isolation": {"imageDigest":"sha256:8dbe72b5b2f7273166c8d019e9c049da70cca7ce446c62afbc019a0eac162073","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "sourceProtocolVersion": "2025-11-25",
+  "discoveredToolCount": 5,
+  "contractHash": "sha256:75a3b1b55aff8d4f64efd90851a8322272206b61daceb3b932682d4704a00d6d",
+  "tools": [
+    {"name":"regex_test","contractHash":"2c9c3d40f7a36b7cf517da6d2e71609d978319579bfb7ccffb490174c3bc682f"},
+    {"name":"regex_replace","contractHash":"cc6fb75bf622e0f55a9115613e05df0b88fb4c28142370fdaf79d2e7a0f09837"},
+    {"name":"regex_extract","contractHash":"f5cd210389a28de195a38a55392b381f6604edb8b018e76c788a8f13d6b920ac"},
+    {"name":"regex_explain","contractHash":"d86023390ddf381fc3d07dcefcba8d6d41fd13ae79b4376c5cfa89633a8dcab9"},
+    {"name":"text_transform","contractHash":"a4f06f1ee9c5e1040f7b7ade17d199fe8a0796fff23571574cefb97bd3daba7b"}
+  ],
+  "result": "acl-discovery-succeeded"
+}

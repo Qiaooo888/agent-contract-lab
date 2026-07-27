@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "serverId": "mukunda-agentcast",
+  "verifiedAt": "2026-07-27T19:55:52Z",
+  "registryName": "io.github.MukundaKatta/agentcast",
+  "sourceRevision": "f9f4eb8879caf3ba3d15198a8b3158ff0709ad85",
+  "sourceLastMaintainedAt": "2026-07-18T19:52:52Z",
+  "license": "MIT",
+  "package": "@mukundakatta/agentcast-mcp@0.1.0",
+  "packageIntegrity": "sha512-r8FojBJp+Rl/l75GG0LchaSHM8o9pzbLMEuZx5R6R+d8lv1dlyPUaf0PjhZ99gcqz6xaHFQh5K/OGz5sPdYrow==",
+  "isolation": {"imageDigest":"sha256:24fcaaf81bdb4cff9665c4582b0b6864d20abe99b5095a841af29a18e6893cf1","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "sourceProtocolVersion": "2025-11-25",
+  "discoveredToolCount": 3,
+  "contractHash": "sha256:65a3e0b9570ad1453765deffb576e2b1a83a74ab9166cea6124ccb9ef88a3ba5",
+  "tools": [
+    {"name":"extract_json","contractHash":"8a81cb1eb2446ca2c9fc8fbfab6363e214d7add72886f906216fbbebb77a2bf6"},
+    {"name":"validate_response","contractHash":"9fbd47ea936e19a344b8007aa21344533d8b1a51c55d6ec33e690703fa348360"},
+    {"name":"build_retry_prompt","contractHash":"74f6219cb9ef062f4498a19003becd5222e8d04f86629144e2e15e4080cbe3a1"}
+  ],
+  "result": "acl-discovery-succeeded"
+}

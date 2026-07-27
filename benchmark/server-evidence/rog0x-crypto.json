@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "serverId": "rog0x-crypto",
+  "verifiedAt": "2026-07-27T19:55:52Z",
+  "registryName": "io.github.rog0x/crypto",
+  "sourceRevision": "f433a5efe46f418eb65c6f090a4cc30092fdb9cb",
+  "sourceLastMaintainedAt": "2026-03-21T20:22:13Z",
+  "license": "MIT",
+  "package": "@rog0x/mcp-crypto-tools@1.0.2",
+  "packageIntegrity": "sha512-G/gqxWfGJ/n/vGfLd/Y0Bu5NHDkRFXEVCtpDv9RkV+TF+kxKmIHwmY1I1RUXl5h2tMdjDY1rfX6wqmOeIEkJ0g==",
+  "isolation": {"imageDigest":"sha256:8dbe72b5b2f7273166c8d019e9c049da70cca7ce446c62afbc019a0eac162073","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "sourceProtocolVersion": "2025-11-25",
+  "discoveredToolCount": 5,
+  "contractHash": "sha256:650e207ff3e8bae9363a94483b736ec80519c141022f5b7c4254fe51d89407b4",
+  "tools": [
+    {"name":"hash","contractHash":"4a436a72f94155e18338a2a6954bbbffeda2b81eed9c2969b005d6cfa0372979"},
+    {"name":"encode_decode","contractHash":"80a5405cbc92dfd5ef22932ba9d49dda0719edda9b8e0c7a868b2c14ca85662a"},
+    {"name":"generate_id","contractHash":"70ee5b1ae844c0a535863b384d22ec6d15a8dd6338803a7a126f4354df7aed26"},
+    {"name":"password","contractHash":"f05c23325c7dd2e5698c38801d1f8a0d70ac9d5eedf43c53450a3fe6774c043d"},
+    {"name":"jwt","contractHash":"971a57825e74a9d563decae49dce6c34508f4c20140838059066b773098ba87a"}
+  ],
+  "result": "acl-discovery-succeeded"
+}

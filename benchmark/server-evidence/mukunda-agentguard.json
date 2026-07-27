@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "serverId": "mukunda-agentguard",
+  "verifiedAt": "2026-07-27T19:55:52Z",
+  "registryName": "io.github.MukundaKatta/agentguard",
+  "sourceRevision": "c9f7741066bfe4561145381001854a836d6203b1",
+  "sourceLastMaintainedAt": "2026-07-18T02:12:56Z",
+  "license": "MIT",
+  "package": "@mukundakatta/agentguard-mcp@0.1.0",
+  "packageIntegrity": "sha512-nKwp3L7uSj5ED2krAU5uNbAD0KIellfJPqD6KG0Rl4+Ggzj3NDIri6nLwelg2SuG5r+8nlXlhPNbIwUeZCKa0g==",
+  "isolation": {"imageDigest":"sha256:24fcaaf81bdb4cff9665c4582b0b6864d20abe99b5095a841af29a18e6893cf1","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "sourceProtocolVersion": "2025-11-25",
+  "discoveredToolCount": 3,
+  "contractHash": "sha256:2d414b1faaa01ffdd2c38adb8bf509743cc51042403956b6255e78c87e5fa9a9",
+  "tools": [
+    {"name":"check_url","contractHash":"14c7f702f54312d7fdb2f8328e4532d847e469c8c22c66537858eea719cb6862"},
+    {"name":"check_urls_batch","contractHash":"746cce58ef3900b690880fad7bda019fbdeaca33d7abaa414c61700dca254d90"},
+    {"name":"validate_policy","contractHash":"d4f2a2bbdaa5854b30ad865da40b13f4169a05647f5317a8933bfb98098745f7"}
+  ],
+  "result": "acl-discovery-succeeded"
+}

@@ -1,0 +1,1 @@
+{"transport":"stdio","command":"docker","args":["run","--rm","--interactive","--network=none","--read-only","--cap-drop=ALL","--security-opt=no-new-privileges","--pids-limit=64","--memory=256m","--cpus=0.5","--tmpfs=/tmp:rw,noexec,nosuid,size=16m","acl-bench-rog0x:2026-07-28","mcp-testing-tools"]}

@@ -1,0 +1,19 @@
+[
+  {
+    "schemaVersion": 1,
+    "id": "rog0x-json",
+    "origin": "public",
+    "category": "medium",
+    "source": "https://github.com/rog0x/mcp-json-tools",
+    "revision": "bf22559ef7e278143b88065d5705eed0fb641f72",
+    "license": "MIT",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "verified",
+    "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/rog0x-json.json --output artifacts/contract-bench/rog0x-json",
+    "discoveredToolCount": 7,
+    "contractHash": "sha256:679bd0c5098fab30773e44317140b0e254fefd1304b4586bb76e7f766edbe11d",
+    "evidencePath": "benchmark/server-evidence/rog0x-json.json"
+  }
+]

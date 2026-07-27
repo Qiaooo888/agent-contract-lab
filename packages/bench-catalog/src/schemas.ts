@@ -5,10 +5,12 @@ import { z } from 'zod';
 const SchemaVersion = z.literal(1);
 const ServerCategorySchema = z.enum(['readonly', 'medium', 'complex']);
 const SafetyModeSchema = z.enum(['dry-run', 'mock', 'sandbox']);
+const ServerOriginSchema = z.enum(['public', 'local-mock']);
 
 export const BenchServerSchema = z.strictObject({
   schemaVersion: SchemaVersion,
   id: z.string().regex(/^[a-z0-9-]+$/),
+  origin: ServerOriginSchema,
   category: ServerCategorySchema,
   source: z.string().url(),
   revision: z.string().min(1),
@@ -21,7 +23,28 @@ export const BenchServerSchema = z.strictObject({
   discoveredToolCount: z.number().int().nonnegative().optional(),
   contractHash: z.string().min(1).optional(),
   evidencePath: z.string().min(1).optional(),
+  targetProfile: z.string().regex(/^[a-z0-9-]+$/).optional(),
 }).superRefine((server, context) => {
+  const isLocalSource = new URL(server.source).hostname === 'local.invalid';
+  if (server.origin === 'local-mock') {
+    if (server.targetProfile === undefined) {
+      context.addIssue({ code: 'custom', path: ['targetProfile'], message: 'Local mock targets require targetProfile' });
+    }
+    if (server.authentication !== 'none') {
+      context.addIssue({ code: 'custom', path: ['authentication'], message: 'Local mock targets cannot require authentication' });
+    }
+    if (!isLocalSource) {
+      context.addIssue({ code: 'custom', path: ['source'], message: 'Local mock targets require the reserved local.invalid source' });
+    }
+  } else {
+    if (server.targetProfile !== undefined) {
+      context.addIssue({ code: 'custom', path: ['targetProfile'], message: 'Public servers cannot declare a local targetProfile' });
+    }
+    if (isLocalSource) {
+      context.addIssue({ code: 'custom', path: ['source'], message: 'Public servers cannot use the reserved local.invalid source' });
+    }
+  }
+
   if (server.status !== 'verified') return;
 
   for (const field of ['reproductionCommand', 'discoveredToolCount', 'contractHash', 'evidencePath'] as const) {

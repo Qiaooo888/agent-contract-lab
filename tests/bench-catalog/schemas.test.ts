@@ -14,6 +14,7 @@ import {
 const verifiedServer = {
   schemaVersion: 1,
   id: 'local-contract-server',
+  origin: 'public',
   category: 'readonly',
   source: 'https://example.test/local-contract-server',
   revision: 'abc123',
@@ -26,6 +27,17 @@ const verifiedServer = {
   discoveredToolCount: 3,
   contractHash: 'sha256:abc123',
   evidencePath: 'artifacts/contract-bench/local-contract-server.json',
+};
+
+const localMockTarget = {
+  ...verifiedServer,
+  id: 'local-customer-flow',
+  origin: 'local-mock',
+  category: 'complex',
+  source: 'https://local.invalid/agent-contract-lab-fixture',
+  license: 'LOCAL-ONLY-NOT-DISTRIBUTED',
+  safetyMode: 'mock',
+  targetProfile: 'customer-invoice-flow',
 };
 
 const task = {
@@ -43,11 +55,21 @@ describe('benchmark catalog schemas', () => {
   test('requires complete metadata and verification evidence for verified servers', () => {
     expect(() => BenchServerSchema.parse({ id: 'x', category: 'readonly' })).toThrow();
     expect(() => BenchServerSchema.parse({ ...verifiedServer, unexpected: true })).toThrow();
+    expect(() => BenchServerSchema.parse({ ...verifiedServer, origin: undefined })).toThrow();
     expect(() => BenchServerSchema.parse({
       ...verifiedServer,
       reproductionCommand: undefined,
     })).toThrow();
     expect(BenchServerSchema.parse(verifiedServer)).toEqual(verifiedServer);
+  });
+
+  test('separates public servers from explicitly local mock targets', () => {
+    expect(BenchServerSchema.parse(localMockTarget)).toEqual(localMockTarget);
+    expect(() => BenchServerSchema.parse({ ...verifiedServer, targetProfile: 'must-not-be-public' })).toThrow();
+    expect(() => BenchServerSchema.parse({ ...localMockTarget, targetProfile: undefined })).toThrow();
+    expect(() => BenchServerSchema.parse({ ...localMockTarget, authentication: 'disposable-env' })).toThrow();
+    expect(() => BenchServerSchema.parse({ ...localMockTarget, source: verifiedServer.source })).toThrow();
+    expect(() => BenchServerSchema.parse({ ...verifiedServer, source: localMockTarget.source })).toThrow();
   });
 
   test('requires safe, independently prompted task metadata', () => {

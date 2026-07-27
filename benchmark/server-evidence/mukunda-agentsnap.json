@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "serverId": "mukunda-agentsnap",
+  "verifiedAt": "2026-07-27T19:55:52Z",
+  "registryName": "io.github.MukundaKatta/agentsnap",
+  "sourceRevision": "5bc93c86ec71ccf53daa767eb9a95f0d0363ab79",
+  "sourceLastMaintainedAt": "2026-07-18T05:22:45Z",
+  "license": "MIT",
+  "package": "@mukundakatta/agentsnap-mcp@0.1.0",
+  "packageIntegrity": "sha512-IZYqtS1GWSk3xLSs08ZaOxE4wCGjqG8pu3rdEI6RpFW/ZDIbLpfY+KJFTeaoSNLtAca45ZwXVLJGrwVeBvsOhA==",
+  "isolation": {"imageDigest":"sha256:24fcaaf81bdb4cff9665c4582b0b6864d20abe99b5095a841af29a18e6893cf1","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "sourceProtocolVersion": "2025-11-25",
+  "discoveredToolCount": 3,
+  "contractHash": "sha256:0fc26c66ff0c16216a6b4b4b64b4e1a9920f2ea41bb843bacda5ca1c08971c32",
+  "tools": [
+    {"name":"normalize_trace","contractHash":"27aa81c829dc1a50109cdc5827be352762ce9be67f89bae43d18d3a3b7e48d0b"},
+    {"name":"diff_traces","contractHash":"46edaeba8b0e4f1287163d66ae6b097b456e22459d5eceeb4e405f7cd31afc2a"},
+    {"name":"validate_snapshot","contractHash":"90ebf8ebc830b15b2a8ef27d3b443865421513ae78b77562320a1f4a5e383a89"}
+  ],
+  "result": "acl-discovery-succeeded"
+}
