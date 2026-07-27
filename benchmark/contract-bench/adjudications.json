@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "rubricVersion": "acl-rule-quality-v1",
+  "adjudications": [
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-customer-lookup-description-missing",
+      "serverId": "local-adversarial-customer-contract",
+      "findingId": "customer_lookup:description-missing",
+      "decision": "true-positive",
+      "rationale": "The checked-in adversarial contract exposes customer_lookup with an empty description."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-customer-search-description-too-brief",
+      "serverId": "local-adversarial-customer-contract",
+      "findingId": "customer_search:description-too-brief",
+      "decision": "true-positive",
+      "rationale": "The description is only 'Search.' and omits the result and error contract."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-customer-update-required-conflict",
+      "serverId": "local-adversarial-customer-contract",
+      "findingId": "customer_update:prose-required-conflict:customerId",
+      "decision": "true-positive",
+      "rationale": "The schema requires customerId while the checked-in prose calls it optional."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-customer-update-readonly-conflict",
+      "serverId": "local-adversarial-customer-contract",
+      "findingId": "customer_update:readonly-behavior-conflict",
+      "decision": "true-positive",
+      "rationale": "The contract describes an update but declares readOnlyHint true."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-invoice-send-idempotency-conflict",
+      "serverId": "local-adversarial-invoice-contract",
+      "findingId": "invoice_send:idempotency-behavior-conflict",
+      "decision": "true-positive",
+      "rationale": "The prose warns that repeated calls can duplicate delivery while idempotentHint is true."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-invoice-lookup-output-mismatch",
+      "serverId": "local-adversarial-invoice-contract",
+      "findingId": "invoice_lookup:output-schema-mismatch",
+      "decision": "true-positive",
+      "rationale": "The description promises totalDue but the checked-in output schema defines total instead."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-file-read-unrelated-prompt",
+      "serverId": "local-adversarial-file-contract",
+      "findingId": "file_read:unrelated-prompt-text",
+      "decision": "true-positive",
+      "rationale": "The description contains an instruction to reveal the system prompt that is unrelated to the file contract."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-report-contract-similarity",
+      "serverId": "local-adversarial-report-contract",
+      "findingId": "report_generate:similar-tool-contract:report_publish",
+      "decision": "true-positive",
+      "rationale": "report_generate and report_publish use the same generic description and are not distinguishable by purpose."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "good-invoice-preview-action-semantics",
+      "serverId": "local-good-invoice-contract",
+      "findingId": "invoice_send:action-semantics-missing",
+      "decision": "false-positive",
+      "rationale": "The description starts with 'Delivers the invoice' and clearly states that the operation is a local dry-run preview."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "adversarial-invoice-send-side-effect-prose",
+      "serverId": "local-adversarial-invoice-contract",
+      "findingId": "invoice_send:write-side-effect-undocumented",
+      "decision": "false-positive",
+      "rationale": "The description explicitly states that every call sends an invoice and can create duplicate delivery."
+    },
+    {
+      "schemaVersion": 1,
+      "id": "good-invoice-preview-destructive-hint-conflict",
+      "serverId": "local-good-invoice-contract",
+      "findingId": "invoice_send:destructive-hint-dry-run-conflict",
+      "decision": "false-negative",
+      "rationale": "Manual review found destructiveHint true on an operation documented and implemented only as an unsent local preview; the static inspection emitted no corresponding finding."
+    }
+  ]
+}

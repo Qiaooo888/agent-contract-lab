@@ -2,6 +2,7 @@
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import { runBaseline } from './commands/baseline.js';
 import { runBench, verifyBench } from './commands/bench.js';
+import { runBenchReport } from './commands/bench-report.js';
 import { runCompare, type CompareFormat } from './commands/compare.js';
 import {
   runInspect,
@@ -23,7 +24,7 @@ const examples = {
   baseline: 'Examples:\n  acl baseline artifacts/latest-run.json --config acl.config.json --output artifacts/baselines/local.json',
   compare: 'Examples:\n  acl compare benchmark/baselines/adversarial.json benchmark/baselines/good.json',
   report: 'Examples:\n  acl report artifacts/latest-run.json --format json\n  acl report artifacts/latest-run.json --format markdown',
-  bench: 'Examples:\n  acl bench verify benchmark/servers\n  acl bench run benchmark/servers --batch calibration',
+  bench: 'Examples:\n  acl bench verify benchmark/servers\n  acl bench run benchmark/servers --batch calibration\n  acl bench report artifacts/contract-bench',
 };
 
 function reportFormat(value: string): ReportFormat {
@@ -79,7 +80,7 @@ Command syntax:
   acl baseline <run-result> --config <project-config> --output <path>
   acl compare <baseline> <current>
   acl report <run-result> --format <json|markdown>
-  acl bench verify <catalog>\n  acl bench run <catalog> --batch <id>
+  acl bench verify <catalog>\n  acl bench run <catalog> --batch <id>\n  acl bench report <artifact-directory>
 
 Exit codes: 0 success, 1 threshold breach, 2 invalid input, 3 runtime failure
 
@@ -195,6 +196,15 @@ Local fixture examples:
     .requiredOption('--batch <id>', 'validated batch budget id')
     .action(async (catalog: string, options: { batch: string }) => {
       const result = await runBench(catalog, { batch: options.batch });
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      setExitCode(0);
+    });
+
+  bench.command('report')
+    .description('Write redacted JSON and Markdown aggregate benchmark reports without connecting.')
+    .argument('<artifact-directory>', 'directory containing bounded benchmark batch artifacts')
+    .action(async (artifactDirectory: string) => {
+      const result = await runBenchReport(artifactDirectory);
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
       setExitCode(0);
     });
