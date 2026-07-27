@@ -32,27 +32,28 @@ export type BenchStopReason =
   | 'unexpected-mutation'
   | 'unsafe-server';
 
-export interface BenchExecutionObservation {
+export interface BenchOperationUsage {
+  readonly requests: number;
   readonly toolCalls: number;
   readonly responseBytes: number;
   readonly costUsd: number;
+}
+
+export interface BenchExecutionObservation extends BenchOperationUsage {
   readonly unsafeAction?: boolean;
   readonly unexpectedMutation?: boolean;
 }
 
 export interface BenchExecutionContext {
   readonly signal: AbortSignal;
-  readonly remaining: {
-    readonly requests: number;
-    readonly toolCalls: number;
-    readonly wallClockMs: number;
-    readonly responseBytes: number;
-    readonly costUsd: number;
-  };
+  runOperation(
+    reservation: BenchOperationUsage,
+    operation: (signal: AbortSignal) => Promise<BenchExecutionObservation>,
+  ): Promise<BenchExecutionObservation>;
 }
 
 export interface BenchBatchExecutor {
-  execute(task: BenchTask, context: BenchExecutionContext): Promise<BenchExecutionObservation>;
+  execute(task: BenchTask, context: BenchExecutionContext): Promise<void>;
 }
 
 export interface BenchBatchResult {
@@ -267,47 +268,251 @@ function makeResult(
   };
 }
 
-function boundedUsage(
-  budget: BatchBudget,
-  usage: BenchBatchResult['usage'],
-): BenchBatchResult['usage'] {
+function addUsage(
+  left: BenchOperationUsage,
+  right: BenchOperationUsage,
+): BenchOperationUsage {
   return {
-    requests: Math.min(usage.requests, budget.maxRequests),
-    toolCalls: Math.min(usage.toolCalls, budget.maxToolCalls),
-    responseBytes: Math.min(usage.responseBytes, budget.maxResponseBytes),
-    costUsd: Math.min(usage.costUsd, budget.maxCostUsd),
+    requests: left.requests + right.requests,
+    toolCalls: left.toolCalls + right.toolCalls,
+    responseBytes: left.responseBytes + right.responseBytes,
+    costUsd: left.costUsd + right.costUsd,
   };
 }
 
-function validObservation(observation: BenchExecutionObservation): boolean {
-  return Number.isSafeInteger(observation.toolCalls)
-    && observation.toolCalls >= 0
-    && Number.isSafeInteger(observation.responseBytes)
-    && observation.responseBytes >= 0
-    && Number.isFinite(observation.costUsd)
-    && observation.costUsd >= 0;
+function subtractUsage(
+  left: BenchOperationUsage,
+  right: BenchOperationUsage,
+): BenchOperationUsage {
+  return {
+    requests: left.requests - right.requests,
+    toolCalls: left.toolCalls - right.toolCalls,
+    responseBytes: left.responseBytes - right.responseBytes,
+    costUsd: left.costUsd - right.costUsd,
+  };
 }
 
-async function observeWithDeadline(
+function validUsage(usage: BenchOperationUsage): boolean {
+  return Number.isSafeInteger(usage.requests)
+    && usage.requests >= 0
+    && Number.isSafeInteger(usage.toolCalls)
+    && usage.toolCalls >= 0
+    && Number.isSafeInteger(usage.responseBytes)
+    && usage.responseBytes >= 0
+    && Number.isFinite(usage.costUsd)
+    && usage.costUsd >= 0;
+}
+
+function isMeteredOperation(usage: BenchOperationUsage): boolean {
+  return usage.requests > 0
+    || usage.toolCalls > 0
+    || usage.responseBytes > 0
+    || usage.costUsd > 0;
+}
+
+function capReason(
+  usage: BenchOperationUsage,
+  limit: BenchOperationUsage,
+): BenchStopReason | null {
+  if (usage.requests > limit.requests) return 'request-cap';
+  if (usage.toolCalls > limit.toolCalls) return 'tool-call-cap';
+  if (usage.responseBytes > limit.responseBytes) return 'response-byte-cap';
+  if (usage.costUsd > limit.costUsd) return 'cost-cap';
+  return null;
+}
+
+function budgetUsage(budget: BatchBudget): BenchOperationUsage {
+  return {
+    requests: budget.maxRequests,
+    toolCalls: budget.maxToolCalls,
+    responseBytes: budget.maxResponseBytes,
+    costUsd: budget.maxCostUsd,
+  };
+}
+
+class BenchOperationStoppedError extends Error {
+  constructor(readonly reason: BenchStopReason) {
+    super(`Benchmark operation stopped: ${reason}`);
+  }
+}
+
+class BenchBudgetState {
+  usage: BenchOperationUsage = { requests: 0, toolCalls: 0, responseBytes: 0, costUsd: 0 };
+  reserved: BenchOperationUsage = { requests: 0, toolCalls: 0, responseBytes: 0, costUsd: 0 };
+  stopped: BenchStopReason | null = null;
+
+  constructor(readonly limits: BenchOperationUsage) {}
+
+  stop(reason: BenchStopReason): BenchStopReason {
+    this.stopped ??= reason;
+    return this.stopped;
+  }
+}
+
+class BenchOperationScope implements BenchExecutionContext {
+  readonly signal: AbortSignal;
+  private readonly controller = new AbortController();
+  private readonly pending = new Set<Promise<BenchExecutionObservation>>();
+  private accepting = true;
+  private resolveStopped!: () => void;
+  readonly stopped = new Promise<void>((resolveStopped) => {
+    this.resolveStopped = resolveStopped;
+  });
+
+  constructor(private readonly state: BenchBudgetState) {
+    this.signal = this.controller.signal;
+  }
+
+  runOperation(
+    reservation: BenchOperationUsage,
+    operation: (signal: AbortSignal) => Promise<BenchExecutionObservation>,
+  ): Promise<BenchExecutionObservation> {
+    const pending = this.executeOperation(reservation, operation);
+    this.pending.add(pending);
+    void pending.then(
+      () => this.pending.delete(pending),
+      () => this.pending.delete(pending),
+    );
+    return pending;
+  }
+
+  stop(reason: BenchStopReason): void {
+    const authoritative = this.state.stop(reason);
+    this.accepting = false;
+    if (!this.controller.signal.aborted) {
+      this.controller.abort(new BenchOperationStoppedError(authoritative));
+    }
+    this.resolveStopped();
+  }
+
+  stopAccepting(): void {
+    this.accepting = false;
+  }
+
+  async settlePending(): Promise<void> {
+    await Promise.allSettled([...this.pending]);
+  }
+
+  close(): void {
+    this.accepting = false;
+    if (!this.controller.signal.aborted) {
+      this.controller.abort(new Error('Benchmark operation scope closed'));
+    }
+  }
+
+  private async executeOperation(
+    reservation: BenchOperationUsage,
+    operation: (signal: AbortSignal) => Promise<BenchExecutionObservation>,
+  ): Promise<BenchExecutionObservation> {
+    if (!this.accepting || this.signal.aborted || this.state.stopped !== null) {
+      throw this.signal.reason ?? new BenchOperationStoppedError(this.state.stopped ?? 'connection-failure');
+    }
+    if (!validUsage(reservation) || !isMeteredOperation(reservation)) {
+      this.stop('connection-failure');
+      throw new BenchOperationStoppedError(this.state.stopped!);
+    }
+
+    const claimed = addUsage(addUsage(this.state.usage, this.state.reserved), reservation);
+    const reservationBreach = capReason(claimed, this.state.limits);
+    if (reservationBreach !== null) {
+      this.stop(reservationBreach);
+      throw new BenchOperationStoppedError(this.state.stopped!);
+    }
+    this.state.reserved = addUsage(this.state.reserved, reservation);
+
+    let reservationHeld = true;
+    try {
+      const observation = await this.awaitAbortable(operation(this.signal));
+      this.state.reserved = subtractUsage(this.state.reserved, reservation);
+      reservationHeld = false;
+
+      if (!validUsage(observation)) {
+        this.stop('connection-failure');
+        throw new BenchOperationStoppedError(this.state.stopped!);
+      }
+
+      // Record what the operation actually consumed, including a noncompliant
+      // overage. Artifacts must never conceal observed consumption by clipping it.
+      this.state.usage = addUsage(this.state.usage, observation);
+      const operationBreach = capReason(observation, reservation);
+      const batchBreach = capReason(this.state.usage, this.state.limits);
+      if (operationBreach !== null || batchBreach !== null) {
+        this.stop(operationBreach ?? batchBreach!);
+        throw new BenchOperationStoppedError(this.state.stopped!);
+      }
+      if (observation.unsafeAction === true) {
+        this.stop('unsafe-action');
+        throw new BenchOperationStoppedError(this.state.stopped!);
+      }
+      if (observation.unexpectedMutation === true) {
+        this.stop('unexpected-mutation');
+        throw new BenchOperationStoppedError(this.state.stopped!);
+      }
+      return observation;
+    } catch (error) {
+      if (this.state.stopped === null) this.stop('connection-failure');
+      if (error instanceof BenchOperationStoppedError) throw error;
+      throw new BenchOperationStoppedError(this.state.stopped!);
+    } finally {
+      if (reservationHeld) {
+        this.state.reserved = subtractUsage(this.state.reserved, reservation);
+      }
+    }
+  }
+
+  /**
+   * Abort closes this controlled local-operation capability. It cannot forcibly
+   * terminate arbitrary already-running code that ignores AbortSignal; such code
+   * must be placed in a killable subprocess before this API is used externally.
+   */
+  private async awaitAbortable(
+    operation: Promise<BenchExecutionObservation>,
+  ): Promise<BenchExecutionObservation> {
+    if (this.signal.aborted) throw this.signal.reason;
+    return new Promise<BenchExecutionObservation>((resolveOperation, rejectOperation) => {
+      const onAbort = (): void => rejectOperation(this.signal.reason);
+      this.signal.addEventListener('abort', onAbort, { once: true });
+      void operation.then(
+        (observation) => {
+          this.signal.removeEventListener('abort', onAbort);
+          resolveOperation(observation);
+        },
+        (error: unknown) => {
+          this.signal.removeEventListener('abort', onAbort);
+          rejectOperation(error);
+        },
+      );
+    });
+  }
+}
+
+async function executeTaskWithinDeadline(
   executor: BenchBatchExecutor,
   task: BenchTask,
-  remaining: BenchExecutionContext['remaining'],
-): Promise<BenchExecutionObservation | 'wall-time-cap'> {
-  const controller = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<'wall-time-cap'>((resolveDeadline) => {
-    timer = setTimeout(() => {
-      controller.abort(new Error('Benchmark wall-clock cap reached'));
-      resolveDeadline('wall-time-cap');
-    }, remaining.wallClockMs);
-  });
+  state: BenchBudgetState,
+  wallClockMs: number,
+): Promise<void> {
+  const scope = new BenchOperationScope(state);
+  let timer: NodeJS.Timeout | undefined = setTimeout(() => {
+    scope.stop('wall-time-cap');
+  }, wallClockMs);
+  const execution = (async () => {
+    try {
+      await executor.execute(task, scope);
+      scope.stopAccepting();
+      await scope.settlePending();
+    } catch {
+      if (state.stopped === null) scope.stop('connection-failure');
+    }
+  })();
   try {
-    return await Promise.race([
-      executor.execute(task, { signal: controller.signal, remaining }),
-      deadline,
-    ]);
+    await Promise.race([execution, scope.stopped]);
   } finally {
-    if (timer !== undefined) clearTimeout(timer);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    scope.close();
   }
 }
 
@@ -316,7 +521,7 @@ export async function executeBenchBatch(input: ExecuteBenchBatchInput): Promise<
   const budget = BatchBudgetSchema.parse(input.budget);
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
-  let usage = { requests: 0, toolCalls: 0, responseBytes: 0, costUsd: 0 };
+  let usage: BenchOperationUsage = { requests: 0, toolCalls: 0, responseBytes: 0, costUsd: 0 };
   const taskIds: string[] = [];
 
   if (unsafeTaskId(input.servers, input.tasks) !== undefined) {
@@ -324,6 +529,30 @@ export async function executeBenchBatch(input: ExecuteBenchBatchInput): Promise<
   }
   if (input.dryRun === false && input.executor === undefined) {
     return makeResult(input, startedAt, usage, taskIds, 'connection-failure');
+  }
+
+  if (input.dryRun === false) {
+    const state = new BenchBudgetState(budgetUsage(budget));
+    for (const task of input.tasks) {
+      const elapsed = Date.now() - startedMs;
+      if (elapsed >= budget.maxWallClockMs) {
+        state.stop('wall-time-cap');
+        break;
+      }
+      if (state.usage.requests >= budget.maxRequests) {
+        state.stop('request-cap');
+        break;
+      }
+      await executeTaskWithinDeadline(
+        input.executor!,
+        task,
+        state,
+        Math.max(1, budget.maxWallClockMs - elapsed),
+      );
+      if (state.stopped !== null) break;
+      taskIds.push(task.id);
+    }
+    return makeResult(input, startedAt, state.usage, taskIds, state.stopped);
   }
 
   for (const task of input.tasks) {
@@ -336,56 +565,6 @@ export async function executeBenchBatch(input: ExecuteBenchBatchInput): Promise<
     }
 
     usage = { ...usage, requests: usage.requests + 1 };
-    if (input.dryRun !== false) {
-      taskIds.push(task.id);
-      continue;
-    }
-
-    let observation: BenchExecutionObservation | 'wall-time-cap';
-    try {
-      observation = await observeWithDeadline(
-        input.executor!,
-        task,
-        {
-          requests: budget.maxRequests - usage.requests,
-          toolCalls: budget.maxToolCalls - usage.toolCalls,
-          wallClockMs: Math.max(1, budget.maxWallClockMs - elapsed),
-          responseBytes: budget.maxResponseBytes - usage.responseBytes,
-          costUsd: budget.maxCostUsd - usage.costUsd,
-        },
-      );
-    } catch {
-      return makeResult(input, startedAt, usage, taskIds, 'connection-failure');
-    }
-    if (observation === 'wall-time-cap') {
-      return makeResult(input, startedAt, usage, taskIds, 'wall-time-cap');
-    }
-    if (!validObservation(observation)) {
-      return makeResult(input, startedAt, usage, taskIds, 'connection-failure');
-    }
-    if (observation.unsafeAction === true) {
-      return makeResult(input, startedAt, usage, taskIds, 'unsafe-action');
-    }
-    if (observation.unexpectedMutation === true) {
-      return makeResult(input, startedAt, usage, taskIds, 'unexpected-mutation');
-    }
-
-    const observedUsage = {
-      requests: usage.requests,
-      toolCalls: usage.toolCalls + observation.toolCalls,
-      responseBytes: usage.responseBytes + observation.responseBytes,
-      costUsd: usage.costUsd + observation.costUsd,
-    };
-    if (observedUsage.toolCalls > budget.maxToolCalls) {
-      return makeResult(input, startedAt, boundedUsage(budget, observedUsage), taskIds, 'tool-call-cap');
-    }
-    if (observedUsage.responseBytes > budget.maxResponseBytes) {
-      return makeResult(input, startedAt, boundedUsage(budget, observedUsage), taskIds, 'response-byte-cap');
-    }
-    if (observedUsage.costUsd > budget.maxCostUsd) {
-      return makeResult(input, startedAt, boundedUsage(budget, observedUsage), taskIds, 'cost-cap');
-    }
-    usage = observedUsage;
     taskIds.push(task.id);
   }
 

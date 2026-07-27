@@ -99,35 +99,114 @@ describe('bounded contract bench orchestration', () => {
   });
 
   test.each([
-    ['connection-failure', async () => { throw new Error('connection refused'); }],
-    ['unsafe-action', async () => ({ toolCalls: 0, responseBytes: 0, costUsd: 0, unsafeAction: true })],
-    ['unexpected-mutation', async () => ({ toolCalls: 1, responseBytes: 5, costUsd: 0, unexpectedMutation: true })],
-  ] as const)('fails closed on %s', async (stopped, execute) => {
+    ['connection-failure', new Error('connection refused')],
+    ['unsafe-action', { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 0, unsafeAction: true }],
+    ['unexpected-mutation', { requests: 1, toolCalls: 1, responseBytes: 5, costUsd: 0, unexpectedMutation: true }],
+  ] as const)('fails closed on %s', async (stopped, outcome) => {
     const result = await executeBenchBatch({
       servers: [server()],
       tasks: [task('task-1')],
       budget: budget({ maxRequests: 2 }),
       dryRun: false,
-      executor: { execute },
+      executor: {
+        execute: async (_task, context) => {
+          await context.runOperation(
+            { requests: 1, toolCalls: 1, responseBytes: 5, costUsd: 0.01 },
+            async () => {
+              if (outcome instanceof Error) throw outcome;
+              return outcome;
+            },
+          );
+        },
+      },
     });
 
     expect(result).toMatchObject({ mode: 'local-execution', usageKind: 'observed', stopped });
   });
 
   test.each([
-    ['tool-call-cap', { toolCalls: 3, responseBytes: 0, costUsd: 0 }],
-    ['response-byte-cap', { toolCalls: 0, responseBytes: 1_025, costUsd: 0 }],
-    ['cost-cap', { toolCalls: 0, responseBytes: 0, costUsd: 1.01 }],
-  ] as const)('stops after observing a %s breach and records bounded counters', async (stopped, execution) => {
+    ['request-cap', { requests: 2, toolCalls: 0, responseBytes: 0, costUsd: 0 }],
+    ['tool-call-cap', { requests: 1, toolCalls: 3, responseBytes: 0, costUsd: 0 }],
+    ['response-byte-cap', { requests: 1, toolCalls: 0, responseBytes: 1_025, costUsd: 0 }],
+    ['cost-cap', { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 1.01 }],
+  ] as const)('rejects an oversized %s operation before it runs', async (stopped, reservation) => {
+    let operationRuns = 0;
     const result = await executeBenchBatch({
       servers: [server()],
       tasks: [task('task-1')],
-      budget: budget({ maxRequests: 2 }),
+      budget: budget(),
       dryRun: false,
-      executor: { execute: async () => execution },
+      executor: {
+        execute: async (_task, context) => {
+          try {
+            await context.runOperation(reservation, async () => {
+              operationRuns += 1;
+              return reservation;
+            });
+          } catch {
+            // A malicious executor may swallow the budget error; the runner must still stop.
+          }
+        },
+      },
     });
 
     expect(result.stopped).toBe(stopped);
+    expect(result.usage).toEqual({ requests: 0, toolCalls: 0, responseBytes: 0, costUsd: 0 });
+    expect(result.taskIds).toEqual([]);
+    expect(operationRuns).toBe(0);
+  });
+
+  test('rejects an unmetered operation before it runs', async () => {
+    let operationRuns = 0;
+    const result = await executeBenchBatch({
+      servers: [server()],
+      tasks: [task('task-1')],
+      budget: budget(),
+      dryRun: false,
+      executor: {
+        execute: async (_task, context) => {
+          await context.runOperation(
+            { requests: 0, toolCalls: 0, responseBytes: 0, costUsd: 0 },
+            async () => {
+              operationRuns += 1;
+              return { requests: 0, toolCalls: 0, responseBytes: 0, costUsd: 0 };
+            },
+          );
+        },
+      },
+    });
+
+    expect(result.stopped).toBe('connection-failure');
+    expect(operationRuns).toBe(0);
+  });
+
+  test.each([
+    ['request-cap', { requests: 2, toolCalls: 0, responseBytes: 0, costUsd: 0 }],
+    ['tool-call-cap', { requests: 1, toolCalls: 3, responseBytes: 0, costUsd: 0 }],
+    ['response-byte-cap', { requests: 1, toolCalls: 0, responseBytes: 1_025, costUsd: 0 }],
+    ['cost-cap', { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 1.01 }],
+  ] as const)('records an observed %s overage without clipping it', async (stopped, observation) => {
+    const result = await executeBenchBatch({
+      servers: [server()],
+      tasks: [task('task-1')],
+      budget: budget(),
+      dryRun: false,
+      executor: {
+        execute: async (_task, context) => {
+          try {
+            await context.runOperation(
+              { requests: 1, toolCalls: 2, responseBytes: 1_024, costUsd: 1 },
+              async () => observation,
+            );
+          } catch {
+            // The batch stop is authoritative even if the executor ignores the rejection.
+          }
+        },
+      },
+    });
+
+    expect(result.stopped).toBe(stopped);
+    expect(result.usage).toEqual(observation);
     expect(result.taskIds).toEqual([]);
   });
 
@@ -138,39 +217,84 @@ describe('bounded contract bench orchestration', () => {
       budget: budget({ maxRequests: 2, maxWallClockMs: 10 }),
       dryRun: false,
       executor: {
-        execute: async (_task, context) => new Promise((_resolve, reject) => {
-          context.signal.addEventListener(
-            'abort',
-            () => reject(context.signal.reason),
-            { once: true },
+        execute: async (_task, context) => {
+          await context.runOperation(
+            { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 0 },
+            async () => new Promise(() => undefined),
           );
-        }),
+        },
       },
     });
 
     expect(result.stopped).toBe('wall-time-cap');
   });
 
-  test('gives the executor only the remaining bounded allowance for the next response', async () => {
+  test('a timed-out noncooperative executor cannot start a later operation', async () => {
+    let laterOperationRuns = 0;
     const result = await executeBenchBatch({
       servers: [server()],
       tasks: [task('task-1')],
-      budget: budget({ maxRequests: 2, maxToolCalls: 7, maxResponseBytes: 99, maxCostUsd: 0.25 }),
+      budget: budget({ maxRequests: 2, maxWallClockMs: 10 }),
       dryRun: false,
       executor: {
-        execute: async (_task, context) => ({
-          toolCalls: context.remaining.toolCalls,
-          responseBytes: context.remaining.responseBytes,
-          costUsd: context.remaining.costUsd,
-        }),
+        execute: async (_task, context) => {
+          try {
+            await context.runOperation(
+              { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 0 },
+              async () => new Promise(() => undefined),
+            );
+          } catch {
+            try {
+              await context.runOperation(
+                { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 0 },
+                async () => {
+                  laterOperationRuns += 1;
+                  return { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 0 };
+                },
+              );
+            } catch {
+              // The aborted capability must remain closed.
+            }
+          }
+        },
       },
     });
 
-    expect(result).toMatchObject({
-      status: 'complete',
-      stopped: null,
-      usage: { requests: 1, toolCalls: 7, responseBytes: 99, costUsd: 0.25 },
+    expect(result.stopped).toBe('wall-time-cap');
+    expect(laterOperationRuns).toBe(0);
+  });
+
+  test('atomically reserves allowances across concurrent operations', async () => {
+    let secondOperationRuns = 0;
+    const result = await executeBenchBatch({
+      servers: [server()],
+      tasks: [task('task-1')],
+      budget: budget({ maxRequests: 1, maxToolCalls: 2, maxResponseBytes: 100, maxCostUsd: 0.5 }),
+      dryRun: false,
+      executor: {
+        execute: async (_task, context) => {
+          const first = context.runOperation(
+            { requests: 1, toolCalls: 2, responseBytes: 100, costUsd: 0.5 },
+            async () => new Promise(() => undefined),
+          );
+          try {
+            await context.runOperation(
+              { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 0 },
+              async () => {
+                secondOperationRuns += 1;
+                return { requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 0 };
+              },
+            );
+          } catch {
+            // The pending first reservation consumes the only request allowance.
+          }
+          await first;
+        },
+      },
     });
+
+    expect(result.stopped).toBe('request-cap');
+    expect(secondOperationRuns).toBe(0);
   });
 
   test('verifies the checked-in catalog, tasks, safety bindings, and positive budgets', async () => {
