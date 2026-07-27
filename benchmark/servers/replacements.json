@@ -1,0 +1,87 @@
+[
+  {
+    "schemaVersion": 1,
+    "id": "replacement-ariel-memory",
+    "origin": "public",
+    "category": "complex",
+    "source": "https://github.com/Cipher208/ariel-memory",
+    "revision": "unverified",
+    "license": "UNVERIFIED",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "replacement",
+    "replacement": {
+      "registryName": "io.github.Cipher208/ariel-memory",
+      "verificationState": "unverified",
+      "replaces": [
+        "agentutility-locale-payment"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "replacement-promptbudget",
+    "origin": "public",
+    "category": "readonly",
+    "source": "https://github.com/MukundaKatta/promptbudget-mcp",
+    "revision": "unverified",
+    "license": "UNVERIFIED",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "replacement",
+    "replacement": {
+      "registryName": "io.github.MukundaKatta/promptbudget-mcp",
+      "verificationState": "unverified",
+      "replaces": [
+        "mukunda-citecite-connection-closed",
+        "mukunda-csv-tools-connection-closed",
+        "mukunda-diff-connection-closed",
+        "mukunda-html-markdown-connection-closed",
+        "mukunda-jmespath-connection-closed",
+        "mukunda-json5-connection-closed"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "replacement-database-mcp",
+    "origin": "public",
+    "category": "medium",
+    "source": "https://github.com/cocaxcode/database-mcp",
+    "revision": "unverified",
+    "license": "UNVERIFIED",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "replacement",
+    "replacement": {
+      "registryName": "io.github.cocaxcode/database-mcp",
+      "verificationState": "unverified",
+      "replaces": [
+        "rog0x-database-broken-package"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "id": "replacement-toml-yaml-json",
+    "origin": "public",
+    "category": "readonly",
+    "source": "https://github.com/MukundaKatta/toml-yaml-json-mcp",
+    "revision": "unverified",
+    "license": "UNVERIFIED",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "replacement",
+    "replacement": {
+      "registryName": "io.github.MukundaKatta/toml-yaml-json-mcp",
+      "verificationState": "unverified",
+      "replaces": [
+        "rog0x-env-invalid-bin"
+      ]
+    }
+  }
+]

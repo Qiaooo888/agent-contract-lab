@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -38,6 +38,10 @@ const localMockTarget = {
   license: 'LOCAL-ONLY-NOT-DISTRIBUTED',
   safetyMode: 'mock',
   targetProfile: 'customer-invoice-flow',
+  profileScope: {
+    kind: 'multi-step-flow',
+    toolNames: ['customer_lookup', 'invoice_create'],
+  },
 };
 
 const task = {
@@ -50,6 +54,84 @@ const task = {
   riskLevel: 'safe',
   safetyMode: 'mock',
 };
+
+async function writePublicEvidenceFixture(
+  directory: string,
+  evidenceOverrides: Record<string, unknown> = {},
+): Promise<{ manifest: typeof verifiedServer; evidencePath: string }> {
+  const assetDirectory = join(directory, 'assets');
+  const evidencePath = join(assetDirectory, 'evidence.json');
+  const configPath = join(assetDirectory, 'config.json');
+  const packageLockPath = join(assetDirectory, 'package-lock.json');
+  const dockerfilePath = join(assetDirectory, 'Dockerfile');
+  const imageDigest = `sha256:${'1'.repeat(64)}`;
+  const contractHash = 'sha256:825810b336077dfb4a7719cad34006c5c9bafff5a9c83f0afbfc38fa87034f92';
+  const packageIntegrity = 'sha512-r8FojBJp+Rl/l75GG0LchaSHM8o9pzbLMEuZx5R6R+d8lv1dlyPUaf0PjhZ99gcqz6xaHFQh5K/OGz5sPdYrow==';
+  const evidence = {
+    schemaVersion: 1,
+    origin: 'public',
+    serverId: verifiedServer.id,
+    verifiedAt: '2026-07-28T00:00:00Z',
+    registryName: 'io.example/server',
+    sourceRevision: verifiedServer.revision,
+    sourceLastMaintainedAt: '2026-07-27T00:00:00Z',
+    license: verifiedServer.license,
+    package: '@mukundakatta/agentcast-mcp@0.1.0',
+    packageIntegrity,
+    configPath,
+    imageBuild: { dockerfilePath, packageLockPath },
+    isolation: {
+      imageName: 'acl-bench-fixture',
+      imageDigest,
+      network: 'none',
+      readOnlyRoot: true,
+      capabilities: 'none',
+      noNewPrivileges: true,
+      pids: 64,
+      memory: '256m',
+      cpus: 0.5,
+    },
+    sourceProtocolVersion: '2025-11-25',
+    discoveredToolCount: 1,
+    contractHash,
+    tools: [{ name: 'fixture_lookup', contractHash: '0'.repeat(64) }],
+    result: 'acl-discovery-succeeded',
+    ...evidenceOverrides,
+  };
+  const manifest = {
+    ...verifiedServer,
+    contractHash,
+    discoveredToolCount: 1,
+    evidencePath,
+  };
+  const packageLock = {
+    name: 'acl-bench-fixture',
+    version: '1.0.0',
+    lockfileVersion: 3,
+    requires: true,
+    packages: {
+      '': { dependencies: { '@mukundakatta/agentcast-mcp': '0.1.0' } },
+      'node_modules/@mukundakatta/agentcast-mcp': {
+        version: '0.1.0',
+        resolved: 'https://registry.npmjs.org/@mukundakatta/agentcast-mcp/-/agentcast-mcp-0.1.0.tgz',
+        integrity: packageIntegrity,
+      },
+    },
+  };
+
+  await mkdir(assetDirectory);
+  await Promise.all([
+    writeFile(evidencePath, JSON.stringify(evidence), 'utf8'),
+    writeFile(configPath, JSON.stringify({
+      transport: 'stdio',
+      command: 'docker',
+      args: ['run', '--pull=never', imageDigest, 'mcp-agentcast'],
+    }), 'utf8'),
+    writeFile(packageLockPath, JSON.stringify(packageLock), 'utf8'),
+    writeFile(dockerfilePath, `FROM node:22-alpine@sha256:${'f'.repeat(64)}\nRUN npm ci\n`, 'utf8'),
+  ]);
+  return { manifest, evidencePath };
+}
 
 describe('benchmark catalog schemas', () => {
   test('requires complete metadata and verification evidence for verified servers', () => {
@@ -70,6 +152,71 @@ describe('benchmark catalog schemas', () => {
     expect(() => BenchServerSchema.parse({ ...localMockTarget, authentication: 'disposable-env' })).toThrow();
     expect(() => BenchServerSchema.parse({ ...localMockTarget, source: verifiedServer.source })).toThrow();
     expect(() => BenchServerSchema.parse({ ...verifiedServer, source: localMockTarget.source })).toThrow();
+  });
+
+  test('requires an SPDX license for verified public servers', () => {
+    expect(() => BenchServerSchema.parse({ ...verifiedServer, license: 'NOASSERTION' })).toThrow();
+    expect(() => BenchServerSchema.parse({ ...verifiedServer, license: 'not an SPDX license' })).toThrow();
+    expect(BenchServerSchema.parse({ ...verifiedServer, license: 'Apache-2.0' }).license).toBe('Apache-2.0');
+  });
+
+  test('requires machine-readable exclusion rationale and replacement links', () => {
+    const excluded = {
+      ...verifiedServer,
+      status: 'excluded',
+      reproductionCommand: undefined,
+      discoveredToolCount: undefined,
+      contractHash: undefined,
+      evidencePath: undefined,
+      exclusion: {
+        code: 'mcp-initialization-failed',
+        rationale: 'The process closed during MCP initialization.',
+        replacementIds: ['replacement-example'],
+      },
+    };
+
+    expect(BenchServerSchema.parse(excluded)).toEqual(excluded);
+    expect(() => BenchServerSchema.parse({ ...excluded, exclusion: undefined })).toThrow();
+  });
+
+  test('requires replacement records to describe their unverified candidate and backlinks', () => {
+    const replacement = {
+      ...verifiedServer,
+      id: 'replacement-example',
+      status: 'replacement',
+      revision: 'unverified',
+      license: 'UNVERIFIED',
+      reproductionCommand: undefined,
+      discoveredToolCount: undefined,
+      contractHash: undefined,
+      evidencePath: undefined,
+      replacement: {
+        registryName: 'io.example/server',
+        verificationState: 'unverified',
+        replaces: ['excluded-example'],
+      },
+    };
+
+    expect(BenchServerSchema.parse(replacement)).toEqual(replacement);
+    expect(() => BenchServerSchema.parse({ ...replacement, replacement: undefined })).toThrow();
+  });
+
+  test('requires scoped local profiles with category-appropriate profile kinds', () => {
+    const scoped = {
+      ...localMockTarget,
+      profileScope: {
+        kind: 'multi-step-flow',
+        toolNames: ['customer_lookup', 'invoice_create'],
+      },
+    };
+
+    expect(BenchServerSchema.parse(scoped)).toEqual(scoped);
+    expect(() => BenchServerSchema.parse({ ...scoped, profileScope: undefined })).toThrow();
+    expect(() => BenchServerSchema.parse({
+      ...scoped,
+      category: 'medium',
+      profileScope: { ...scoped.profileScope, kind: 'multi-step-flow' },
+    })).toThrow();
   });
 
   test('requires safe, independently prompted task metadata', () => {
@@ -110,9 +257,79 @@ describe('benchmark catalog schemas', () => {
   test('loads sorted JSON manifests and validates each server', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'acl-bench-catalog-'));
     try {
-      await writeFile(join(directory, 'servers.json'), JSON.stringify([verifiedServer]), 'utf8');
+      const candidate = {
+        ...verifiedServer,
+        status: 'candidate',
+        reproductionCommand: undefined,
+        discoveredToolCount: undefined,
+        contractHash: undefined,
+        evidencePath: undefined,
+      };
+      await writeFile(join(directory, 'servers.json'), JSON.stringify([candidate]), 'utf8');
 
-      await expect(loadBenchCatalog(directory)).resolves.toEqual([verifiedServer]);
+      await expect(loadBenchCatalog(directory)).resolves.toEqual([candidate]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('strictly rejects unknown discovery-evidence fields', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-catalog-'));
+    try {
+      const { manifest } = await writePublicEvidenceFixture(directory, { unexpected: true });
+      await writeFile(join(directory, 'servers.json'), JSON.stringify([manifest]), 'utf8');
+
+      await expect(loadBenchCatalog(directory)).rejects.toThrow();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects contract drift between a manifest and its discovery evidence', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-catalog-'));
+    try {
+      const { manifest } = await writePublicEvidenceFixture(directory, {
+        contractHash: `sha256:${'b'.repeat(64)}`,
+      });
+      await writeFile(join(directory, 'servers.json'), JSON.stringify([manifest]), 'utf8');
+
+      await expect(loadBenchCatalog(directory)).rejects.toThrow('contractHash');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects a discovery aggregate hash that does not match its tool hashes', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-catalog-'));
+    try {
+      const invalidHash = `sha256:${'b'.repeat(64)}`;
+      const { manifest } = await writePublicEvidenceFixture(directory, { contractHash: invalidHash });
+      await writeFile(join(directory, 'servers.json'), JSON.stringify([{ ...manifest, contractHash: invalidHash }]), 'utf8');
+
+      await expect(loadBenchCatalog(directory)).rejects.toThrow('aggregate contract hash');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects duplicate local target profiles across different manifest files', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-catalog-'));
+    try {
+      const profileScope = { kind: 'multi-step-flow', toolNames: ['customer_lookup', 'invoice_create'] };
+      await writeFile(join(directory, 'a.json'), JSON.stringify([{
+        ...localMockTarget,
+        profileScope,
+        id: 'local-flow-a',
+        evidencePath: join(directory, 'evidence.json'),
+      }]), 'utf8');
+      await writeFile(join(directory, 'b.json'), JSON.stringify([{
+        ...localMockTarget,
+        profileScope,
+        id: 'local-flow-b',
+        evidencePath: join(directory, 'evidence.json'),
+      }]), 'utf8');
+
+      await expect(loadBenchCatalog(directory)).rejects.toThrow('Duplicate local target profile');
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

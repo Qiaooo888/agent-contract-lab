@@ -12,9 +12,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/mukunda-agentcast.json --output artifacts/contract-bench/mukunda-agentcast",
-    "discoveredToolCount": 3,
-    "contractHash": "sha256:65a3e0b9570ad1453765deffb576e2b1a83a74ab9166cea6124ccb9ef88a3ba5",
-    "evidencePath": "benchmark/server-evidence/mukunda-agentcast.json"
+    "evidencePath": "benchmark/server-evidence/mukunda-agentcast.json",
+    "contractHash": "sha256:b1c5697b0436d6cdf3dee8b55e0ae08313ec932f289ed0009466f61896f2aef8",
+    "discoveredToolCount": 3
   },
   {
     "schemaVersion": 1,
@@ -29,9 +29,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/mukunda-agentfit.json --output artifacts/contract-bench/mukunda-agentfit",
-    "discoveredToolCount": 3,
-    "contractHash": "sha256:b63ba85b53bda7478c7b1471a5d93d52584e8183840e87e8f50c2548f1ac55a2",
-    "evidencePath": "benchmark/server-evidence/mukunda-agentfit.json"
+    "evidencePath": "benchmark/server-evidence/mukunda-agentfit.json",
+    "contractHash": "sha256:195e26184bbc28622d36fb0f19495b6f913456f06cb456137be4168bfd7f26e1",
+    "discoveredToolCount": 3
   },
   {
     "schemaVersion": 1,
@@ -46,9 +46,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/mukunda-agentguard.json --output artifacts/contract-bench/mukunda-agentguard",
-    "discoveredToolCount": 3,
-    "contractHash": "sha256:2d414b1faaa01ffdd2c38adb8bf509743cc51042403956b6255e78c87e5fa9a9",
-    "evidencePath": "benchmark/server-evidence/mukunda-agentguard.json"
+    "evidencePath": "benchmark/server-evidence/mukunda-agentguard.json",
+    "contractHash": "sha256:ae5199a2bc2577f29e3248f79892562628cc26dfd479bf338d6f9febc92b4d61",
+    "discoveredToolCount": 3
   },
   {
     "schemaVersion": 1,
@@ -63,9 +63,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/mukunda-agentsnap.json --output artifacts/contract-bench/mukunda-agentsnap",
-    "discoveredToolCount": 3,
-    "contractHash": "sha256:0fc26c66ff0c16216a6b4b4b64b4e1a9920f2ea41bb843bacda5ca1c08971c32",
-    "evidencePath": "benchmark/server-evidence/mukunda-agentsnap.json"
+    "evidencePath": "benchmark/server-evidence/mukunda-agentsnap.json",
+    "contractHash": "sha256:efdffcf2d39671a474eabf079bcce22b6fa76981976c6a3d4b5b7994ee30658b",
+    "discoveredToolCount": 3
   },
   {
     "schemaVersion": 1,
@@ -80,9 +80,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/mukunda-agentvet.json --output artifacts/contract-bench/mukunda-agentvet",
-    "discoveredToolCount": 3,
-    "contractHash": "sha256:a033c2995a0d334447982e9eff1fb4e5c5defb4fe9f5709a1e3ba31336a6c2cc",
-    "evidencePath": "benchmark/server-evidence/mukunda-agentvet.json"
+    "evidencePath": "benchmark/server-evidence/mukunda-agentvet.json",
+    "contractHash": "sha256:04cdd1b5ad53020bc13437b1871212e1a7223747da20ed5b75ece41f3d98a55a",
+    "discoveredToolCount": 3
   },
   {
     "schemaVersion": 1,
@@ -97,9 +97,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/rog0x-color.json --output artifacts/contract-bench/rog0x-color",
-    "discoveredToolCount": 5,
-    "contractHash": "sha256:7aaab75815d48e5a9f924b28975451bc5016634e6f7d14be6139bbde0a8d55f7",
-    "evidencePath": "benchmark/server-evidence/rog0x-color.json"
+    "evidencePath": "benchmark/server-evidence/rog0x-color.json",
+    "contractHash": "sha256:0591e5ce77f26f4bf17e71daba7e5062da0f132e7d1df2a99f0296c4fa769d02",
+    "discoveredToolCount": 5
   },
   {
     "schemaVersion": 1,
@@ -114,9 +114,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/rog0x-crypto.json --output artifacts/contract-bench/rog0x-crypto",
-    "discoveredToolCount": 5,
-    "contractHash": "sha256:650e207ff3e8bae9363a94483b736ec80519c141022f5b7c4254fe51d89407b4",
-    "evidencePath": "benchmark/server-evidence/rog0x-crypto.json"
+    "evidencePath": "benchmark/server-evidence/rog0x-crypto.json",
+    "contractHash": "sha256:6708eb96a1a1e753d009efc3a2057aff552eaddb43146b871c2180b215c855cd",
+    "discoveredToolCount": 5
   },
   {
     "schemaVersion": 1,
@@ -131,9 +131,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/rog0x-markdown.json --output artifacts/contract-bench/rog0x-markdown",
-    "discoveredToolCount": 5,
-    "contractHash": "sha256:df5e2963d98c0dfd77eef066596489f1f0f323c77c22e393a5b86fdf2f693ba4",
-    "evidencePath": "benchmark/server-evidence/rog0x-markdown.json"
+    "evidencePath": "benchmark/server-evidence/rog0x-markdown.json",
+    "contractHash": "sha256:758cc7c9373fc3a641193bc8b556eb3c0feb3c380f841d6db4d9b65c79aba684",
+    "discoveredToolCount": 5
   },
   {
     "schemaVersion": 1,
@@ -148,9 +148,9 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/rog0x-regex.json --output artifacts/contract-bench/rog0x-regex",
-    "discoveredToolCount": 5,
-    "contractHash": "sha256:75a3b1b55aff8d4f64efd90851a8322272206b61daceb3b932682d4704a00d6d",
-    "evidencePath": "benchmark/server-evidence/rog0x-regex.json"
+    "evidencePath": "benchmark/server-evidence/rog0x-regex.json",
+    "contractHash": "sha256:2c07090b1ce3b788ac0094647b8a586fe65695ddc772a2f57b4e7d491d8eb91b",
+    "discoveredToolCount": 5
   },
   {
     "schemaVersion": 1,
@@ -165,8 +165,8 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/rog0x-testing.json --output artifacts/contract-bench/rog0x-testing",
-    "discoveredToolCount": 5,
-    "contractHash": "sha256:1f447d9191e88dd3178f7e2a604e2fc63ec649759175895a1dba0e08ea252ecc",
-    "evidencePath": "benchmark/server-evidence/rog0x-testing.json"
+    "evidencePath": "benchmark/server-evidence/rog0x-testing.json",
+    "contractHash": "sha256:4147013629536e9e6c6f0d5c3c0d3f2ab2988d62c64fd840debde086fef995be",
+    "discoveredToolCount": 5
   }
 ]

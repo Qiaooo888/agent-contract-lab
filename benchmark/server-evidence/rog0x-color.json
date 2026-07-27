@@ -1,23 +1,54 @@
 {
   "schemaVersion": 1,
   "serverId": "rog0x-color",
-  "verifiedAt": "2026-07-27T19:55:52Z",
+  "verifiedAt": "2026-07-27T20:45:43Z",
   "registryName": "io.github.rog0x/color",
   "sourceRevision": "fa5b30e1b90267826f378813eecf7bbcf9b16123",
   "sourceLastMaintainedAt": "2026-03-21T20:22:18Z",
   "license": "MIT",
   "package": "@rog0x/mcp-color-tools@1.0.1",
   "packageIntegrity": "sha512-ittvFhTE5XSE17fhmR/jjJGaJc2Z2SPZuq+T/1KXSG5oiLL2XeXJBtcdL1i4A7XEXmtQqRlbT2fk9NIeHDkMHQ==",
-  "isolation": {"imageDigest":"sha256:8dbe72b5b2f7273166c8d019e9c049da70cca7ce446c62afbc019a0eac162073","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "isolation": {
+    "imageName": "acl-bench-rog0x",
+    "imageDigest": "sha256:4d6f80a533b3bf0a227cd92d160b59da157c4fe5da53a492744ec1d957bb8234",
+    "network": "none",
+    "readOnlyRoot": true,
+    "capabilities": "none",
+    "noNewPrivileges": true,
+    "pids": 64,
+    "memory": "256m",
+    "cpus": 0.5
+  },
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 5,
-  "contractHash": "sha256:7aaab75815d48e5a9f924b28975451bc5016634e6f7d14be6139bbde0a8d55f7",
+  "contractHash": "sha256:0591e5ce77f26f4bf17e71daba7e5062da0f132e7d1df2a99f0296c4fa769d02",
   "tools": [
-    {"name":"color_convert","contractHash":"0b878f2cba4c124fb6e9a1c2b8a2b44c8c25e445936e1214573e241640912f8b"},
-    {"name":"palette_generate","contractHash":"e9a5b6a8b108cbd2571af88f4274ab7dfaa8e1a5ab96907361c1095d9783c327"},
-    {"name":"contrast_check","contractHash":"38affb889b32fa2cd51b3947f814aef7ebaaf7cf2dd1a233717ec7375e4aac17"},
-    {"name":"color_mix","contractHash":"0c72d04457b9e8b0f20a74ed64953b13b0369bb1f5d969abe1a13e4a246d58a8"},
-    {"name":"css_gradient","contractHash":"1b8bb54ece2361d4bb14db9ea142e45e1fd5e63eec1c1f89871a6dfac48c627c"}
+    {
+      "name": "color_convert",
+      "contractHash": "0b878f2cba4c124fb6e9a1c2b8a2b44c8c25e445936e1214573e241640912f8b"
+    },
+    {
+      "name": "color_mix",
+      "contractHash": "0c72d04457b9e8b0f20a74ed64953b13b0369bb1f5d969abe1a13e4a246d58a8"
+    },
+    {
+      "name": "contrast_check",
+      "contractHash": "38affb889b32fa2cd51b3947f814aef7ebaaf7cf2dd1a233717ec7375e4aac17"
+    },
+    {
+      "name": "css_gradient",
+      "contractHash": "1b8bb54ece2361d4bb14db9ea142e45e1fd5e63eec1c1f89871a6dfac48c627c"
+    },
+    {
+      "name": "palette_generate",
+      "contractHash": "e9a5b6a8b108cbd2571af88f4274ab7dfaa8e1a5ab96907361c1095d9783c327"
+    }
   ],
-  "result": "acl-discovery-succeeded"
+  "result": "acl-discovery-succeeded",
+  "origin": "public",
+  "configPath": "benchmark/server-configs/rog0x-color.json",
+  "imageBuild": {
+    "dockerfilePath": "benchmark/server-images/Dockerfile.rog0x",
+    "packageLockPath": "benchmark/server-images/rog0x/package-lock.json"
+  }
 }

@@ -1,25 +1,62 @@
 {
   "schemaVersion": 1,
   "serverId": "rog0x-json",
-  "verifiedAt": "2026-07-27T19:55:52Z",
+  "verifiedAt": "2026-07-27T20:45:46Z",
   "registryName": "io.github.rog0x/json",
   "sourceRevision": "bf22559ef7e278143b88065d5705eed0fb641f72",
   "sourceLastMaintainedAt": "2026-03-21T20:21:53Z",
   "license": "MIT",
   "package": "@rog0x/mcp-json-tools@1.0.1",
   "packageIntegrity": "sha512-NxfpQNxxMZ9MzGM3nKTD599Iqap+BUiNrwvPFnzn/TXokoZUTNjbuS8GZnEYl0fqgEs447Emi3BH+VnJH2xQIQ==",
-  "isolation": {"imageDigest":"sha256:8dbe72b5b2f7273166c8d019e9c049da70cca7ce446c62afbc019a0eac162073","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "isolation": {
+    "imageName": "acl-bench-rog0x",
+    "imageDigest": "sha256:4d6f80a533b3bf0a227cd92d160b59da157c4fe5da53a492744ec1d957bb8234",
+    "network": "none",
+    "readOnlyRoot": true,
+    "capabilities": "none",
+    "noNewPrivileges": true,
+    "pids": 64,
+    "memory": "256m",
+    "cpus": 0.5
+  },
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 7,
-  "contractHash": "sha256:679bd0c5098fab30773e44317140b0e254fefd1304b4586bb76e7f766edbe11d",
+  "contractHash": "sha256:b894fbaf5fae7d208bd938760e272cab7f56876a6c151b8cd9689d762afc5535",
   "tools": [
-    {"name":"json_validate","contractHash":"b27d66b45f01f83300f564ee65227f1d2ff92580b63bb46232a9e9a1f926da96"},
-    {"name":"json_diff","contractHash":"5d3de7f3f948b386c29667b7076fd41d50f498c342a4079df8fa12d7c8d120ee"},
-    {"name":"json_transform","contractHash":"d52335c41796fd2993dd1d89b1ad7c162250e46d8ddc48a9ff0c7d064c605a49"},
-    {"name":"csv_to_json","contractHash":"1bef752ad21161817aadea8e8895a2ffbcd82f2ff1fab00d5d7783315937ca9e"},
-    {"name":"json_to_csv","contractHash":"014b551d7a45f98d55a10bc1ad9e020ff3c5d6ff545f0639ec03317eb70662a2"},
-    {"name":"yaml_to_json","contractHash":"5f08812303a9f32309c7351dddc3c5af849f1ac2467b2ca4fc092a65135fff57"},
-    {"name":"json_to_yaml","contractHash":"ce873dae9b054f728a91591bef5030cb4e24dae540027d254cbd25dfb7b8671a"}
+    {
+      "name": "csv_to_json",
+      "contractHash": "1bef752ad21161817aadea8e8895a2ffbcd82f2ff1fab00d5d7783315937ca9e"
+    },
+    {
+      "name": "json_diff",
+      "contractHash": "5d3de7f3f948b386c29667b7076fd41d50f498c342a4079df8fa12d7c8d120ee"
+    },
+    {
+      "name": "json_to_csv",
+      "contractHash": "014b551d7a45f98d55a10bc1ad9e020ff3c5d6ff545f0639ec03317eb70662a2"
+    },
+    {
+      "name": "json_to_yaml",
+      "contractHash": "ce873dae9b054f728a91591bef5030cb4e24dae540027d254cbd25dfb7b8671a"
+    },
+    {
+      "name": "json_transform",
+      "contractHash": "d52335c41796fd2993dd1d89b1ad7c162250e46d8ddc48a9ff0c7d064c605a49"
+    },
+    {
+      "name": "json_validate",
+      "contractHash": "b27d66b45f01f83300f564ee65227f1d2ff92580b63bb46232a9e9a1f926da96"
+    },
+    {
+      "name": "yaml_to_json",
+      "contractHash": "5f08812303a9f32309c7351dddc3c5af849f1ac2467b2ca4fc092a65135fff57"
+    }
   ],
-  "result": "acl-discovery-succeeded"
+  "result": "acl-discovery-succeeded",
+  "origin": "public",
+  "configPath": "benchmark/server-configs/rog0x-json.json",
+  "imageBuild": {
+    "dockerfilePath": "benchmark/server-images/Dockerfile.rog0x",
+    "packageLockPath": "benchmark/server-images/rog0x/package-lock.json"
+  }
 }

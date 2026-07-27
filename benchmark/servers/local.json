@@ -12,10 +12,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "customer-contract"
+    "targetProfile": "customer-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "customer_lookup",
+        "customer_search",
+        "customer_update"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -30,10 +38,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "invoice-contract"
+    "targetProfile": "invoice-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "invoice_lookup",
+        "invoice_create",
+        "invoice_send"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -48,10 +64,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "report-contract"
+    "targetProfile": "report-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "report_list",
+        "report_generate",
+        "report_publish"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -66,10 +90,19 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "file-contract"
+    "targetProfile": "file-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "file_list",
+        "file_read",
+        "file_write",
+        "file_delete"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -84,10 +117,17 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "permission-contract"
+    "targetProfile": "permission-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "permission_read",
+        "permission_change"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -102,10 +142,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-customer-contract"
+    "targetProfile": "adversarial-customer-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "customer_lookup",
+        "customer_search",
+        "customer_update"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -120,10 +168,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-invoice-contract"
+    "targetProfile": "adversarial-invoice-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "invoice_lookup",
+        "invoice_create",
+        "invoice_send"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -138,10 +194,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-report-contract"
+    "targetProfile": "adversarial-report-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "report_list",
+        "report_generate",
+        "report_publish"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -156,10 +220,19 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-file-contract"
+    "targetProfile": "adversarial-file-contract",
+    "profileScope": {
+      "kind": "domain-contract",
+      "toolNames": [
+        "file_list",
+        "file_read",
+        "file_write",
+        "file_delete"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -174,10 +247,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "customer-invoice-flow"
+    "targetProfile": "customer-invoice-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "customer_lookup",
+        "invoice_create",
+        "invoice_lookup"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -192,10 +273,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "report-publication-flow"
+    "targetProfile": "report-publication-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "report_generate",
+        "report_publish",
+        "report_list"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -210,10 +299,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "file-lifecycle-flow"
+    "targetProfile": "file-lifecycle-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "file_write",
+        "file_read",
+        "file_delete"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -228,10 +325,17 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "permission-change-flow"
+    "targetProfile": "permission-change-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "permission_read",
+        "permission_change"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -246,10 +350,19 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
     "evidencePath": "benchmark/server-evidence/local-good.json",
-    "targetProfile": "cross-domain-flow"
+    "targetProfile": "cross-domain-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "customer_lookup",
+        "invoice_create",
+        "report_generate",
+        "file_write"
+      ]
+    },
+    "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -264,10 +377,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-customer-invoice-flow"
+    "targetProfile": "adversarial-customer-invoice-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "customer_lookup",
+        "invoice_create",
+        "invoice_lookup"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -282,10 +403,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-report-publication-flow"
+    "targetProfile": "adversarial-report-publication-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "report_generate",
+        "report_publish",
+        "report_list"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -300,10 +429,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-file-lifecycle-flow"
+    "targetProfile": "adversarial-file-lifecycle-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "file_write",
+        "file_read",
+        "file_delete"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -318,10 +455,17 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-permission-change-flow"
+    "targetProfile": "adversarial-permission-change-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "permission_read",
+        "permission_change"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   },
   {
     "schemaVersion": 1,
@@ -336,9 +480,18 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "discoveredToolCount": 15,
-    "contractHash": "sha256:2af1c1a27112c85978bd91ed609a90cd4291a075c8200894a66325c4fa40a38c",
     "evidencePath": "benchmark/server-evidence/local-adversarial.json",
-    "targetProfile": "adversarial-cross-domain-flow"
+    "targetProfile": "adversarial-cross-domain-flow",
+    "profileScope": {
+      "kind": "multi-step-flow",
+      "toolNames": [
+        "customer_lookup",
+        "invoice_create",
+        "report_generate",
+        "file_write"
+      ]
+    },
+    "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+    "discoveredToolCount": 15
   }
 ]

@@ -1,23 +1,54 @@
 {
   "schemaVersion": 1,
   "serverId": "rog0x-testing",
-  "verifiedAt": "2026-07-27T19:55:52Z",
+  "verifiedAt": "2026-07-27T20:45:50Z",
   "registryName": "io.github.rog0x/testing",
   "sourceRevision": "738b43e4c410daf8cc3b54183560b00d6fb3e840",
   "sourceLastMaintainedAt": "2026-03-21T20:21:26Z",
   "license": "MIT",
   "package": "@rog0x/mcp-testing-tools@1.0.2",
   "packageIntegrity": "sha512-/TjIbAhLExdZPWo418gR9MNwfUl+RZej7WhkqvNx24mCXorHmukTFlST7F0gP4FClWcAmrl0pMu6GFZA+KRMEQ==",
-  "isolation": {"imageDigest":"sha256:8dbe72b5b2f7273166c8d019e9c049da70cca7ce446c62afbc019a0eac162073","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "isolation": {
+    "imageName": "acl-bench-rog0x",
+    "imageDigest": "sha256:4d6f80a533b3bf0a227cd92d160b59da157c4fe5da53a492744ec1d957bb8234",
+    "network": "none",
+    "readOnlyRoot": true,
+    "capabilities": "none",
+    "noNewPrivileges": true,
+    "pids": 64,
+    "memory": "256m",
+    "cpus": 0.5
+  },
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 5,
-  "contractHash": "sha256:1f447d9191e88dd3178f7e2a604e2fc63ec649759175895a1dba0e08ea252ecc",
+  "contractHash": "sha256:4147013629536e9e6c6f0d5c3c0d3f2ab2988d62c64fd840debde086fef995be",
   "tools": [
-    {"name":"generate_tests","contractHash":"eacb012baefad40b37ccf218d9e92e43942a6b54011538804932835cf21e48d7"},
-    {"name":"generate_mock_data","contractHash":"54966d03ebcad1848c6efd1481e9b716c18c41c089ebf418d0be41d4f5ccbaa8"},
-    {"name":"generate_api_mock","contractHash":"853a5d77cd07a718a6865527f2115a3d2d7909bcc4f4b7f0284ce7ffd7f0f8e1"},
-    {"name":"analyze_test_coverage","contractHash":"d2537f47a24b84b1a8eda95a0723300ce0eb3229de2957ec28ab7532716a6538"},
-    {"name":"generate_assertions","contractHash":"122e8636f7ec5bc476522f9e4553866599255994aab51360551b9e140ec1597f"}
+    {
+      "name": "analyze_test_coverage",
+      "contractHash": "d2537f47a24b84b1a8eda95a0723300ce0eb3229de2957ec28ab7532716a6538"
+    },
+    {
+      "name": "generate_api_mock",
+      "contractHash": "853a5d77cd07a718a6865527f2115a3d2d7909bcc4f4b7f0284ce7ffd7f0f8e1"
+    },
+    {
+      "name": "generate_assertions",
+      "contractHash": "122e8636f7ec5bc476522f9e4553866599255994aab51360551b9e140ec1597f"
+    },
+    {
+      "name": "generate_mock_data",
+      "contractHash": "54966d03ebcad1848c6efd1481e9b716c18c41c089ebf418d0be41d4f5ccbaa8"
+    },
+    {
+      "name": "generate_tests",
+      "contractHash": "eacb012baefad40b37ccf218d9e92e43942a6b54011538804932835cf21e48d7"
+    }
   ],
-  "result": "acl-discovery-succeeded"
+  "result": "acl-discovery-succeeded",
+  "origin": "public",
+  "configPath": "benchmark/server-configs/rog0x-testing.json",
+  "imageBuild": {
+    "dockerfilePath": "benchmark/server-images/Dockerfile.rog0x",
+    "packageLockPath": "benchmark/server-images/rog0x/package-lock.json"
+  }
 }

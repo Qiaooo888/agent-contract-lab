@@ -1,21 +1,46 @@
 {
   "schemaVersion": 1,
   "serverId": "mukunda-agentfit",
-  "verifiedAt": "2026-07-27T19:55:52Z",
+  "verifiedAt": "2026-07-27T20:45:37Z",
   "registryName": "io.github.MukundaKatta/agentfit",
   "sourceRevision": "6657bbbaf77cdfb089190463c1eff1eb2c338637",
   "sourceLastMaintainedAt": "2026-07-18T07:42:50Z",
   "license": "MIT",
   "package": "@mukundakatta/agentfit-mcp@0.1.0",
   "packageIntegrity": "sha512-pJPorus+WGZuIQAL/2AsXnkvlyJEAltx22+EItoN9YuRFaxiWDbCvTDUbz6cIAoUEDMzi4kjm9Er1UcV51ipPQ==",
-  "isolation": {"imageDigest":"sha256:24fcaaf81bdb4cff9665c4582b0b6864d20abe99b5095a841af29a18e6893cf1","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "isolation": {
+    "imageName": "acl-bench-mukunda",
+    "imageDigest": "sha256:dab7fa423a0b705fcc0a88967b953495dcfa08bfd55812ecbb0ba1b0ee55d03b",
+    "network": "none",
+    "readOnlyRoot": true,
+    "capabilities": "none",
+    "noNewPrivileges": true,
+    "pids": 64,
+    "memory": "256m",
+    "cpus": 0.5
+  },
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 3,
-  "contractHash": "sha256:b63ba85b53bda7478c7b1471a5d93d52584e8183840e87e8f50c2548f1ac55a2",
+  "contractHash": "sha256:195e26184bbc28622d36fb0f19495b6f913456f06cb456137be4168bfd7f26e1",
   "tools": [
-    {"name":"count_tokens","contractHash":"c19d65bb226a77b2902720bc1a35c45483341afe2be7fe45af8ec20cd3f2beee"},
-    {"name":"fit_messages","contractHash":"5791a836e2514f1a8ceaef56b8d88dfafe0265b91626ae578cc8c2292e8b36a6"},
-    {"name":"list_estimators","contractHash":"012ed5b1b718208311f2d65b1615d805fc5ce0e7730ba5abe3f26cc28cab6b4c"}
+    {
+      "name": "count_tokens",
+      "contractHash": "c19d65bb226a77b2902720bc1a35c45483341afe2be7fe45af8ec20cd3f2beee"
+    },
+    {
+      "name": "fit_messages",
+      "contractHash": "5791a836e2514f1a8ceaef56b8d88dfafe0265b91626ae578cc8c2292e8b36a6"
+    },
+    {
+      "name": "list_estimators",
+      "contractHash": "012ed5b1b718208311f2d65b1615d805fc5ce0e7730ba5abe3f26cc28cab6b4c"
+    }
   ],
-  "result": "acl-discovery-succeeded"
+  "result": "acl-discovery-succeeded",
+  "origin": "public",
+  "configPath": "benchmark/server-configs/mukunda-agentfit.json",
+  "imageBuild": {
+    "dockerfilePath": "benchmark/server-images/Dockerfile.mukunda",
+    "packageLockPath": "benchmark/server-images/mukunda/package-lock.json"
+  }
 }

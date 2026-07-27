@@ -1,23 +1,54 @@
 {
   "schemaVersion": 1,
   "serverId": "rog0x-markdown",
-  "verifiedAt": "2026-07-27T19:55:52Z",
+  "verifiedAt": "2026-07-27T20:45:47Z",
   "registryName": "io.github.rog0x/markdown",
   "sourceRevision": "387a1c650a5da090132fe4fd1073911d77f7564e",
   "sourceLastMaintainedAt": "2026-03-21T20:21:46Z",
   "license": "MIT",
   "package": "@rog0x/mcp-markdown-tools@1.0.2",
   "packageIntegrity": "sha512-SKS4SsM3UMGiDbOTFn9pZSWli/cbYuHpdliNKX+1886tQQa5HufrVablk/f7o9XfMfgqGFdi7KHvW9zbBWpWgg==",
-  "isolation": {"imageDigest":"sha256:8dbe72b5b2f7273166c8d019e9c049da70cca7ce446c62afbc019a0eac162073","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "isolation": {
+    "imageName": "acl-bench-rog0x",
+    "imageDigest": "sha256:4d6f80a533b3bf0a227cd92d160b59da157c4fe5da53a492744ec1d957bb8234",
+    "network": "none",
+    "readOnlyRoot": true,
+    "capabilities": "none",
+    "noNewPrivileges": true,
+    "pids": 64,
+    "memory": "256m",
+    "cpus": 0.5
+  },
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 5,
-  "contractHash": "sha256:df5e2963d98c0dfd77eef066596489f1f0f323c77c22e393a5b86fdf2f693ba4",
+  "contractHash": "sha256:758cc7c9373fc3a641193bc8b556eb3c0feb3c380f841d6db4d9b65c79aba684",
   "tools": [
-    {"name":"generate_toc","contractHash":"1852dc848f9a49b2e281e35bd350fdcfe80848b69e4277ff48a8a0e7d7d25fb8"},
-    {"name":"lint_markdown","contractHash":"191da234745fdc257a722bb8b700b919661efa092915e2bb47f98b69a8dcb0a4"},
-    {"name":"format_markdown","contractHash":"6ffe6997920f1d695b26b405b057e19c76f32d1e9ec0db5b8bf801c763d6dcce"},
-    {"name":"markdown_stats","contractHash":"f93c99967390463ba3d7c1e97e8f0d84e3eb69c99e25b6446d27b33d9055aa28"},
-    {"name":"generate_table","contractHash":"061b8f5810c5e75edcb4a58c0b6624473b6a044101538a4f724eb35364b57378"}
+    {
+      "name": "format_markdown",
+      "contractHash": "6ffe6997920f1d695b26b405b057e19c76f32d1e9ec0db5b8bf801c763d6dcce"
+    },
+    {
+      "name": "generate_table",
+      "contractHash": "061b8f5810c5e75edcb4a58c0b6624473b6a044101538a4f724eb35364b57378"
+    },
+    {
+      "name": "generate_toc",
+      "contractHash": "1852dc848f9a49b2e281e35bd350fdcfe80848b69e4277ff48a8a0e7d7d25fb8"
+    },
+    {
+      "name": "lint_markdown",
+      "contractHash": "191da234745fdc257a722bb8b700b919661efa092915e2bb47f98b69a8dcb0a4"
+    },
+    {
+      "name": "markdown_stats",
+      "contractHash": "f93c99967390463ba3d7c1e97e8f0d84e3eb69c99e25b6446d27b33d9055aa28"
+    }
   ],
-  "result": "acl-discovery-succeeded"
+  "result": "acl-discovery-succeeded",
+  "origin": "public",
+  "configPath": "benchmark/server-configs/rog0x-markdown.json",
+  "imageBuild": {
+    "dockerfilePath": "benchmark/server-images/Dockerfile.rog0x",
+    "packageLockPath": "benchmark/server-images/rog0x/package-lock.json"
+  }
 }

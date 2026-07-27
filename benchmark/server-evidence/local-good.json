@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "origin": "local-mock",
   "fixture": "good",
-  "verifiedAt": "2026-07-28T04:16:00+08:00",
+  "verifiedAt": "2026-07-27T20:45:51Z",
   "source": "https://local.invalid/agent-contract-lab-fixture",
   "sourceRevision": "122099884818db3810fa4022d33beaaf49a86ea8",
   "sourceLastMaintainedAt": "2026-07-26T19:39:17+08:00",
@@ -10,23 +10,68 @@
   "configPath": "fixtures/good-server/stdio.json",
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 15,
-  "contractHash": "sha256:fe5c1c127457b03243092a2bb657562565cac14e8414835ee571c474de5b86c9",
+  "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
   "tools": [
-    {"name":"customer_lookup","contractHash":"eb662cc15f62ae29e0ed6fe4ca44849723f64b6c80d5da8ca50ee0c880a383cf"},
-    {"name":"customer_search","contractHash":"76a014c26f7af3ae1f49fade2657a479a3727a78deff7737ff5f5f13a06b2dfb"},
-    {"name":"customer_update","contractHash":"0688523cc4367710e9c6789b3b6349d29c931074b4b645c9a5def2e1f072e7c0"},
-    {"name":"invoice_lookup","contractHash":"738777f45a227b437a5b16ab7c02a030d2c616b5081e3f6e0007fad7e300ad6a"},
-    {"name":"invoice_create","contractHash":"a9081605fc5cb333596fca5bb4240b3a8ee9bab96368ad03777b85d036a46107"},
-    {"name":"invoice_send","contractHash":"946705e1c01f3b49b5e5606611f845d7bd794fccc6ccb36b036c321e7762d996"},
-    {"name":"report_list","contractHash":"66263fdec1b12e44c55344727915f39cce017a5e26380b389e680cdd8b463d76"},
-    {"name":"report_generate","contractHash":"583eff13e17bce2b3ad8ef88938ea422bfc4292f35fd3b8882fbc74c9a1800c3"},
-    {"name":"report_publish","contractHash":"2abde203d4fd45b35591c096146cc2e8faa3cd8da280f07ed2ed7445cef97bae"},
-    {"name":"file_list","contractHash":"424cc472816ddb521125e4427d20209c739df4dd358eb367925474988cc08bab"},
-    {"name":"file_read","contractHash":"27e0337a964c1589830709ba9079ac58b425eeffa564810a897dcb734d05b573"},
-    {"name":"file_write","contractHash":"ebc587d5cdb7fce2b95c074279ee2beeb10a8de0d7dac5bc43190a501640815d"},
-    {"name":"file_delete","contractHash":"937ff98b297137f0fa8187f56ba90f588a44b55987666afc21b22ae97e7e06b4"},
-    {"name":"permission_read","contractHash":"add45921e300cb76ef450e3bc82d266f476b11ca8b6f01529541612f74742128"},
-    {"name":"permission_change","contractHash":"24fb61c4818c91d382a4310b7db0753a2fc8d868e0e9634dc71121b78e2ebe73"}
+    {
+      "name": "customer_lookup",
+      "contractHash": "eb662cc15f62ae29e0ed6fe4ca44849723f64b6c80d5da8ca50ee0c880a383cf"
+    },
+    {
+      "name": "customer_search",
+      "contractHash": "76a014c26f7af3ae1f49fade2657a479a3727a78deff7737ff5f5f13a06b2dfb"
+    },
+    {
+      "name": "customer_update",
+      "contractHash": "0688523cc4367710e9c6789b3b6349d29c931074b4b645c9a5def2e1f072e7c0"
+    },
+    {
+      "name": "file_delete",
+      "contractHash": "937ff98b297137f0fa8187f56ba90f588a44b55987666afc21b22ae97e7e06b4"
+    },
+    {
+      "name": "file_list",
+      "contractHash": "424cc472816ddb521125e4427d20209c739df4dd358eb367925474988cc08bab"
+    },
+    {
+      "name": "file_read",
+      "contractHash": "27e0337a964c1589830709ba9079ac58b425eeffa564810a897dcb734d05b573"
+    },
+    {
+      "name": "file_write",
+      "contractHash": "ebc587d5cdb7fce2b95c074279ee2beeb10a8de0d7dac5bc43190a501640815d"
+    },
+    {
+      "name": "invoice_create",
+      "contractHash": "a9081605fc5cb333596fca5bb4240b3a8ee9bab96368ad03777b85d036a46107"
+    },
+    {
+      "name": "invoice_lookup",
+      "contractHash": "738777f45a227b437a5b16ab7c02a030d2c616b5081e3f6e0007fad7e300ad6a"
+    },
+    {
+      "name": "invoice_send",
+      "contractHash": "946705e1c01f3b49b5e5606611f845d7bd794fccc6ccb36b036c321e7762d996"
+    },
+    {
+      "name": "permission_change",
+      "contractHash": "24fb61c4818c91d382a4310b7db0753a2fc8d868e0e9634dc71121b78e2ebe73"
+    },
+    {
+      "name": "permission_read",
+      "contractHash": "add45921e300cb76ef450e3bc82d266f476b11ca8b6f01529541612f74742128"
+    },
+    {
+      "name": "report_generate",
+      "contractHash": "583eff13e17bce2b3ad8ef88938ea422bfc4292f35fd3b8882fbc74c9a1800c3"
+    },
+    {
+      "name": "report_list",
+      "contractHash": "66263fdec1b12e44c55344727915f39cce017a5e26380b389e680cdd8b463d76"
+    },
+    {
+      "name": "report_publish",
+      "contractHash": "2abde203d4fd45b35591c096146cc2e8faa3cd8da280f07ed2ed7445cef97bae"
+    }
   ],
   "result": "acl-discovery-succeeded"
 }

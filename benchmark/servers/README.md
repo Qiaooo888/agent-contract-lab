@@ -20,23 +20,41 @@ original goal of 30 verified public servers remains an explicit roadmap gap.
 
 Every manifest has a required `origin` field. Public entries cannot use the
 reserved `local.invalid` source or declare `targetProfile`. Local entries must
-use `origin: local-mock`, the reserved source, a unique `targetProfile`, and no
-authentication. These schema gates prevent local fixtures from being reported
-as public servers.
+use `origin: local-mock`, the reserved source, a catalogue-unique
+`targetProfile`, an evidence-backed `profileScope`, and no authentication.
+These schema gates prevent local fixtures from being reported as public
+servers. Verified public entries require a supported SPDX license identifier;
+`NOASSERTION` is rejected for verified public status.
 
 The 19 local targets are distinct benchmark profiles over two checked-in
 15-tool fixture contracts, not 19 independent public servers. Nine profiles
 exercise medium contract selection by business domain. Ten profiles exercise
 multi-step flows across customer, invoice, report, file, permission, and
 cross-domain operations. Good-fixture mutations are mock/dry-run operations;
-adversarial-fixture targets run only in the local sandbox.
+adversarial-fixture targets run only in the local sandbox. Every scope names
+the exact discovered tools it exercises, and the catalogue loader rejects any
+scope tool absent from the linked fixture evidence.
+
+## Strict validation
+
+`loadBenchCatalog` validates the complete catalogue graph, rather than just
+individual manifests. It parses discovery evidence with a strict schema,
+recomputes its aggregate hash from unique per-tool hashes, cross-checks origin,
+revision, license, counts, and hashes, and validates local profile scopes.
+For public records it also validates the Docker config, image ID, package lock,
+top-level package version/integrity, and reproducible Dockerfile. Exclusion and
+replacement links must be bidirectional.
 
 ## Public-server verification method
 
 Public candidates were discovered only through the Official MCP Registry.
 Source revision, repository maintenance state, and license were checked against
 the authoritative repository. Exact npm versions and integrity digests are in
-`benchmark/server-evidence`.
+`benchmark/server-evidence`. Complete transitive dependency graphs and
+integrity values are frozen in
+`benchmark/server-images/mukunda/package-lock.json` and
+`benchmark/server-images/rog0x/package-lock.json`; the images install them with
+`npm ci` from a digest-pinned Node base image.
 
 Lifecycle scripts were disabled while constructing disposable images. Each
 public process ran with no network, a read-only root, all capabilities dropped,
@@ -47,9 +65,14 @@ was invoked.
 Build the package sets used by the public evidence:
 
 ```powershell
-docker build --tag acl-bench-mukunda:2026-07-28 --file benchmark/server-images/Dockerfile.mukunda .
-docker build --tag acl-bench-rog0x:2026-07-28 --file benchmark/server-images/Dockerfile.rog0x .
+docker build --tag acl-bench-mukunda:2026-07-28-r1 --file benchmark/server-images/Dockerfile.mukunda .
+docker build --tag acl-bench-rog0x:2026-07-28-r1 --file benchmark/server-images/Dockerfile.rog0x .
 ```
+
+The checked-in reproduction configs use `--pull=never` and the immutable local
+image ID recorded in evidence, not either convenience tag. If a rebuild has a
+different image ID, it is a new evidence run and must not silently satisfy an
+old config.
 
 Then run a public manifest's `reproductionCommand` into a fresh directory. For
 example:
@@ -78,8 +101,9 @@ contract hashes and per-tool hashes are stored in
 ## Exclusions and replacement candidates
 
 `excluded.json` preserves 41 public candidate exclusions from the bounded
-review. `BenchServerSchema` has no rationale or replacement-ID field, so this
-table preserves those facts outside the strict manifest shape. Replacement
+review. Every record has a reason code, rationale, and replacement-ID list.
+`replacements.json` stores four explicitly unverified replacement records with
+backlinks; the loader rejects missing, mistyped, or one-way links. Replacement
 candidates are **unverified and not counted**.
 
 | Excluded candidates | Reason observed | Unverified replacement candidate |

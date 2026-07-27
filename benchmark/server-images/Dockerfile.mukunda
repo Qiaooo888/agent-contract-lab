@@ -1,25 +1,9 @@
 FROM node:22-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2
 
-RUN npm install --global --ignore-scripts --omit=dev \
-  @mukundakatta/agentcast-mcp@0.1.0 \
-  @mukundakatta/agentfit-mcp@0.1.0 \
-  @mukundakatta/agentguard-mcp@0.1.0 \
-  @mukundakatta/agentsnap-mcp@0.1.0 \
-  @mukundakatta/agentvet-mcp@0.1.0 \
-  @mukundakatta/citecite-mcp@0.1.1 \
-  @mukundakatta/csv-tools-mcp@0.1.0 \
-  @mukundakatta/diff-mcp@0.1.0 \
-  @mukundakatta/html-to-markdown-mcp@0.1.0 \
-  @mukundakatta/jmespath-mcp@0.1.0 \
-  @mukundakatta/json5-mcp@0.1.0 \
-  @mukundakatta/promptbudget-mcp@0.2.0 \
-  @mukundakatta/ragdrift-mcp@0.1.1 \
-  @mukundakatta/ragmetric-mcp@0.1.1 \
-  @mukundakatta/regex-test-mcp@0.1.0 \
-  @mukundakatta/shellquote-mcp@0.1.0 \
-  @mukundakatta/sqlfmt-mcp@0.1.0 \
-  @mukundakatta/streamparse-mcp@1.0.1 \
-  @mukundakatta/timezone-mcp@0.1.0 \
-  @mukundakatta/toml-yaml-json-mcp@0.1.0
+WORKDIR /opt/acl-bench
+COPY benchmark/server-images/mukunda/package.json benchmark/server-images/mukunda/package-lock.json ./
+RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund \
+  && npm cache clean --force
 
+ENV PATH="/opt/acl-bench/node_modules/.bin:${PATH}"
 USER node

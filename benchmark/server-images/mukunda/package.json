@@ -1,0 +1,12 @@
+{
+  "name": "acl-bench-mukunda",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@mukundakatta/agentcast-mcp": "0.1.0",
+    "@mukundakatta/agentfit-mcp": "0.1.0",
+    "@mukundakatta/agentguard-mcp": "0.1.0",
+    "@mukundakatta/agentsnap-mcp": "0.1.0",
+    "@mukundakatta/agentvet-mcp": "0.1.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "acl-bench-rog0x",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@rog0x/mcp-color-tools": "1.0.1",
+    "@rog0x/mcp-crypto-tools": "1.0.2",
+    "@rog0x/mcp-json-tools": "1.0.1",
+    "@rog0x/mcp-markdown-tools": "1.0.2",
+    "@rog0x/mcp-regex-tools": "1.0.1",
+    "@rog0x/mcp-testing-tools": "1.0.2"
+  }
+}

@@ -1,43 +1,758 @@
 [
-  {"schemaVersion":1,"origin":"public","id":"agentutility-locale-payment","category":"complex","source":"https://github.com/rooz21/x402","revision":"sha512-Bmd8tqby95rdpkj0Uen+ApXmE1WhR6wvk3frffcXjZ1SGhhpM0jeMQwY4Vac0UcVfGeQ3za3PSrdOOO74DPw1w==","license":"UNVERIFIED-SOURCE-UNAVAILABLE","transport":"stdio","safetyMode":"sandbox","authentication":"disposable-env","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"mukunda-citecite-connection-closed","category":"readonly","source":"https://github.com/MukundaKatta/mcp-stack","revision":"6fad5bb2b0afdb26f27e352eb9731dddbaa909a8","license":"Apache-2.0","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"mukunda-csv-tools-connection-closed","category":"readonly","source":"https://github.com/MukundaKatta/mcp-stack","revision":"6fad5bb2b0afdb26f27e352eb9731dddbaa909a8","license":"Apache-2.0","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"mukunda-diff-connection-closed","category":"readonly","source":"https://github.com/MukundaKatta/mcp-stack","revision":"6fad5bb2b0afdb26f27e352eb9731dddbaa909a8","license":"Apache-2.0","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"mukunda-html-markdown-connection-closed","category":"readonly","source":"https://github.com/MukundaKatta/mcp-stack","revision":"6fad5bb2b0afdb26f27e352eb9731dddbaa909a8","license":"Apache-2.0","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"mukunda-jmespath-connection-closed","category":"readonly","source":"https://github.com/MukundaKatta/mcp-stack","revision":"6fad5bb2b0afdb26f27e352eb9731dddbaa909a8","license":"Apache-2.0","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"mukunda-json5-connection-closed","category":"readonly","source":"https://github.com/MukundaKatta/mcp-stack","revision":"6fad5bb2b0afdb26f27e352eb9731dddbaa909a8","license":"Apache-2.0","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-database-broken-package","category":"medium","source":"https://github.com/rog0x/mcp-database-tools","revision":"1d008641e97d89ab9dfa4704cad409f57ca6edd2","license":"MIT","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-env-invalid-bin","category":"readonly","source":"https://github.com/rog0x/mcp-env-tools","revision":"005446072c4aef5fd958fac9d5c9612ad33f91c3","license":"MIT","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-a11y-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-a11y-tools","revision":"f5c5682d74d403ee168244c2267a3d6788150fda","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-cache-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-cache-tools","revision":"791ad8fb580334d7077f9ee9f72b558b4df5e399","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-config-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-config-tools","revision":"98390a514bde9915a260665430760359f3a6a803","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-docs-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-docs-tools","revision":"2ae3eb1ec950f4d5492cbc33de5f2ac61a72414e","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-i18n-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-i18n-tools","revision":"734ad1836dcf1c541aab9d0f1a32b40477796685","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-lint-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-lint-tools","revision":"6968843dca63185fc9812da71c7cce648ac023a4","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-log-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-log-tools","revision":"8a042e83492b33bf3e93c8ba681fc615cdb5b4ae","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-math-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-math-tools","revision":"18f7312120d6813a758f712dc6d67914b622b5a1","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-perf-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-perf-tools","revision":"903655a0812cd73e3aaff59ef7f60d87e859cfab","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-schema-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-schema-tools","revision":"215f5a39e4e01b587436a5a847dbcd134f48b486","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-string-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-string-tools","revision":"29a699e172c40e7f8905ccbfd9dd4437c1925273","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"rog0x-time-no-license","category":"readonly","source":"https://github.com/rog0x/mcp-time-tools","revision":"332b54d1d80a0db16b4ed3cb05775017342e8413","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-api-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-base64-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-changelog-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-code-quality-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-color-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-cron-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-diff-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-env-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-gradient-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-hash-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-ip-calc-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-json-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-jwt-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-markdown-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-meta-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-password-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-readme-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-regex-lab-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-timestamp-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"},
-  {"schemaVersion":1,"origin":"public","id":"ryudi-uuid-no-license","category":"readonly","source":"https://github.com/ryudi84/sovereign-mcp-servers","revision":"da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a","license":"NOASSERTION","transport":"stdio","safetyMode":"sandbox","authentication":"none","status":"excluded"}
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "agentutility-locale-payment",
+    "category": "complex",
+    "source": "https://github.com/rooz21/x402",
+    "revision": "sha512-Bmd8tqby95rdpkj0Uen+ApXmE1WhR6wvk3frffcXjZ1SGhhpM0jeMQwY4Vac0UcVfGeQ3za3PSrdOOO74DPw1w==",
+    "license": "UNVERIFIED-SOURCE-UNAVAILABLE",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "disposable-env",
+    "status": "excluded",
+    "exclusion": {
+      "code": "credential-or-payment-required",
+      "rationale": "ACL startup required X402_PRIVATE_KEY backed by funded USDC, and the source repository was unavailable.",
+      "replacementIds": [
+        "replacement-ariel-memory"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "mukunda-citecite-connection-closed",
+    "category": "readonly",
+    "source": "https://github.com/MukundaKatta/mcp-stack",
+    "revision": "6fad5bb2b0afdb26f27e352eb9731dddbaa909a8",
+    "license": "Apache-2.0",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "mcp-initialization-failed",
+      "rationale": "The published package process closed during MCP initialization.",
+      "replacementIds": [
+        "replacement-promptbudget"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "mukunda-csv-tools-connection-closed",
+    "category": "readonly",
+    "source": "https://github.com/MukundaKatta/mcp-stack",
+    "revision": "6fad5bb2b0afdb26f27e352eb9731dddbaa909a8",
+    "license": "Apache-2.0",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "mcp-initialization-failed",
+      "rationale": "The published package process closed during MCP initialization.",
+      "replacementIds": [
+        "replacement-promptbudget"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "mukunda-diff-connection-closed",
+    "category": "readonly",
+    "source": "https://github.com/MukundaKatta/mcp-stack",
+    "revision": "6fad5bb2b0afdb26f27e352eb9731dddbaa909a8",
+    "license": "Apache-2.0",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "mcp-initialization-failed",
+      "rationale": "The published package process closed during MCP initialization.",
+      "replacementIds": [
+        "replacement-promptbudget"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "mukunda-html-markdown-connection-closed",
+    "category": "readonly",
+    "source": "https://github.com/MukundaKatta/mcp-stack",
+    "revision": "6fad5bb2b0afdb26f27e352eb9731dddbaa909a8",
+    "license": "Apache-2.0",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "mcp-initialization-failed",
+      "rationale": "The published package process closed during MCP initialization.",
+      "replacementIds": [
+        "replacement-promptbudget"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "mukunda-jmespath-connection-closed",
+    "category": "readonly",
+    "source": "https://github.com/MukundaKatta/mcp-stack",
+    "revision": "6fad5bb2b0afdb26f27e352eb9731dddbaa909a8",
+    "license": "Apache-2.0",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "mcp-initialization-failed",
+      "rationale": "The published package process closed during MCP initialization.",
+      "replacementIds": [
+        "replacement-promptbudget"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "mukunda-json5-connection-closed",
+    "category": "readonly",
+    "source": "https://github.com/MukundaKatta/mcp-stack",
+    "revision": "6fad5bb2b0afdb26f27e352eb9731dddbaa909a8",
+    "license": "Apache-2.0",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "mcp-initialization-failed",
+      "rationale": "The published package process closed during MCP initialization.",
+      "replacementIds": [
+        "replacement-promptbudget"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-database-broken-package",
+    "category": "medium",
+    "source": "https://github.com/rog0x/mcp-database-tools",
+    "revision": "1d008641e97d89ab9dfa4704cad409f57ca6edd2",
+    "license": "MIT",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "broken-package",
+      "rationale": "The published package omitted the required ./tools/sql-formatter.js module.",
+      "replacementIds": [
+        "replacement-database-mcp"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-env-invalid-bin",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-env-tools",
+    "revision": "005446072c4aef5fd958fac9d5c9612ad33f91c3",
+    "license": "MIT",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "broken-package",
+      "rationale": "The published executable lacked a Node shebang and could not start.",
+      "replacementIds": [
+        "replacement-toml-yaml-json"
+      ]
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-a11y-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-a11y-tools",
+    "revision": "f5c5682d74d403ee168244c2267a3d6788150fda",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-cache-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-cache-tools",
+    "revision": "791ad8fb580334d7077f9ee9f72b558b4df5e399",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-config-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-config-tools",
+    "revision": "98390a514bde9915a260665430760359f3a6a803",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-docs-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-docs-tools",
+    "revision": "2ae3eb1ec950f4d5492cbc33de5f2ac61a72414e",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-i18n-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-i18n-tools",
+    "revision": "734ad1836dcf1c541aab9d0f1a32b40477796685",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-lint-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-lint-tools",
+    "revision": "6968843dca63185fc9812da71c7cce648ac023a4",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-log-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-log-tools",
+    "revision": "8a042e83492b33bf3e93c8ba681fc615cdb5b4ae",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-math-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-math-tools",
+    "revision": "18f7312120d6813a758f712dc6d67914b622b5a1",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-perf-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-perf-tools",
+    "revision": "903655a0812cd73e3aaff59ef7f60d87e859cfab",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-schema-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-schema-tools",
+    "revision": "215f5a39e4e01b587436a5a847dbcd134f48b486",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-string-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-string-tools",
+    "revision": "29a699e172c40e7f8905ccbfd9dd4437c1925273",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "rog0x-time-no-license",
+    "category": "readonly",
+    "source": "https://github.com/rog0x/mcp-time-tools",
+    "revision": "332b54d1d80a0db16b4ed3cb05775017342e8413",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The authoritative repository returned NOASSERTION for its license.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-api-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-base64-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-changelog-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-code-quality-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-color-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-cron-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-diff-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-env-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-gradient-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-hash-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-ip-calc-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-json-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-jwt-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-markdown-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-meta-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-password-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-readme-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-regex-lab-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-timestamp-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "origin": "public",
+    "id": "ryudi-uuid-no-license",
+    "category": "readonly",
+    "source": "https://github.com/ryudi84/sovereign-mcp-servers",
+    "revision": "da6bbcc501c0597cd2eb874922a01fb3a2dd1d2a",
+    "license": "NOASSERTION",
+    "transport": "stdio",
+    "safetyMode": "sandbox",
+    "authentication": "none",
+    "status": "excluded",
+    "exclusion": {
+      "code": "missing-authoritative-license",
+      "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
+      "replacementIds": []
+    }
+  }
 ]

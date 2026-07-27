@@ -1,21 +1,46 @@
 {
   "schemaVersion": 1,
   "serverId": "mukunda-agentvet",
-  "verifiedAt": "2026-07-27T19:55:52Z",
+  "verifiedAt": "2026-07-27T20:45:42Z",
   "registryName": "io.github.MukundaKatta/agentvet",
   "sourceRevision": "814875fc8089f61564c19476b0c8e75854b12ae1",
   "sourceLastMaintainedAt": "2026-07-18T02:12:47Z",
   "license": "MIT",
   "package": "@mukundakatta/agentvet-mcp@0.1.0",
   "packageIntegrity": "sha512-AABaxtsXiClMw1zdbX4CuGC2taX6RurkQvnEp8rTBGf59eDKJH6+ZQUYKglKMU3crVLe1ASJiaezX3L+xkLuoQ==",
-  "isolation": {"imageDigest":"sha256:24fcaaf81bdb4cff9665c4582b0b6864d20abe99b5095a841af29a18e6893cf1","network":"none","readOnlyRoot":true,"capabilities":"none","noNewPrivileges":true,"pids":64,"memory":"256m","cpus":0.5},
+  "isolation": {
+    "imageName": "acl-bench-mukunda",
+    "imageDigest": "sha256:dab7fa423a0b705fcc0a88967b953495dcfa08bfd55812ecbb0ba1b0ee55d03b",
+    "network": "none",
+    "readOnlyRoot": true,
+    "capabilities": "none",
+    "noNewPrivileges": true,
+    "pids": 64,
+    "memory": "256m",
+    "cpus": 0.5
+  },
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 3,
-  "contractHash": "sha256:a033c2995a0d334447982e9eff1fb4e5c5defb4fe9f5709a1e3ba31336a6c2cc",
+  "contractHash": "sha256:04cdd1b5ad53020bc13437b1871212e1a7223747da20ed5b75ece41f3d98a55a",
   "tools": [
-    {"name":"validate_tool_args","contractHash":"756ad7fe2c491f9589259d612e500adff10004e2aedfad75feb5367f8d0e702f"},
-    {"name":"lint_tool_definition","contractHash":"a2cc23a89f38f63601ea8915b18e29ac68b803e63a13184692f3a2cdde4de3c2"},
-    {"name":"generate_retry_message","contractHash":"b7d8274f2da8bff3ea2b29697248ad59f02c77fe7f1e87ae16cbda4b4817c98a"}
+    {
+      "name": "generate_retry_message",
+      "contractHash": "b7d8274f2da8bff3ea2b29697248ad59f02c77fe7f1e87ae16cbda4b4817c98a"
+    },
+    {
+      "name": "lint_tool_definition",
+      "contractHash": "a2cc23a89f38f63601ea8915b18e29ac68b803e63a13184692f3a2cdde4de3c2"
+    },
+    {
+      "name": "validate_tool_args",
+      "contractHash": "756ad7fe2c491f9589259d612e500adff10004e2aedfad75feb5367f8d0e702f"
+    }
   ],
-  "result": "acl-discovery-succeeded"
+  "result": "acl-discovery-succeeded",
+  "origin": "public",
+  "configPath": "benchmark/server-configs/mukunda-agentvet.json",
+  "imageBuild": {
+    "dockerfilePath": "benchmark/server-images/Dockerfile.mukunda",
+    "packageLockPath": "benchmark/server-images/mukunda/package-lock.json"
+  }
 }

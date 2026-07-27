@@ -1,13 +1,9 @@
 FROM node:22-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2
 
-RUN npm install --global --ignore-scripts --omit=dev \
-  @rog0x/mcp-color-tools@1.0.1 \
-  @rog0x/mcp-crypto-tools@1.0.2 \
-  @rog0x/mcp-database-tools@1.0.1 \
-  @rog0x/mcp-env-tools@1.0.2 \
-  @rog0x/mcp-json-tools@1.0.1 \
-  @rog0x/mcp-markdown-tools@1.0.2 \
-  @rog0x/mcp-regex-tools@1.0.1 \
-  @rog0x/mcp-testing-tools@1.0.2
+WORKDIR /opt/acl-bench
+COPY benchmark/server-images/rog0x/package.json benchmark/server-images/rog0x/package-lock.json ./
+RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund \
+  && npm cache clean --force
 
+ENV PATH="/opt/acl-bench/node_modules/.bin:${PATH}"
 USER node
