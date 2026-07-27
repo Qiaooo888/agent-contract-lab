@@ -7,7 +7,7 @@
   "sourceRevision": "122099884818db3810fa4022d33beaaf49a86ea8",
   "sourceLastMaintainedAt": "2026-07-26T19:39:17+08:00",
   "license": "LOCAL-ONLY-NOT-DISTRIBUTED",
-  "configPath": "fixtures/adversarial-server/stdio.json",
+  "configPath": "../../fixtures/adversarial-server/stdio.json",
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 15,
   "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",

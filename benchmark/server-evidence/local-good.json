@@ -7,7 +7,7 @@
   "sourceRevision": "122099884818db3810fa4022d33beaaf49a86ea8",
   "sourceLastMaintainedAt": "2026-07-26T19:39:17+08:00",
   "license": "LOCAL-ONLY-NOT-DISTRIBUTED",
-  "configPath": "fixtures/good-server/stdio.json",
+  "configPath": "../../fixtures/good-server/stdio.json",
   "sourceProtocolVersion": "2025-11-25",
   "discoveredToolCount": 15,
   "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",

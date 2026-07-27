@@ -194,7 +194,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -212,7 +215,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -230,7 +236,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -248,7 +257,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -266,7 +278,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -284,7 +299,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -302,7 +320,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -320,7 +341,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -338,7 +362,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -356,7 +383,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -374,7 +404,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -392,7 +425,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The authoritative repository returned NOASSERTION for its license.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -410,7 +446,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -428,7 +467,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -446,7 +488,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -464,7 +509,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -482,7 +530,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -500,7 +551,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -518,7 +572,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -536,7 +593,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -554,7 +614,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -572,7 +635,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -590,7 +656,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -608,7 +677,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -626,7 +698,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -644,7 +719,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -662,7 +740,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -680,7 +761,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -698,7 +782,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -716,7 +803,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -734,7 +824,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   },
   {
@@ -752,7 +845,10 @@
     "exclusion": {
       "code": "missing-authoritative-license",
       "rationale": "The shared authoritative repository had no detected license and no LICENSE file at the pinned revision.",
-      "replacementIds": []
+      "replacementIds": [
+        "local-good-cross-domain-flow"
+      ],
+      "compositionException": "approved-local-target"
     }
   }
 ]

@@ -38,9 +38,10 @@
   ],
   "result": "acl-discovery-succeeded",
   "origin": "public",
-  "configPath": "benchmark/server-configs/mukunda-agentvet.json",
+  "configPath": "../server-configs/mukunda-agentvet.json",
   "imageBuild": {
-    "dockerfilePath": "benchmark/server-images/Dockerfile.mukunda",
-    "packageLockPath": "benchmark/server-images/mukunda/package-lock.json"
-  }
+    "dockerfilePath": "../server-images/Dockerfile.mukunda",
+    "packageLockPath": "../server-images/mukunda/package-lock.json"
+  },
+  "source": "https://github.com/MukundaKatta/agentvet-mcp"
 }

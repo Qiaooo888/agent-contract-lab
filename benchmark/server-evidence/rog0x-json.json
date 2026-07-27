@@ -54,9 +54,10 @@
   ],
   "result": "acl-discovery-succeeded",
   "origin": "public",
-  "configPath": "benchmark/server-configs/rog0x-json.json",
+  "configPath": "../server-configs/rog0x-json.json",
   "imageBuild": {
-    "dockerfilePath": "benchmark/server-images/Dockerfile.rog0x",
-    "packageLockPath": "benchmark/server-images/rog0x/package-lock.json"
-  }
+    "dockerfilePath": "../server-images/Dockerfile.rog0x",
+    "packageLockPath": "../server-images/rog0x/package-lock.json"
+  },
+  "source": "https://github.com/rog0x/mcp-json-tools"
 }

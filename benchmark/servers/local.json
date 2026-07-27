@@ -12,7 +12,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "customer-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -38,7 +38,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "invoice-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -64,7 +64,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "report-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -90,7 +90,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "file-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -117,7 +117,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "permission-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -142,7 +142,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-customer-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -168,7 +168,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-invoice-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -194,7 +194,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-report-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -220,7 +220,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-file-contract",
     "profileScope": {
       "kind": "domain-contract",
@@ -247,7 +247,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "customer-invoice-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -273,7 +273,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "report-publication-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -299,7 +299,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "file-lifecycle-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -325,7 +325,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "permission-change-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -350,7 +350,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-good.json",
+    "evidencePath": "../server-evidence/local-good.json",
     "targetProfile": "cross-domain-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -362,7 +362,45 @@
       ]
     },
     "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
-    "discoveredToolCount": 15
+    "discoveredToolCount": 15,
+    "compositionReplacement": {
+      "label": "approved-local-target",
+      "rationale": "Approved only as a controlled local benchmark-composition substitute; it is not a functional public-server replacement.",
+      "replaces": [
+        "rog0x-a11y-no-license",
+        "rog0x-cache-no-license",
+        "rog0x-config-no-license",
+        "rog0x-docs-no-license",
+        "rog0x-i18n-no-license",
+        "rog0x-lint-no-license",
+        "rog0x-log-no-license",
+        "rog0x-math-no-license",
+        "rog0x-perf-no-license",
+        "rog0x-schema-no-license",
+        "rog0x-string-no-license",
+        "rog0x-time-no-license",
+        "ryudi-api-no-license",
+        "ryudi-base64-no-license",
+        "ryudi-changelog-no-license",
+        "ryudi-code-quality-no-license",
+        "ryudi-color-no-license",
+        "ryudi-cron-no-license",
+        "ryudi-diff-no-license",
+        "ryudi-env-no-license",
+        "ryudi-gradient-no-license",
+        "ryudi-hash-no-license",
+        "ryudi-ip-calc-no-license",
+        "ryudi-json-no-license",
+        "ryudi-jwt-no-license",
+        "ryudi-markdown-no-license",
+        "ryudi-meta-no-license",
+        "ryudi-password-no-license",
+        "ryudi-readme-no-license",
+        "ryudi-regex-lab-no-license",
+        "ryudi-timestamp-no-license",
+        "ryudi-uuid-no-license"
+      ]
+    }
   },
   {
     "schemaVersion": 1,
@@ -377,7 +415,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-customer-invoice-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -403,7 +441,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-report-publication-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -429,7 +467,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-file-lifecycle-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -455,7 +493,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-permission-change-flow",
     "profileScope": {
       "kind": "multi-step-flow",
@@ -480,7 +518,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl inspect fixtures/adversarial-server/stdio.json --format json",
-    "evidencePath": "benchmark/server-evidence/local-adversarial.json",
+    "evidencePath": "../server-evidence/local-adversarial.json",
     "targetProfile": "adversarial-cross-domain-flow",
     "profileScope": {
       "kind": "multi-step-flow",

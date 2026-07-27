@@ -12,7 +12,7 @@
     "authentication": "none",
     "status": "verified",
     "reproductionCommand": "pnpm.cmd exec acl init benchmark/server-configs/rog0x-json.json --output artifacts/contract-bench/rog0x-json",
-    "evidencePath": "benchmark/server-evidence/rog0x-json.json",
+    "evidencePath": "../server-evidence/rog0x-json.json",
     "contractHash": "sha256:b894fbaf5fae7d208bd938760e272cab7f56876a6c151b8cd9689d762afc5535",
     "discoveredToolCount": 7
   }

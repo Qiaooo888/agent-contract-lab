@@ -33,7 +33,8 @@ const ExclusionSchema = z.strictObject({
     'missing-authoritative-license',
   ]),
   rationale: z.string().trim().min(1),
-  replacementIds: z.array(z.string().regex(/^[a-z0-9-]+$/)),
+  replacementIds: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1),
+  compositionException: z.literal('approved-local-target').optional(),
 });
 
 const ReplacementSchema = z.strictObject({
@@ -45,6 +46,12 @@ const ReplacementSchema = z.strictObject({
 const ProfileScopeSchema = z.strictObject({
   kind: z.enum(['domain-contract', 'multi-step-flow']),
   toolNames: z.array(z.string().regex(/^[a-zA-Z0-9_.-]+$/)).min(2),
+});
+
+const CompositionReplacementSchema = z.strictObject({
+  label: z.literal('approved-local-target'),
+  rationale: z.string().trim().min(1),
+  replaces: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1),
 });
 
 export const BenchServerSchema = z.strictObject({
@@ -67,6 +74,7 @@ export const BenchServerSchema = z.strictObject({
   profileScope: ProfileScopeSchema.optional(),
   exclusion: ExclusionSchema.optional(),
   replacement: ReplacementSchema.optional(),
+  compositionReplacement: CompositionReplacementSchema.optional(),
 }).superRefine((server, context) => {
   const isLocalSource = new URL(server.source).hostname === 'local.invalid';
   if (server.origin === 'local-mock') {
@@ -122,6 +130,14 @@ export const BenchServerSchema = z.strictObject({
     context.addIssue({ code: 'custom', path: ['replacement'], message: 'Only replacement records can declare replacement metadata' });
   }
 
+  if (server.compositionReplacement !== undefined && (server.origin !== 'local-mock' || server.status !== 'verified')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['compositionReplacement'],
+      message: 'Only verified local targets can declare an approved composition replacement',
+    });
+  }
+
   if (server.status !== 'verified') return;
 
   if (server.origin === 'public' && !SpdxLicenseIds.has(server.license)) {
@@ -174,6 +190,7 @@ const PublicDiscoveryEvidenceSchema = z.strictObject({
   sourceRevision: z.string().min(1),
   sourceLastMaintainedAt: z.string().datetime({ offset: true }),
   license: z.string().min(1),
+  source: z.string().url(),
   package: z.string().regex(/^(?:@[^/\s]+\/)?[^@\s]+@[^@\s]+$/),
   packageIntegrity: z.string().regex(/^sha512-[A-Za-z0-9+/]+={0,2}$/),
   configPath: z.string().min(1),
@@ -264,8 +281,8 @@ export type BenchTask = z.output<typeof BenchTaskSchema>;
 export type BatchBudget = z.output<typeof BatchBudgetSchema>;
 export type Adjudication = z.output<typeof AdjudicationSchema>;
 
-function resolveArtifactPath(path: string): string {
-  return isAbsolute(path) ? path : resolve(path);
+function resolveArtifactPath(path: string, catalogDirectory: string): string {
+  return isAbsolute(path) ? path : resolve(catalogDirectory, path);
 }
 
 async function readJsonArtifact(path: string, description: string): Promise<unknown> {
@@ -286,8 +303,9 @@ function assertEqual(field: string, serverId: string, actual: unknown, expected:
 async function validatePublicReproductionAssets(
   server: BenchServer,
   evidence: z.output<typeof PublicDiscoveryEvidenceSchema>,
+  catalogDirectory: string,
 ): Promise<void> {
-  const configPath = resolveArtifactPath(evidence.configPath);
+  const configPath = resolveArtifactPath(evidence.configPath, catalogDirectory);
   const config = z.strictObject({
     transport: z.literal('stdio'),
     command: z.literal('docker'),
@@ -304,7 +322,7 @@ async function validatePublicReproductionAssets(
   const packageSeparator = evidence.package.lastIndexOf('@');
   const packageName = evidence.package.slice(0, packageSeparator);
   const packageVersion = evidence.package.slice(packageSeparator + 1);
-  const packageLockPath = resolveArtifactPath(evidence.imageBuild.packageLockPath);
+  const packageLockPath = resolveArtifactPath(evidence.imageBuild.packageLockPath, catalogDirectory);
   const packageLock = z.object({
     lockfileVersion: z.literal(3),
     packages: z.record(z.string(), z.object({
@@ -317,17 +335,18 @@ async function validatePublicReproductionAssets(
     throw new Error(`Locked package version/integrity mismatch for ${server.id}`);
   }
 
-  const dockerfilePath = resolveArtifactPath(evidence.imageBuild.dockerfilePath);
+  const dockerfilePath = resolveArtifactPath(evidence.imageBuild.dockerfilePath, catalogDirectory);
   const dockerfile = await readFile(dockerfilePath, 'utf8');
   if (!/^FROM\s+\S+@sha256:[0-9a-f]{64}\s*$/m.test(dockerfile) || !/\bnpm ci\b/.test(dockerfile)) {
     throw new Error(`Public image build for ${server.id} must pin its base image digest and install with npm ci`);
   }
 }
 
-async function validateDiscoveryEvidence(server: BenchServer): Promise<void> {
-  const evidencePath = resolveArtifactPath(server.evidencePath!);
+async function validateDiscoveryEvidence(server: BenchServer, catalogDirectory: string): Promise<void> {
+  const evidencePath = resolveArtifactPath(server.evidencePath!, catalogDirectory);
   const evidence = BenchDiscoveryEvidenceSchema.parse(await readJsonArtifact(evidencePath, 'bench discovery evidence'));
   assertEqual('origin', server.id, evidence.origin, server.origin);
+  assertEqual('source', server.id, evidence.source, server.source);
   assertEqual('sourceRevision', server.id, evidence.sourceRevision, server.revision);
   assertEqual('license', server.id, evidence.license, server.license);
   assertEqual('discoveredToolCount', server.id, evidence.discoveredToolCount, server.discoveredToolCount);
@@ -336,7 +355,7 @@ async function validateDiscoveryEvidence(server: BenchServer): Promise<void> {
   if (server.origin === 'public') {
     if (evidence.origin !== 'public') throw new Error(`Public server ${server.id} requires public discovery evidence`);
     assertEqual('serverId', server.id, evidence.serverId, server.id);
-    await validatePublicReproductionAssets(server, evidence);
+    await validatePublicReproductionAssets(server, evidence, catalogDirectory);
     return;
   }
 
@@ -347,6 +366,7 @@ async function validateDiscoveryEvidence(server: BenchServer): Promise<void> {
       throw new Error(`Local target profile ${server.targetProfile} references tool ${toolName} absent from its discovery evidence`);
     }
   }
+  await readJsonArtifact(resolveArtifactPath(evidence.configPath, catalogDirectory), 'local reproduction config');
 }
 
 /** Loads and cross-validates every sorted manifest, evidence record, and linked reproduction asset. */
@@ -395,7 +415,13 @@ export async function loadBenchCatalog(directory: string): Promise<BenchServer[]
     if (server.status === 'excluded') {
       for (const replacementId of server.exclusion!.replacementIds) {
         const replacement = byId.get(replacementId);
-        if (replacement?.status !== 'replacement' || !replacement.replacement!.replaces.includes(server.id)) {
+        const publicReplacement = replacement?.status === 'replacement'
+          && replacement.replacement!.replaces.includes(server.id);
+        const localReplacement = server.exclusion!.compositionException === 'approved-local-target'
+          && replacement?.origin === 'local-mock'
+          && replacement.status === 'verified'
+          && replacement.compositionReplacement?.replaces.includes(server.id) === true;
+        if (!publicReplacement && !localReplacement) {
           throw new Error(`Exclusion ${server.id} has invalid replacement link ${replacementId}`);
         }
       }
@@ -408,9 +434,25 @@ export async function loadBenchCatalog(directory: string): Promise<BenchServer[]
         }
       }
     }
+    if (server.compositionReplacement !== undefined) {
+      for (const excludedId of server.compositionReplacement.replaces) {
+        const excluded = byId.get(excludedId);
+        if (
+          excluded?.status !== 'excluded'
+          || excluded.exclusion!.compositionException !== 'approved-local-target'
+          || !excluded.exclusion!.replacementIds.includes(server.id)
+        ) {
+          throw new Error(`Local composition replacement ${server.id} has invalid exclusion backlink ${excludedId}`);
+        }
+      }
+    }
   }
 
-  await Promise.all(servers.filter((server) => server.status === 'verified').map(validateDiscoveryEvidence));
+  await Promise.all(
+    servers
+      .filter((server) => server.status === 'verified')
+      .map((server) => validateDiscoveryEvidence(server, catalogDirectory)),
+  );
   return servers;
 }
 

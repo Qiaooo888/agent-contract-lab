@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
   AdjudicationSchema,
@@ -76,6 +76,7 @@ async function writePublicEvidenceFixture(
     sourceRevision: verifiedServer.revision,
     sourceLastMaintainedAt: '2026-07-27T00:00:00Z',
     license: verifiedServer.license,
+    source: verifiedServer.source,
     package: '@mukundakatta/agentcast-mcp@0.1.0',
     packageIntegrity,
     configPath,
@@ -133,6 +134,44 @@ async function writePublicEvidenceFixture(
   return { manifest, evidencePath };
 }
 
+async function writeLocalEvidenceFixture(directory: string): Promise<{ manifest: typeof localMockTarget }> {
+  const assetDirectory = join(directory, 'local-assets');
+  const evidencePath = join(assetDirectory, 'evidence.json');
+  const configPath = join(assetDirectory, 'config.json');
+  const contractHash = 'sha256:8d12275a91d3dd0bb427337e619efd30d366b58fcdda40a1013989e95a4e36cc';
+  const revision = 'fixture-revision';
+  await mkdir(assetDirectory);
+  await writeFile(evidencePath, JSON.stringify({
+    schemaVersion: 1,
+    origin: 'local-mock',
+    fixture: 'good',
+    verifiedAt: '2026-07-28T00:00:00Z',
+    source: localMockTarget.source,
+    sourceRevision: revision,
+    sourceLastMaintainedAt: '2026-07-27T00:00:00Z',
+    license: localMockTarget.license,
+    configPath,
+    sourceProtocolVersion: '2025-11-25',
+    discoveredToolCount: 2,
+    contractHash,
+    tools: [
+      { name: 'customer_lookup', contractHash: '0'.repeat(64) },
+      { name: 'invoice_create', contractHash: '1'.repeat(64) },
+    ],
+    result: 'acl-discovery-succeeded',
+  }), 'utf8');
+  await writeFile(configPath, JSON.stringify({ transport: 'stdio', command: 'node', args: ['fixture.js'] }), 'utf8');
+  return {
+    manifest: {
+      ...localMockTarget,
+      revision,
+      discoveredToolCount: 2,
+      contractHash,
+      evidencePath,
+    },
+  };
+}
+
 describe('benchmark catalog schemas', () => {
   test('requires complete metadata and verification evidence for verified servers', () => {
     expect(() => BenchServerSchema.parse({ id: 'x', category: 'readonly' })).toThrow();
@@ -177,6 +216,10 @@ describe('benchmark catalog schemas', () => {
 
     expect(BenchServerSchema.parse(excluded)).toEqual(excluded);
     expect(() => BenchServerSchema.parse({ ...excluded, exclusion: undefined })).toThrow();
+    expect(() => BenchServerSchema.parse({
+      ...excluded,
+      exclusion: { ...excluded.exclusion, replacementIds: [] },
+    })).toThrow();
   });
 
   test('requires replacement records to describe their unverified candidate and backlinks', () => {
@@ -294,6 +337,61 @@ describe('benchmark catalog schemas', () => {
       await writeFile(join(directory, 'servers.json'), JSON.stringify([manifest]), 'utf8');
 
       await expect(loadBenchCatalog(directory)).rejects.toThrow('contractHash');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects a public manifest whose repository source was swapped after discovery', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-catalog-'));
+    try {
+      const { manifest } = await writePublicEvidenceFixture(directory);
+      await writeFile(join(directory, 'servers.json'), JSON.stringify([{
+        ...manifest,
+        source: 'https://example.test/substituted-repository',
+      }]), 'utf8');
+
+      await expect(loadBenchCatalog(directory)).rejects.toThrow('source');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects a local manifest whose fixture source was swapped after discovery', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-catalog-'));
+    try {
+      const { manifest } = await writeLocalEvidenceFixture(directory);
+      await writeFile(join(directory, 'servers.json'), JSON.stringify([{
+        ...manifest,
+        source: 'https://local.invalid/substituted-fixture',
+      }]), 'utf8');
+
+      await expect(loadBenchCatalog(directory)).rejects.toThrow('source');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('loads an absolute catalogue with relative evidence assets independently of process CWD', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-catalog-'));
+    try {
+      const { manifest, evidencePath } = await writePublicEvidenceFixture(directory);
+      const evidence = JSON.parse(await readFile(evidencePath, 'utf8')) as {
+        configPath: string;
+        imageBuild: { dockerfilePath: string; packageLockPath: string };
+      };
+      evidence.configPath = 'assets/config.json';
+      evidence.imageBuild = {
+        dockerfilePath: 'assets/Dockerfile',
+        packageLockPath: 'assets/package-lock.json',
+      };
+      await writeFile(evidencePath, JSON.stringify(evidence), 'utf8');
+      await writeFile(join(directory, 'servers.json'), JSON.stringify([{
+        ...manifest,
+        evidencePath: 'assets/evidence.json',
+      }]), 'utf8');
+
+      await expect(loadBenchCatalog(resolve(directory))).resolves.toHaveLength(1);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

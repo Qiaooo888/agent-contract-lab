@@ -39,11 +39,16 @@ scope tool absent from the linked fixture evidence.
 
 `loadBenchCatalog` validates the complete catalogue graph, rather than just
 individual manifests. It parses discovery evidence with a strict schema,
-recomputes its aggregate hash from unique per-tool hashes, cross-checks origin,
-revision, license, counts, and hashes, and validates local profile scopes.
+recomputes its aggregate hash from unique per-tool hashes, cross-checks source
+URL, origin, revision, license, counts, and hashes, and validates local profile
+scopes.
 For public records it also validates the Docker config, image ID, package lock,
 top-level package version/integrity, and reproducible Dockerfile. Exclusion and
 replacement links must be bidirectional.
+
+All manifest and evidence artifact paths are relative to this catalogue
+directory (`benchmark/servers`), unless already absolute. Loading the catalogue
+by absolute path therefore does not depend on the caller's current directory.
 
 ## Public-server verification method
 
@@ -106,14 +111,20 @@ review. Every record has a reason code, rationale, and replacement-ID list.
 backlinks; the loader rejects missing, mistyped, or one-way links. Replacement
 candidates are **unverified and not counted**.
 
+The 32 license-blocked exclusions have no approved public replacement. They
+point to `local-good-cross-domain-flow` solely as an approved benchmark
+composition exception. Its reciprocal `compositionReplacement` record names
+every covered exclusion and explicitly states that it is not a functional
+public-server replacement.
+
 | Excluded candidates | Reason observed | Unverified replacement candidate |
 | --- | --- | --- |
 | `agentutility-locale-payment` | ACL startup demanded `X402_PRIVATE_KEY` with funded USDC; the source repository was unavailable. | `io.github.Cipher208/ariel-memory` |
 | `mukunda-*-connection-closed` (6) | Package process closed during ACL initialization. | `io.github.MukundaKatta/promptbudget-mcp` |
 | `rog0x-database-broken-package` | Published package omitted `./tools/sql-formatter.js`. | `io.github.cocaxcode/database-mcp` |
 | `rog0x-env-invalid-bin` | Published executable lacked a Node shebang. | `io.github.MukundaKatta/toml-yaml-json-mcp` |
-| `rog0x-*-no-license` (12) | Authoritative repositories returned `NOASSERTION`; excluded before runtime. | None until authoritative licensing exists |
-| `ryudi-*-no-license` (20) | Shared repository had no detected license and `/LICENSE` returned 404 at the pinned SHA. | None until authoritative licensing exists |
+| `rog0x-*-no-license` (12) | Authoritative repositories returned `NOASSERTION`; excluded before runtime. | Approved local composition exception only |
+| `ryudi-*-no-license` (20) | Shared repository had no detected license and `/LICENSE` returned 404 at the pinned SHA. | Approved local composition exception only |
 
 ## Roadmap gap
 
