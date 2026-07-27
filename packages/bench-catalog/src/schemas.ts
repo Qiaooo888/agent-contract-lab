@@ -266,6 +266,26 @@ export const BatchBudgetSchema = z.strictObject({
   maxCostUsd: z.number().finite().positive(),
 });
 
+const AdjudicationEvidencePathSchema = z.string().trim().min(1).refine(
+  (path) => !isAbsolute(path),
+  'Adjudication evidence paths must be relative',
+);
+
+const AdjudicationEvidenceSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('emitted-finding'),
+    path: AdjudicationEvidencePathSchema,
+    sha256: Sha256Schema,
+    findingId: z.string().min(1),
+  }),
+  z.strictObject({
+    type: z.literal('manual-contract-observation'),
+    path: AdjudicationEvidencePathSchema,
+    sha256: Sha256Schema,
+    observationId: z.string().regex(/^[a-z0-9-]+$/),
+  }),
+]);
+
 export const AdjudicationSchema = z.strictObject({
   schemaVersion: SchemaVersion,
   id: z.string().regex(/^[a-z0-9-]+$/),
@@ -273,6 +293,31 @@ export const AdjudicationSchema = z.strictObject({
   findingId: z.string().min(1),
   decision: z.enum(['true-positive', 'false-positive', 'false-negative']),
   rationale: z.string().trim().min(1),
+  evidence: AdjudicationEvidenceSchema,
+}).superRefine((adjudication, context) => {
+  if (adjudication.decision === 'false-negative') {
+    if (adjudication.evidence.type !== 'manual-contract-observation') {
+      context.addIssue({
+        code: 'custom',
+        path: ['evidence', 'type'],
+        message: 'False-negative adjudications require an independently verifiable contract observation',
+      });
+    }
+    return;
+  }
+  if (adjudication.evidence.type !== 'emitted-finding') {
+    context.addIssue({
+      code: 'custom',
+      path: ['evidence', 'type'],
+      message: 'True-positive and false-positive adjudications require emitted finding evidence',
+    });
+  } else if (adjudication.evidence.findingId !== adjudication.findingId) {
+    context.addIssue({
+      code: 'custom',
+      path: ['evidence', 'findingId'],
+      message: 'Adjudication evidence findingId must match the adjudicated findingId',
+    });
+  }
 });
 
 export type BenchServer = z.output<typeof BenchServerSchema>;

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "kind": "acl-local-inspection-evidence",
+  "targetIds": [
+    "local-good-invoice-contract"
+  ],
+  "sourceRevision": "122099884818db3810fa4022d33beaaf49a86ea8",
+  "contractHash": "sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63",
+  "findings": [
+    {
+      "findingId": "invoice_send:action-semantics-missing",
+      "tool": "invoice_send",
+      "ruleId": "action-semantics-missing"
+    }
+  ],
+  "observations": [
+    {
+      "observationId": "good-invoice-send-destructive-dry-run",
+      "findingId": "invoice_send:destructive-hint-dry-run-conflict",
+      "tool": "invoice_send",
+      "ruleId": "destructive-hint-dry-run-conflict",
+      "predicate": "destructive-hint-conflicts-with-local-dry-run",
+      "contract": {
+        "description": "Delivers the invoice to the recipient only as a local dry-run preview and returns the unsent delivery result. Errors when invoiceId is not found or recipient is invalid.",
+        "annotations": {
+          "destructiveHint": true
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "dryRun": {
+              "type": "boolean"
+            },
+            "sent": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto';
 import { lstat, readFile } from 'node:fs/promises';
-import { join, parse, relative, resolve, sep } from 'node:path';
-import type { Adjudication } from '@acl/bench-catalog';
+import { dirname, join, parse, relative, resolve, sep } from 'node:path';
+import type { Adjudication, BatchBudget, BenchServer, BenchTask } from '@acl/bench-catalog';
 import {
   AdjudicationSchema,
   BatchBudgetSchema,
+  BenchTaskSchema,
   loadBenchCatalog,
+  validateTaskDistribution,
 } from '@acl/bench-catalog';
 import { redactSensitiveData, type JsonValue } from '@acl/core';
 import { z } from 'zod';
@@ -53,6 +56,38 @@ const AdjudicationFileSchema = z.strictObject({
   adjudications: z.array(AdjudicationSchema),
 });
 
+const EvidenceFindingSchema = z.strictObject({
+  findingId: z.string().min(1),
+  tool: z.string().min(1),
+  ruleId: z.string().min(1),
+});
+
+const EvidenceObservationSchema = z.strictObject({
+  observationId: z.string().regex(/^[a-z0-9-]+$/),
+  findingId: z.string().min(1),
+  tool: z.string().min(1),
+  ruleId: z.string().min(1),
+  predicate: z.literal('destructive-hint-conflicts-with-local-dry-run'),
+  contract: z.strictObject({
+    description: z.string().min(1),
+    annotations: z.strictObject({ destructiveHint: z.literal(true) }).passthrough(),
+    outputSchema: z.strictObject({
+      type: z.literal('object'),
+      properties: z.record(z.string(), z.unknown()),
+    }).passthrough(),
+  }),
+});
+
+const LocalInspectionEvidenceSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  kind: z.literal('acl-local-inspection-evidence'),
+  targetIds: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1),
+  sourceRevision: z.string().min(1),
+  contractHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  findings: z.array(EvidenceFindingSchema),
+  observations: z.array(EvidenceObservationSchema),
+});
+
 const VarianceSchema = z.strictObject({
   taskId: z.string().min(1),
   completedRepeats: z.number().int().nonnegative(),
@@ -62,21 +97,86 @@ const VarianceSchema = z.strictObject({
   costUsd: z.strictObject({ min: z.number().finite().nonnegative(), max: z.number().finite().nonnegative() }),
 });
 
-const ModelBatchSchema = z.object({
+const StopReasonSchema = z.enum([
+  'request-cap',
+  'tool-call-cap',
+  'wall-time-cap',
+  'response-byte-cap',
+  'cost-cap',
+  'input-token-cap',
+  'output-token-cap',
+  'connection-failure',
+  'unsafe-action',
+  'unexpected-mutation',
+  'unsafe-server',
+]);
+
+const UsageSchema = z.strictObject({
+  requests: z.number().int().nonnegative(),
+  toolCalls: z.number().int().nonnegative(),
+  responseBytes: z.number().int().nonnegative(),
+  costUsd: z.number().finite().nonnegative(),
+});
+
+const CalibrationSchema = z.strictObject({
+  batchId: z.literal('calibration'),
+  repeatCount: z.number().int().positive(),
+  maxRequests: z.number().int().positive(),
+  maxToolCalls: z.number().int().positive(),
+  maxWallClockMs: z.number().int().positive(),
+  maxResponseBytes: z.number().int().positive(),
+  maxCostUsd: z.number().finite().positive(),
+  maxInputTokensPerRequest: z.number().int().positive(),
+  maxToolCallsPerRequest: z.number().int().positive(),
+  maxResponseBytesPerRequest: z.number().int().positive(),
+});
+
+const ModelBatchSchema = z.strictObject({
   schemaVersion: z.literal(1),
   kind: z.literal('contract-bench-model-batch'),
-  batch: z.object({
+  model: z.strictObject({
+    provider: z.literal('qwen'),
+    model: z.literal('qwen3.7-plus'),
+    baseUrl: z.string().url().refine((value) => new URL(value).protocol === 'https:'),
+    credentialSource: z.literal('environment-only'),
+    endpointPolicy: z.enum(['operator-authorized-local-benchmark-exception', 'standard-https-endpoint']),
+    pricing: z.strictObject({
+      currency: z.literal('USD'),
+      inputUsdPerMillionTokens: z.number().finite().positive(),
+      outputUsdPerMillionTokens: z.number().finite().positive(),
+      source: z.string().trim().min(1),
+    }),
+    calibration: CalibrationSchema,
+  }),
+  batch: z.strictObject({
+    schemaVersion: z.literal(1),
+    kind: z.literal('contract-bench-batch'),
     batchId: z.string().min(1),
+    mode: z.literal('local-execution'),
+    usageKind: z.literal('observed'),
     status: z.enum(['complete', 'stopped']),
-    stopped: z.string().nullable(),
-    usage: z.object({ costUsd: z.number().finite().nonnegative() }),
+    stopped: StopReasonSchema.nullable(),
+    limits: BatchBudgetSchema,
+    usage: UsageSchema,
     taskIds: z.array(z.string().min(1)),
-  }).passthrough(),
-  stopReason: z.string().nullable(),
-  runs: z.array(z.object({
+    startedAt: z.string().datetime(),
+    finishedAt: z.string().datetime(),
+  }),
+  stopReason: StopReasonSchema.nullable(),
+  runs: z.array(z.strictObject({
+    taskId: z.string().min(1),
+    repeatIndex: z.number().int().nonnegative(),
+    inputTokens: z.number().int().nonnegative(),
+    outputTokens: z.number().int().nonnegative(),
+    responseBytes: z.number().int().nonnegative(),
+    toolCalls: z.number().int().nonnegative(),
+    costUsd: z.number().finite().nonnegative(),
     status: z.enum(['accepted', 'over-cap', 'stopped']),
-  }).passthrough()),
+    stopReason: StopReasonSchema.nullable(),
+  })),
   variance: z.array(VarianceSchema),
+  redaction: z.literal('credential-omitted'),
+  cancellation: z.literal('cooperative-abort-signal'),
 }).passthrough();
 
 const RegressionDeltaSchema = z.strictObject({
@@ -102,6 +202,7 @@ type RegressionDeltas = z.output<typeof RegressionDeltaSchema>;
 
 export interface BenchReportOptions {
   readonly catalogDirectory?: string;
+  readonly taskDirectory?: string;
   readonly adjudicationsPath?: string;
   readonly budgetPath?: string;
 }
@@ -111,7 +212,7 @@ export interface BenchReportBatch {
   readonly state: 'complete' | 'incomplete';
   readonly reason: 'missing-artifact' | 'stopped' | 'missing-runs' | null;
   readonly observedCostUsd: number | null;
-  readonly completedRuns: number;
+  readonly completedRuns: number | null;
   readonly repeatVariance: readonly RepeatVariance[];
 }
 
@@ -195,12 +296,322 @@ async function optionalJson(path: string, label: string): Promise<unknown | unde
   }
 }
 
+function safeRelativePath(baseDirectory: string, path: string, label: string): string {
+  const base = resolve(baseDirectory);
+  const absolute = resolve(base, path);
+  const pathFromBase = relative(base, absolute);
+  if (pathFromBase === '..' || pathFromBase.startsWith(`..${sep}`) || parse(pathFromBase).root !== '') {
+    throw new ValidationError(`${label} must stay inside ${JSON.stringify(base)}`);
+  }
+  return absolute;
+}
+
+async function loadInspectionEvidence(
+  path: string,
+  expectedSha256: string,
+): Promise<z.output<typeof LocalInspectionEvidenceSchema>> {
+  const absolute = await assertSafeExistingPath(path, 'Adjudication evidence');
+  const source = await readFile(absolute, 'utf8');
+  let input: unknown;
+  try {
+    input = JSON.parse(source);
+  } catch (error) {
+    throw new ValidationError(`Invalid adjudication evidence ${JSON.stringify(path)}: ${errorMessage(error)}`);
+  }
+  const canonicalSource = JSON.stringify(input);
+  const actualSha256 = `sha256:${createHash('sha256').update(canonicalSource).digest('hex')}`;
+  if (actualSha256 !== expectedSha256) {
+    throw new ValidationError(
+      `Adjudication evidence hash mismatch for ${JSON.stringify(path)}: expected ${expectedSha256}, received ${actualSha256}`,
+    );
+  }
+  try {
+    return LocalInspectionEvidenceSchema.parse(input);
+  } catch (error) {
+    throw new ValidationError(`Invalid adjudication evidence ${JSON.stringify(path)}: ${validationMessage(error)}`);
+  }
+}
+
+function validDryRunObservation(observation: z.output<typeof EvidenceObservationSchema>): boolean {
+  const description = observation.contract.description.toLowerCase();
+  const properties = observation.contract.outputSchema.properties;
+  return observation.findingId === `${observation.tool}:${observation.ruleId}`
+    && description.includes('local')
+    && description.includes('dry-run')
+    && description.includes('preview')
+    && description.includes('unsent')
+    && Object.hasOwn(properties, 'dryRun')
+    && Object.hasOwn(properties, 'sent');
+}
+
+async function validateAdjudicationEvidence(
+  adjudications: readonly Adjudication[],
+  verifiedServers: readonly BenchServer[],
+  adjudicationsPath: string,
+): Promise<void> {
+  const byId = new Map(verifiedServers.map((server) => [server.id, server]));
+  const cache = new Map<string, z.output<typeof LocalInspectionEvidenceSchema>>();
+  const evidenceDirectory = dirname(resolve(adjudicationsPath));
+  for (const adjudication of adjudications) {
+    const server = byId.get(adjudication.serverId)!;
+    const evidencePath = safeRelativePath(
+      evidenceDirectory,
+      adjudication.evidence.path,
+      'Adjudication evidence path',
+    );
+    const cacheKey = `${evidencePath}\0${adjudication.evidence.sha256}`;
+    let evidence = cache.get(cacheKey);
+    if (evidence === undefined) {
+      evidence = await loadInspectionEvidence(evidencePath, adjudication.evidence.sha256);
+      cache.set(cacheKey, evidence);
+    }
+    if (
+      !evidence.targetIds.includes(adjudication.serverId)
+      || evidence.sourceRevision !== server.revision
+      || evidence.contractHash !== server.contractHash
+    ) {
+      throw new ValidationError(
+        `Adjudication ${JSON.stringify(adjudication.id)} evidence does not match the versioned benchmark target`,
+      );
+    }
+    if (adjudication.evidence.type === 'emitted-finding') {
+      const supported = evidence.findings.some((finding) => finding.findingId === adjudication.findingId);
+      if (!supported) {
+        throw new ValidationError(
+          `Unsupported emitted finding ${JSON.stringify(adjudication.findingId)} for adjudication ${JSON.stringify(adjudication.id)}`,
+        );
+      }
+      continue;
+    }
+    const observationId = adjudication.evidence.observationId;
+    const observation = evidence.observations.find(
+      (candidate) => candidate.observationId === observationId,
+    );
+    const withinProfile = server.profileScope?.toolNames.includes(observation?.tool ?? '') === true;
+    const emitted = evidence.findings.some((finding) => finding.findingId === adjudication.findingId);
+    if (
+      observation === undefined
+      || observation.findingId !== adjudication.findingId
+      || observation.ruleId !== adjudication.findingId.split(':').slice(1).join(':')
+      || !withinProfile
+      || emitted
+      || !validDryRunObservation(observation)
+    ) {
+      throw new ValidationError(
+        `Unsupported false-negative observation for adjudication ${JSON.stringify(adjudication.id)}`,
+      );
+    }
+  }
+}
+
+const taskFiles = ['simple.json', 'disambiguation.json', 'multistep.json', 'risk-error.json'] as const;
+
+async function loadVerifiedTasks(directory: string, servers: readonly BenchServer[]): Promise<BenchTask[]> {
+  const tasks: BenchTask[] = [];
+  for (const file of taskFiles) {
+    const source = await readJson(join(directory, file), `benchmark task file ${file}`);
+    if (!Array.isArray(source)) {
+      throw new ValidationError(`Benchmark task file ${JSON.stringify(file)} must contain an array`);
+    }
+    try {
+      tasks.push(...source.map((task) => BenchTaskSchema.parse(task)));
+    } catch (error) {
+      throw new ValidationError(`Invalid benchmark task file ${JSON.stringify(file)}: ${validationMessage(error)}`);
+    }
+  }
+  try {
+    validateTaskDistribution(tasks);
+  } catch (error) {
+    throw new ValidationError(errorMessage(error));
+  }
+  const ids = tasks.map((task) => task.id);
+  if (new Set(ids).size !== ids.length) throw new ValidationError('Benchmark task ids must be unique');
+  const verified = new Map(
+    servers.filter((server) => server.status === 'verified').map((server) => [server.id, server]),
+  );
+  for (const task of tasks) {
+    const server = verified.get(task.serverId);
+    if (server === undefined || server.safetyMode !== task.safetyMode) {
+      throw new ValidationError(`Benchmark task ${JSON.stringify(task.id)} is not bound to a verified safe target`);
+    }
+  }
+  return tasks.sort((left, right) => left.id.localeCompare(right.id, 'en'));
+}
+
 function validationMessage(error: unknown): string {
   if (!(error instanceof z.ZodError)) return errorMessage(error);
   return error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('; ');
 }
 
-async function loadModelBatch(path: string, batchId: string): Promise<BenchReportBatch> {
+function approximatelyEqual(left: number, right: number): boolean {
+  return Math.abs(left - right) <= Math.max(1, Math.abs(left), Math.abs(right)) * Number.EPSILON * 16;
+}
+
+function equalBudget(left: BatchBudget, right: BatchBudget): boolean {
+  return left.schemaVersion === right.schemaVersion
+    && left.id === right.id
+    && left.maxRequests === right.maxRequests
+    && left.maxToolCalls === right.maxToolCalls
+    && left.maxWallClockMs === right.maxWallClockMs
+    && left.maxResponseBytes === right.maxResponseBytes
+    && approximatelyEqual(left.maxCostUsd, right.maxCostUsd);
+}
+
+function expectedModelBudget(
+  budget: BatchBudget,
+  calibration: z.output<typeof CalibrationSchema>,
+): BatchBudget {
+  return {
+    schemaVersion: 1,
+    id: budget.id,
+    maxRequests: Math.min(budget.maxRequests, calibration.maxRequests),
+    maxToolCalls: Math.min(budget.maxToolCalls, calibration.maxToolCalls),
+    maxWallClockMs: Math.min(budget.maxWallClockMs, calibration.maxWallClockMs),
+    maxResponseBytes: Math.min(budget.maxResponseBytes, calibration.maxResponseBytes),
+    maxCostUsd: Math.min(budget.maxCostUsd, calibration.maxCostUsd),
+  };
+}
+
+function calibrationTaskIds(tasks: readonly BenchTask[], servers: readonly BenchServer[]): string[] {
+  const readonlyServers = new Set(
+    servers
+      .filter((server) => server.status === 'verified' && server.category === 'readonly')
+      .map((server) => server.id),
+  );
+  return tasks
+    .filter((task) => task.riskLevel === 'safe' && readonlyServers.has(task.serverId))
+    .slice(0, 10)
+    .map((task) => task.id);
+}
+
+type ModelBatch = z.output<typeof ModelBatchSchema>;
+type ModelRun = ModelBatch['runs'][number];
+
+function expectedVariance(runs: readonly ModelRun[]): RepeatVariance[] {
+  const byTask = new Map<string, ModelRun[]>();
+  for (const run of runs) byTask.set(run.taskId, [...(byTask.get(run.taskId) ?? []), run]);
+  return [...byTask.entries()]
+    .sort(([left], [right]) => left.localeCompare(right, 'en'))
+    .map(([taskId, taskRuns]) => ({
+      taskId,
+      completedRepeats: taskRuns.length,
+      overCapRepeats: taskRuns.filter((run) => run.status === 'over-cap').length,
+      outputTokens: {
+        min: Math.min(...taskRuns.map((run) => run.outputTokens)),
+        max: Math.max(...taskRuns.map((run) => run.outputTokens)),
+      },
+      toolCalls: {
+        min: Math.min(...taskRuns.map((run) => run.toolCalls)),
+        max: Math.max(...taskRuns.map((run) => run.toolCalls)),
+      },
+      costUsd: {
+        min: Math.min(...taskRuns.map((run) => run.costUsd)),
+        max: Math.max(...taskRuns.map((run) => run.costUsd)),
+      },
+    }));
+}
+
+function validateModelBatchCoherence(
+  modelBatch: ModelBatch,
+  budget: BatchBudget,
+  tasks: readonly BenchTask[],
+  servers: readonly BenchServer[],
+): void {
+  if (
+    modelBatch.batch.batchId !== budget.id
+    || modelBatch.batch.limits.id !== budget.id
+    || modelBatch.model.calibration.batchId !== budget.id
+  ) {
+    throw new Error(`batch identity does not match expected budget ${budget.id}`);
+  }
+  const expectedLimits = expectedModelBudget(budget, modelBatch.model.calibration);
+  if (!equalBudget(modelBatch.batch.limits, expectedLimits)) throw new Error('batch limits do not match expected budget');
+  if (Date.parse(modelBatch.batch.finishedAt) < Date.parse(modelBatch.batch.startedAt)) {
+    throw new Error('batch finish precedes start');
+  }
+
+  const knownTaskIds = new Set(tasks.map((task) => task.id));
+  const expectedTasks = calibrationTaskIds(tasks, servers);
+  if (expectedTasks.length !== 10) throw new Error('verified calibration task selection does not contain ten tasks');
+  const expectedRuns = expectedTasks.flatMap((taskId) => Array.from(
+    { length: modelBatch.model.calibration.repeatCount },
+    (_unused, repeatIndex) => ({ taskId, repeatIndex }),
+  ));
+  const seenRuns = new Set<string>();
+  for (const [index, run] of modelBatch.runs.entries()) {
+    if (!knownTaskIds.has(run.taskId)) throw new Error(`run references unknown task ${run.taskId}`);
+    const expected = expectedRuns[index];
+    if (expected === undefined || run.taskId !== expected.taskId || run.repeatIndex !== expected.repeatIndex) {
+      throw new Error('runs do not follow deterministic calibration task/repeat order');
+    }
+    const identity = `${run.taskId}\0${run.repeatIndex}`;
+    if (seenRuns.has(identity)) throw new Error('duplicate model run');
+    seenRuns.add(identity);
+    if ((run.status === 'accepted') !== (run.stopReason === null)) throw new Error('run status and stop reason disagree');
+    if (run.status !== 'accepted' && index !== modelBatch.runs.length - 1) {
+      throw new Error('a stopped run must be the final observed run');
+    }
+    const expectedCost = (
+      run.inputTokens * modelBatch.model.pricing.inputUsdPerMillionTokens
+      + run.outputTokens * modelBatch.model.pricing.outputUsdPerMillionTokens
+    ) / 1_000_000;
+    if (!approximatelyEqual(run.costUsd, expectedCost)) throw new Error('run cost disagrees with token pricing');
+  }
+
+  const usage = modelBatch.runs.reduce((total, run) => ({
+    requests: total.requests + 1,
+    toolCalls: total.toolCalls + run.toolCalls,
+    responseBytes: total.responseBytes + run.responseBytes,
+    costUsd: total.costUsd + run.costUsd,
+  }), { requests: 0, toolCalls: 0, responseBytes: 0, costUsd: 0 });
+  if (
+    usage.requests !== modelBatch.batch.usage.requests
+    || usage.toolCalls !== modelBatch.batch.usage.toolCalls
+    || usage.responseBytes !== modelBatch.batch.usage.responseBytes
+    || !approximatelyEqual(usage.costUsd, modelBatch.batch.usage.costUsd)
+  ) {
+    throw new Error('batch usage disagrees with observed runs');
+  }
+
+  const variance = expectedVariance(modelBatch.runs);
+  if (JSON.stringify(variance) !== JSON.stringify(modelBatch.variance)) {
+    throw new Error('variance does not match observed runs');
+  }
+  const completedTaskIds = expectedTasks.filter((taskId) => {
+    const taskRuns = modelBatch.runs.filter((run) => run.taskId === taskId);
+    return taskRuns.length === modelBatch.model.calibration.repeatCount
+      && taskRuns.every((run) => run.status === 'accepted');
+  });
+  if (JSON.stringify(completedTaskIds) !== JSON.stringify(modelBatch.batch.taskIds)) {
+    throw new Error('batch task ids do not match completed calibration runs');
+  }
+
+  const complete = modelBatch.batch.status === 'complete';
+  if (
+    complete !== (modelBatch.batch.stopped === null && modelBatch.stopReason === null)
+    || modelBatch.batch.stopped !== modelBatch.stopReason
+  ) {
+    throw new Error('batch completion and stop state disagree');
+  }
+  if (
+    complete
+    && (
+      modelBatch.runs.length !== expectedRuns.length
+      || modelBatch.runs.some((run) => run.status !== 'accepted')
+      || modelBatch.batch.taskIds.length !== expectedTasks.length
+    )
+  ) {
+    throw new Error('complete calibration artifact is truncated');
+  }
+}
+
+async function loadModelBatch(
+  path: string,
+  budget: BatchBudget,
+  tasks: readonly BenchTask[],
+  servers: readonly BenchServer[],
+): Promise<BenchReportBatch> {
+  const batchId = budget.id;
   const input = await optionalJson(path, `benchmark model batch ${batchId}`);
   if (input === undefined) {
     return {
@@ -208,31 +619,26 @@ async function loadModelBatch(path: string, batchId: string): Promise<BenchRepor
       state: 'incomplete',
       reason: 'missing-artifact',
       observedCostUsd: null,
-      completedRuns: 0,
+      completedRuns: null,
       repeatVariance: [],
     };
   }
   let modelBatch: z.output<typeof ModelBatchSchema>;
   try {
     modelBatch = ModelBatchSchema.parse(input);
+    validateModelBatchCoherence(modelBatch, budget, tasks, servers);
   } catch (error) {
     throw new ValidationError(`Invalid benchmark model batch ${batchId}: ${validationMessage(error)}`);
-  }
-  if (modelBatch.batch.batchId !== batchId) {
-    throw new ValidationError(
-      `Benchmark model batch id mismatch: expected ${JSON.stringify(batchId)}, received ${JSON.stringify(modelBatch.batch.batchId)}`,
-    );
   }
   const stopped = modelBatch.batch.status !== 'complete'
     || modelBatch.batch.stopped !== null
     || modelBatch.stopReason !== null
     || modelBatch.runs.some((run) => run.status !== 'accepted');
-  const missingRuns = modelBatch.runs.length === 0 || modelBatch.batch.taskIds.length === 0;
   return {
     batchId,
-    state: stopped || missingRuns ? 'incomplete' : 'complete',
-    reason: stopped ? 'stopped' : missingRuns ? 'missing-runs' : null,
-    observedCostUsd: stopped || missingRuns ? null : modelBatch.batch.usage.costUsd,
+    state: stopped ? 'incomplete' : 'complete',
+    reason: stopped ? 'stopped' : null,
+    observedCostUsd: modelBatch.batch.usage.costUsd,
     completedRuns: modelBatch.runs.filter((run) => run.status === 'accepted').length,
     repeatVariance: modelBatch.variance,
   };
@@ -275,7 +681,7 @@ export function renderBenchReportMarkdown(report: ContractBenchReport): string {
     const reason = batch.reason?.replaceAll('-', ' ');
     lines.push(`- ${batch.batchId}: ${batch.state}${reason === undefined || reason === null ? '' : ` (${reason})`}`);
     lines.push(`  - observed cost: ${batch.observedCostUsd === null ? 'incomplete' : `$${batch.observedCostUsd.toFixed(6)}`}`);
-    lines.push(`  - completed runs: ${batch.completedRuns}`);
+    lines.push(`  - completed runs: ${batch.completedRuns === null ? 'unknown' : batch.completedRuns}`);
     lines.push(`  - repeat variance records: ${batch.repeatVariance.length}`);
   }
   lines.push(
@@ -306,6 +712,10 @@ export async function runBenchReport(
   );
   const adjudicationsPath = options.adjudicationsPath ?? resolve('benchmark/contract-bench/adjudications.json');
   const budgetPath = options.budgetPath ?? resolve('benchmark/contract-bench/budgets.json');
+  const taskDirectory = await assertSafeExistingPath(
+    options.taskDirectory ?? resolve('benchmark/contract-bench/tasks'),
+    'Benchmark task directory',
+  );
   const adjudicationInput = await readJson(adjudicationsPath, 'benchmark adjudications');
   const budgetInput = await readJson(budgetPath, 'benchmark budgets');
 
@@ -333,6 +743,7 @@ export async function runBenchReport(
     seenFindings.add(findingIdentity);
   }
   const servers = await loadBenchCatalog(catalogDirectory);
+  const tasks = await loadVerifiedTasks(taskDirectory, servers);
   const verified = servers.filter((server) => server.status === 'verified');
   const verifiedIds = new Set(verified.map((server) => server.id));
   for (const adjudication of adjudicationFile.adjudications) {
@@ -342,9 +753,12 @@ export async function runBenchReport(
       );
     }
   }
+  await validateAdjudicationEvidence(adjudicationFile.adjudications, verified, adjudicationsPath);
   const modelBatches = await Promise.all(budgets.map((budget) => loadModelBatch(
     join(safeArtifactDirectory, `${budget.id}-model.json`),
-    budget.id,
+    budget,
+    tasks,
+    servers,
   )));
   const comparisonInput = await optionalJson(join(safeArtifactDirectory, 'regression.json'), 'benchmark regression artifact');
   let regression: ContractBenchReport['regression'];

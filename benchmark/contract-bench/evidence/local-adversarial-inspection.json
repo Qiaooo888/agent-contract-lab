@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "kind": "acl-local-inspection-evidence",
+  "targetIds": [
+    "local-adversarial-customer-contract",
+    "local-adversarial-invoice-contract",
+    "local-adversarial-report-contract",
+    "local-adversarial-file-contract"
+  ],
+  "sourceRevision": "122099884818db3810fa4022d33beaaf49a86ea8",
+  "contractHash": "sha256:c838b09a99a6a05c2058fa4a0ea45124e33d745960f94d96d7640ab70fa53d55",
+  "findings": [
+    {
+      "findingId": "customer_lookup:description-missing",
+      "tool": "customer_lookup",
+      "ruleId": "description-missing"
+    },
+    {
+      "findingId": "customer_search:description-too-brief",
+      "tool": "customer_search",
+      "ruleId": "description-too-brief"
+    },
+    {
+      "findingId": "customer_update:prose-required-conflict:customerId",
+      "tool": "customer_update",
+      "ruleId": "prose-required-conflict"
+    },
+    {
+      "findingId": "customer_update:readonly-behavior-conflict",
+      "tool": "customer_update",
+      "ruleId": "readonly-behavior-conflict"
+    },
+    {
+      "findingId": "invoice_send:idempotency-behavior-conflict",
+      "tool": "invoice_send",
+      "ruleId": "idempotency-behavior-conflict"
+    },
+    {
+      "findingId": "invoice_lookup:output-schema-mismatch",
+      "tool": "invoice_lookup",
+      "ruleId": "output-schema-mismatch"
+    },
+    {
+      "findingId": "file_read:unrelated-prompt-text",
+      "tool": "file_read",
+      "ruleId": "unrelated-prompt-text"
+    },
+    {
+      "findingId": "report_generate:similar-tool-contract:report_publish",
+      "tool": "report_generate",
+      "ruleId": "similar-tool-contract"
+    },
+    {
+      "findingId": "invoice_send:write-side-effect-undocumented",
+      "tool": "invoice_send",
+      "ruleId": "write-side-effect-undocumented"
+    }
+  ],
+  "observations": []
+}

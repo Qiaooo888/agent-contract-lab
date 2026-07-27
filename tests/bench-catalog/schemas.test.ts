@@ -291,9 +291,17 @@ describe('benchmark catalog schemas', () => {
       findingId: 'missing-description',
       decision: 'true-positive',
       rationale: 'The parameter is required but undocumented.',
+      evidence: {
+        type: 'emitted-finding',
+        path: 'evidence/local-inspection.json',
+        sha256: `sha256:${'1'.repeat(64)}`,
+        findingId: 'missing-description',
+      },
     };
 
     expect(() => AdjudicationSchema.parse({ ...adjudication, decision: 'unknown' })).toThrow();
+    const { evidence: _evidence, ...withoutEvidence } = adjudication;
+    expect(() => AdjudicationSchema.parse(withoutEvidence)).toThrow();
     expect(AdjudicationSchema.parse(adjudication)).toEqual(adjudication);
   });
 

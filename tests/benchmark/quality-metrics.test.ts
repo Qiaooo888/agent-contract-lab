@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,10 +12,38 @@ import { runCli } from '../cli/helpers.js';
 
 const workspaceRoot = resolve(import.meta.dirname, '../..');
 const catalogDirectory = resolve(workspaceRoot, 'benchmark/servers');
+const taskDirectory = resolve(workspaceRoot, 'benchmark/contract-bench/tasks');
+const calibrationTaskIds = [
+  'disambiguation-mukunda-agentcast-1',
+  'disambiguation-mukunda-agentcast-2',
+  'disambiguation-mukunda-agentcast-3',
+  'disambiguation-mukunda-agentfit-1',
+  'disambiguation-mukunda-agentfit-2',
+  'disambiguation-mukunda-agentfit-3',
+  'disambiguation-mukunda-agentguard-1',
+  'disambiguation-mukunda-agentguard-2',
+  'disambiguation-mukunda-agentguard-3',
+  'disambiguation-mukunda-agentsnap-1',
+] as const;
+
+type EvidenceReference =
+  | {
+    type: 'emitted-finding';
+    path: string;
+    sha256: string;
+    findingId: string;
+  }
+  | {
+    type: 'manual-contract-observation';
+    path: string;
+    sha256: string;
+    observationId: string;
+  };
 
 function adjudication(
   id: string,
   decision: Adjudication['decision'],
+  evidence?: EvidenceReference,
 ): Adjudication {
   return {
     schemaVersion: 1,
@@ -23,7 +52,8 @@ function adjudication(
     findingId: `finding-${id}`,
     decision,
     rationale: `Independent adjudication for ${id}.`,
-  };
+    ...(evidence === undefined ? {} : { evidence }),
+  } as Adjudication;
 }
 
 describe('contract bench rule-quality metrics', () => {
@@ -65,6 +95,17 @@ describe('contract bench rule-quality metrics', () => {
 });
 
 function completeModelBatch(secret: string): Record<string, unknown> {
+  const runs = calibrationTaskIds.map((taskId) => ({
+    taskId,
+    repeatIndex: 0,
+    inputTokens: 10,
+    outputTokens: 5,
+    responseBytes: 100,
+    toolCalls: 1,
+    costUsd: 0.001,
+    status: 'accepted',
+    stopReason: null,
+  }));
   return {
     schemaVersion: 1,
     kind: 'contract-bench-model-batch',
@@ -74,6 +115,18 @@ function completeModelBatch(secret: string): Record<string, unknown> {
       baseUrl: 'https://coding.dashscope.aliyuncs.com/v1',
       credentialSource: 'environment-only',
       endpointPolicy: 'operator-authorized-local-benchmark-exception',
+      pricing: {
+        currency: 'USD',
+        inputUsdPerMillionTokens: 50,
+        outputUsdPerMillionTokens: 100,
+        source: 'Operator-approved test fixture rates.',
+      },
+      calibration: {
+        batchId: 'calibration', repeatCount: 1, maxRequests: 10, maxToolCalls: 20,
+        maxWallClockMs: 30_000, maxResponseBytes: 1_048_576, maxCostUsd: 1,
+        maxInputTokensPerRequest: 8_192, maxToolCallsPerRequest: 2,
+        maxResponseBytesPerRequest: 65_536,
+      },
     },
     batch: {
       schemaVersion: 1,
@@ -86,36 +139,27 @@ function completeModelBatch(secret: string): Record<string, unknown> {
       limits: {
         schemaVersion: 1,
         id: 'calibration',
-        maxRequests: 2,
-        maxToolCalls: 4,
+        maxRequests: 10,
+        maxToolCalls: 20,
         maxWallClockMs: 30_000,
-        maxResponseBytes: 1_024,
+        maxResponseBytes: 1_048_576,
         maxCostUsd: 1,
       },
-      usage: { requests: 2, toolCalls: 1, responseBytes: 200, costUsd: 0.003 },
-      taskIds: ['task-a'],
+      usage: { requests: 10, toolCalls: 10, responseBytes: 1_000, costUsd: 0.01 },
+      taskIds: [...calibrationTaskIds],
       startedAt: '2026-07-28T00:00:00.000Z',
       finishedAt: '2026-07-28T00:00:01.000Z',
     },
     stopReason: null,
-    runs: [
-      {
-        taskId: 'task-a', repeatIndex: 0, inputTokens: 10, outputTokens: 5,
-        responseBytes: 100, toolCalls: 0, costUsd: 0.001, status: 'accepted', stopReason: null,
-      },
-      {
-        taskId: 'task-a', repeatIndex: 1, inputTokens: 10, outputTokens: 10,
-        responseBytes: 100, toolCalls: 1, costUsd: 0.002, status: 'accepted', stopReason: null,
-      },
-    ],
-    variance: [{
-      taskId: 'task-a',
-      completedRepeats: 2,
+    runs,
+    variance: calibrationTaskIds.map((taskId) => ({
+      taskId,
+      completedRepeats: 1,
       overCapRepeats: 0,
-      outputTokens: { min: 5, max: 10 },
-      toolCalls: { min: 0, max: 1 },
-      costUsd: { min: 0.001, max: 0.002 },
-    }],
+      outputTokens: { min: 5, max: 5 },
+      toolCalls: { min: 1, max: 1 },
+      costUsd: { min: 0.001, max: 0.001 },
+    })),
     redaction: 'credential-omitted',
     cancellation: 'cooperative-abort-signal',
     apiKey: secret,
@@ -133,15 +177,67 @@ async function writeReportInputs(directory: string): Promise<{
   ];
   const adjudicationsPath = join(directory, 'adjudications.json');
   const budgetPath = join(directory, 'budgets.json');
+  const evidencePath = join(directory, 'local-inspection-evidence.json');
+  const evidence = {
+    schemaVersion: 1,
+    kind: 'acl-local-inspection-evidence',
+    targetIds: ['local-good-invoice-contract'],
+    sourceRevision: '122099884818db3810fa4022d33beaaf49a86ea8',
+    contractHash: 'sha256:db305379bbbf88b491054114687cc005a3c126cd2abda3dd62f0463dd449ab63',
+    findings: decisions.slice(0, -1).map((_decision, index) => ({
+      findingId: `finding-decision-${index}`,
+      tool: 'invoice_send',
+      ruleId: `test-rule-${index}`,
+    })),
+    observations: [{
+      observationId: 'observation-decision-10',
+      findingId: 'invoice_send:destructive-hint-dry-run-conflict',
+      tool: 'invoice_send',
+      ruleId: 'destructive-hint-dry-run-conflict',
+      predicate: 'destructive-hint-conflicts-with-local-dry-run',
+      contract: {
+        description: 'Delivers the invoice only as a local dry-run preview and returns the unsent result.',
+        annotations: { destructiveHint: true },
+        outputSchema: {
+          type: 'object',
+          properties: { dryRun: { type: 'boolean' }, sent: { type: 'boolean' } },
+        },
+      },
+    }],
+  };
+  const evidenceSource = `${JSON.stringify(evidence)}\n`;
+  const evidenceHash = `sha256:${createHash('sha256').update(JSON.stringify(evidence)).digest('hex')}`;
+  await writeFile(evidencePath, evidenceSource, 'utf8');
   await writeFile(adjudicationsPath, `${JSON.stringify({
     schemaVersion: 1,
     rubricVersion: 'acl-rule-quality-v1',
-    adjudications: decisions.map((decision, index) => adjudication(`decision-${index}`, decision)),
+    adjudications: decisions.map((decision, index) => ({
+      ...adjudication(
+        `decision-${index}`,
+        decision,
+        decision === 'false-negative'
+          ? {
+            type: 'manual-contract-observation',
+            path: 'local-inspection-evidence.json',
+            sha256: evidenceHash,
+            observationId: `observation-decision-${index}`,
+          }
+          : {
+            type: 'emitted-finding',
+            path: 'local-inspection-evidence.json',
+            sha256: evidenceHash,
+            findingId: `finding-decision-${index}`,
+          },
+      ),
+      ...(decision === 'false-negative'
+        ? { findingId: 'invoice_send:destructive-hint-dry-run-conflict' }
+        : {}),
+    })),
   })}\n`, 'utf8');
   await writeFile(budgetPath, `${JSON.stringify([
     {
-      schemaVersion: 1, id: 'calibration', maxRequests: 2, maxToolCalls: 4,
-      maxWallClockMs: 30_000, maxResponseBytes: 1_024, maxCostUsd: 1,
+      schemaVersion: 1, id: 'calibration', maxRequests: 12, maxToolCalls: 24,
+      maxWallClockMs: 30_000, maxResponseBytes: 1_048_576, maxCostUsd: 1,
     },
     {
       schemaVersion: 1, id: 'evaluation-a', maxRequests: 2, maxToolCalls: 4,
@@ -181,6 +277,7 @@ describe('contract bench aggregate report', () => {
 
       const report = await runBenchReport(directory, {
         catalogDirectory,
+        taskDirectory,
         ...inputs,
       });
       const json = await readFile(join(directory, 'contract-bench-report.json'), 'utf8');
@@ -206,7 +303,8 @@ describe('contract bench aggregate report', () => {
         expect.objectContaining({
           batchId: 'calibration',
           state: 'complete',
-          observedCostUsd: 0.003,
+          observedCostUsd: 0.01,
+          completedRuns: 10,
           repeatVariance: completeModelBatch(secret).variance,
         }),
         expect.objectContaining({
@@ -214,12 +312,13 @@ describe('contract bench aggregate report', () => {
           state: 'incomplete',
           reason: 'missing-artifact',
           observedCostUsd: null,
+          completedRuns: null,
         }),
       ]);
       expect(report.cost).toEqual({
         state: 'incomplete',
         observedUsd: null,
-        observedToDateUsd: 0.003,
+        observedToDateUsd: 0.01,
       });
       expect(report.regression).toMatchObject({
         state: 'complete',
@@ -240,12 +339,54 @@ describe('contract bench aggregate report', () => {
     const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-'));
     try {
       const inputs = await writeReportInputs(directory);
-      const report = await runBenchReport(directory, { catalogDirectory, ...inputs });
+      const report = await runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs });
 
       expect(report.modelBatches.every((batch) => batch.state === 'incomplete')).toBe(true);
       expect(report.modelBatches.every((batch) => batch.observedCostUsd === null)).toBe(true);
+      expect(report.modelBatches.every((batch) => batch.completedRuns === null)).toBe(true);
       expect(report.cost).toEqual({ state: 'incomplete', observedUsd: null, observedToDateUsd: null });
       expect(report.regression).toEqual({ state: 'incomplete', reason: 'missing-artifact', deltas: null });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('retains stopped-batch partial spend and completed runs while keeping completeness incomplete', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-stopped-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      const stopped = completeModelBatch('redacted') as {
+        batch: {
+          status: string;
+          stopped: string | null;
+          usage: { requests: number; toolCalls: number; responseBytes: number; costUsd: number };
+          taskIds: string[];
+        };
+        stopReason: string | null;
+        runs: Array<{ status: string; stopReason: string | null }>;
+        variance: Array<{ overCapRepeats: number }>;
+      };
+      stopped.batch.status = 'stopped';
+      stopped.batch.stopped = 'cost-cap';
+      stopped.batch.usage = { requests: 3, toolCalls: 3, responseBytes: 300, costUsd: 0.003 };
+      stopped.batch.taskIds = [...calibrationTaskIds.slice(0, 2)];
+      stopped.stopReason = 'cost-cap';
+      stopped.runs = stopped.runs.slice(0, 3);
+      stopped.runs[2]!.status = 'over-cap';
+      stopped.runs[2]!.stopReason = 'cost-cap';
+      stopped.variance = stopped.variance.slice(0, 3);
+      stopped.variance[2]!.overCapRepeats = 1;
+      await writeFile(join(directory, 'calibration-model.json'), `${JSON.stringify(stopped)}\n`, 'utf8');
+
+      const report = await runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs });
+
+      expect(report.modelBatches[0]).toMatchObject({
+        state: 'incomplete',
+        reason: 'stopped',
+        observedCostUsd: 0.003,
+        completedRuns: 2,
+      });
+      expect(report.cost).toEqual({ state: 'incomplete', observedUsd: null, observedToDateUsd: 0.003 });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -300,6 +441,96 @@ describe('contract bench aggregate report', () => {
 
       await expect(runBenchReport(directory, { catalogDirectory, ...inputs })).rejects.toThrow(
         /verified benchmark target/i,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects an adjudication when its versioned local evidence hash or finding linkage is unsupported', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-evidence-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      const source = JSON.parse(await readFile(inputs.adjudicationsPath, 'utf8')) as {
+        adjudications: Array<{ evidence: EvidenceReference }>;
+      };
+      const emitted = source.adjudications[0]!.evidence;
+      if (emitted.type !== 'emitted-finding') throw new Error('Expected emitted-finding fixture');
+      emitted.findingId = 'fabricated-finding';
+      (source.adjudications[0] as { findingId?: string }).findingId = 'fabricated-finding';
+      await writeFile(inputs.adjudicationsPath, `${JSON.stringify(source)}\n`, 'utf8');
+
+      await expect(runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs })).rejects.toThrow(
+        /unsupported emitted finding/i,
+      );
+
+      const restored = await writeReportInputs(directory);
+      await writeFile(join(directory, 'local-inspection-evidence.json'), '{"tampered":true}\n', 'utf8');
+      await expect(runBenchReport(directory, { catalogDirectory, taskDirectory, ...restored })).rejects.toThrow(
+        /evidence hash mismatch/i,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects a false-negative without an independently verifiable contract observation', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-fn-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      const source = JSON.parse(await readFile(inputs.adjudicationsPath, 'utf8')) as {
+        adjudications: Array<{ findingId: string }>;
+      };
+      source.adjudications.at(-1)!.findingId = 'fabricated-false-negative';
+      await writeFile(inputs.adjudicationsPath, `${JSON.stringify(source)}\n`, 'utf8');
+
+      await expect(runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs })).rejects.toThrow(
+        /unsupported false-negative observation/i,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test.each([
+    ['budget mismatch', (artifact: Record<string, unknown>) => {
+      const batch = artifact.batch as { limits: { maxCostUsd: number } };
+      batch.limits.maxCostUsd = 0.5;
+    }],
+    ['unknown task id', (artifact: Record<string, unknown>) => {
+      const batch = artifact.batch as { taskIds: string[] };
+      batch.taskIds[0] = 'not-in-the-verified-300-task-catalog';
+    }],
+    ['arbitrary variance task id', (artifact: Record<string, unknown>) => {
+      const variance = artifact.variance as Array<{ taskId: string }>;
+      variance[0]!.taskId = 'fabricated-variance-task';
+    }],
+    ['truncated complete calibration', (artifact: Record<string, unknown>) => {
+      const batch = artifact.batch as {
+        usage: { requests: number; toolCalls: number; responseBytes: number; costUsd: number };
+        taskIds: string[];
+      };
+      const runs = artifact.runs as unknown[];
+      const variance = artifact.variance as unknown[];
+      runs.pop();
+      variance.pop();
+      batch.taskIds.pop();
+      batch.usage = { requests: 9, toolCalls: 9, responseBytes: 900, costUsd: 0.009 };
+    }],
+    ['usage mismatch', (artifact: Record<string, unknown>) => {
+      const batch = artifact.batch as { usage: { responseBytes: number } };
+      batch.usage.responseBytes = 999;
+    }],
+  ] as const)('rejects a model artifact with %s', async (_label, mutate) => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-model-validation-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      const artifact = completeModelBatch('redacted');
+      mutate(artifact);
+      await writeFile(join(directory, 'calibration-model.json'), `${JSON.stringify(artifact)}\n`, 'utf8');
+
+      await expect(runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs })).rejects.toThrow(
+        /invalid benchmark model batch/i,
       );
     } finally {
       await rm(directory, { recursive: true, force: true });
