@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@acl/cli": "workspace:*",
+    "@acl/bench-catalog": "workspace:*",
     "@acl/contract-inspector": "workspace:*",
     "@acl/core": "workspace:*",
     "@acl/evaluators": "workspace:*",
