@@ -12,6 +12,11 @@ describe('Agent Contract Lab Action documentation', () => {
     expect(readme).toContain('production');
     expect(readme).toContain('release tag');
     expect(readme).toContain('commit SHA');
+    expect(readme.toLowerCase()).toContain('inspection findings');
+    expect(readme).toContain('real paths');
+    expect(readme).toContain('symbolic links');
+    expect(readme).toContain('comparison deltas');
+    expect(readme).toContain("persist-credentials: 'false'");
   });
 
   test('root documentation links to Action usage and calls out redacted artifacts', async () => {

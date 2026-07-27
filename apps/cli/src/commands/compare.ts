@@ -1,5 +1,5 @@
 import { compareRuns, type RegressionThresholds } from '@acl/regression';
-import { renderJson } from '@acl/report';
+import { renderJson, renderMarkdown } from '@acl/report';
 import { ValidationError } from '../errors.js';
 import { loadRuns } from '../io.js';
 
@@ -13,7 +13,13 @@ function sameThresholds(
     && leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key]);
 }
 
-export async function runCompare(baselinePath: string, currentPath: string): Promise<0 | 1> {
+export type CompareFormat = 'json' | 'markdown';
+
+export async function runCompare(
+  baselinePath: string,
+  currentPath: string,
+  format: CompareFormat = 'json',
+): Promise<0 | 1> {
   const [baseline, current] = await Promise.all([
     loadRuns(baselinePath),
     loadRuns(currentPath),
@@ -29,7 +35,7 @@ export async function runCompare(baselinePath: string, currentPath: string): Pro
     ? current.thresholds
     : baseline.thresholds;
   const comparison = compareRuns(baseline.runs, current.runs, thresholds);
-  process.stdout.write(`${renderJson(comparison)}\n`);
+  process.stdout.write(`${format === 'json' ? renderJson(comparison) : renderMarkdown(comparison)}\n`);
   if (comparison.breaches.length > 0) {
     for (const breach of comparison.breaches) {
       process.stderr.write(`threshold ${breach.threshold}: ${breach.message}\n`);

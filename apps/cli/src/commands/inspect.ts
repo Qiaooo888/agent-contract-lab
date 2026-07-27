@@ -1,5 +1,5 @@
 import { inspectContract } from '@acl/contract-inspector';
-import type { Finding } from '@acl/core';
+import { redactSensitiveData, type Finding, type JsonValue } from '@acl/core';
 import { discoverTools } from '@acl/protocol-adapters';
 import { loadServerConfig } from '../io.js';
 
@@ -11,6 +11,20 @@ export interface InspectOptions {
   format?: InspectFormat;
   minSeverity?: FindingSeverity;
   failOn?: FailOnSeverity;
+}
+
+function redactFinding(finding: Finding, secrets: readonly string[]): Finding {
+  const redacted = redactSensitiveData(
+    finding as unknown as JsonValue,
+    { sensitiveValues: secrets },
+  ) as unknown as Finding;
+  return {
+    ...redacted,
+    ruleId: finding.ruleId,
+    severity: finding.severity,
+    tool: finding.tool,
+    confidence: finding.confidence,
+  };
 }
 
 const severityRank: Record<FindingSeverity, number> = {
@@ -57,7 +71,9 @@ export async function runInspect(configPath: string, options: InspectOptions = {
   } finally {
     await discovery.close();
   }
-  const findings = allFindings.filter((finding) => severityRank[finding.severity] >= severityRank[minSeverity]);
+  const findings = allFindings
+    .filter((finding) => severityRank[finding.severity] >= severityRank[minSeverity])
+    .map((finding) => redactFinding(finding, loaded.secrets));
   const output = format === 'json'
     ? JSON.stringify(findings, null, 2)
     : renderFindingsMarkdown(findings);

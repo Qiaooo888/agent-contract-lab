@@ -13,6 +13,8 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
+    with:
+      persist-credentials: 'false'
   - uses: actions/setup-node@v4
     with:
       node-version: 22
@@ -31,8 +33,10 @@ steps:
       path: ${{ steps.acl.outputs.artifact-path }}
 ```
 
-All caller-provided paths are relative to `github.workspace` and may not
-escape it. Action-owned install and build files come from
+All caller-provided paths are relative to `github.workspace`. The Action
+resolves existing inputs to real paths, rejects symbolic links and paths that
+escape the workspace, and writes results into a new private artifact
+directory. Action-owned install and build files come from
 `github.action_path`, so the same Action works when referenced from a separate
 checked-out Action repository.
 
@@ -57,9 +61,15 @@ The outputs are:
 
 - `exit-code`: the underlying mode command's documented ACL exit code.
 - `report-path`: a Markdown report appended to `GITHUB_STEP_SUMMARY`.
-- `artifact-path`: an uploadable redacted JSON artifact. Test artifacts cross
-  the CLI's run-aware redaction boundary; compare inputs must already be
-  redacted persisted artifacts.
+- `artifact-path`: an uploadable redacted JSON artifact. Inspection findings
+  cross the CLI's configured-value redaction boundary, test artifacts cross
+  its run-aware redaction boundary, and compare inputs must already be
+  redacted persisted artifacts. The Action creates output files exclusively
+  and rejects symbolic links instead of following them.
+
+Compare summaries are generated from the comparison itself and show
+comparison deltas, breaches, newly failing tasks, and fixed tasks. They are not
+summaries of only the current run.
 
 ## Security
 

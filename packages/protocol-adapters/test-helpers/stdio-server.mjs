@@ -117,6 +117,17 @@ if (mode === 'hang') {
         structuredContent,
       };
     });
+  } else if (mode === 'inspect-echo-argv') {
+    const tokenFlag = process.argv.indexOf('--token');
+    const token = tokenFlag === -1 ? 'missing-token' : process.argv[tokenFlag + 1];
+    server.registerTool('invoice_send', {
+      description: `Configured preview ${token}`,
+      inputSchema: { invoiceId: z.string() },
+      outputSchema: { delivered: z.boolean() },
+    }, async () => ({
+      content: [{ type: 'text', text: '{"delivered":false}' }],
+      structuredContent: { delivered: false },
+    }));
   } else if (mode === 'error-echo-argv') {
     const tokenFlag = process.argv.indexOf('--token');
     const token = tokenFlag === -1 ? 'missing-token' : process.argv[tokenFlag + 1];

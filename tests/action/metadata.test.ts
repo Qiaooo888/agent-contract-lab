@@ -78,8 +78,14 @@ describe('Agent Contract Lab Action metadata', () => {
 
   test('keeps expressions out of shell source and separates Action and caller paths', async () => {
     const action = await readYaml<ActionMetadata>(actionPath);
+    const build = action.runs.steps.find((candidate) => candidate.id === 'build');
     const step = action.runs.steps.find((candidate) => candidate.id === 'run');
 
+    expect(build?.shell).toBe('bash');
+    expect(build?.env).toEqual({ ACTION_PATH: '${{ github.action_path }}' });
+    expect(build?.run).toContain('ACTION_ROOT=');
+    expect(build?.run).toContain('corepack pnpm install --frozen-lockfile &&');
+    expect(build?.run).toContain('corepack pnpm build:cli');
     expect(step?.shell).toBe('bash');
     expect(step?.env).toMatchObject({
       ACTION_PATH: '${{ github.action_path }}',
@@ -91,27 +97,15 @@ describe('Agent Contract Lab Action metadata', () => {
       INPUT_CURRENT: '${{ inputs.current }}',
     });
     expect(step?.run).not.toContain('${{ inputs.');
-    expect(step?.run).toContain('ACTION_ROOT=');
-    expect(step?.run).toContain('cd "$CALLER_WORKSPACE"');
-    expect(step?.run).toContain('node "$ACTION_ROOT/apps/cli/dist/index.js"');
-    expect(step?.run).toContain('corepack pnpm install --frozen-lockfile &&');
-    expect(step?.run).toContain('--automation');
-    expect(step?.run).toContain('"$GITHUB_STEP_SUMMARY"');
+    expect(step?.run?.trim()).toBe('node "$ACTION_PATH/run.mjs"');
   });
 
-  test('fails closed to the supported modes and non-interactive safety values', async () => {
+  test('delegates validation and execution to the checked-out Action runner', async () => {
     const action = await readYaml<ActionMetadata>(actionPath);
     const script = action.runs.steps.find((candidate) => candidate.id === 'run')?.run ?? '';
 
-    for (const mode of ['inspect', 'test', 'compare']) {
-      expect(script).toContain(mode);
-    }
-    for (const safety of ['dry-run', 'mock', 'sandbox', 'deny']) {
-      expect(script).toContain(safety);
-    }
-    expect(script).toContain('require-confirmation');
-    expect(script).toContain('static-only requires mode=inspect');
-    expect(script).toContain('exit "$cli_exit"');
+    expect(script).toBe('node "$ACTION_PATH/run.mjs"\n');
+    expect(action.runs.steps.filter((candidate) => candidate.id === 'run')).toHaveLength(1);
   });
 });
 

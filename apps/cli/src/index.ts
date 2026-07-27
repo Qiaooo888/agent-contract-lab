@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import { runBaseline } from './commands/baseline.js';
-import { runCompare } from './commands/compare.js';
+import { runCompare, type CompareFormat } from './commands/compare.js';
 import {
   runInspect,
   type FailOnSeverity,
@@ -155,9 +155,10 @@ Local fixture examples:
     .description('Compare persisted baseline and current run artifacts.')
     .argument('<baseline>', 'baseline run JSON file')
     .argument('<current>', 'current run JSON file')
+    .option('--format <format>', 'output format: json or markdown', reportFormat, 'json')
     .addHelpText('after', `\n${examples.compare}\n`)
-    .action(async (baseline: string, current: string) => {
-      setExitCode(await runCompare(baseline, current));
+    .action(async (baseline: string, current: string, options: { format: CompareFormat }) => {
+      setExitCode(await runCompare(baseline, current, options.format));
     });
 
   program.command('report')

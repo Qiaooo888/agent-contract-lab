@@ -130,6 +130,31 @@ describe('acl commands', () => {
     expect(high.exitCode).toBe(0);
   });
 
+  test('inspect redacts configured credentials echoed into discovered contract findings', async () => {
+    const directory = await temporaryDirectory();
+    const secret = 'inspect-artifact-must-not-leak';
+    const config = await writeJson(directory, 'inspect-secret.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
+        'inspect-echo-argv',
+        '--token',
+        secret,
+      ],
+    });
+
+    const json = await runCli(['inspect', config, '--format', 'json']);
+    const markdown = await runCli(['inspect', config, '--format', 'markdown']);
+
+    expect(json.exitCode).toBe(0);
+    expect(markdown.exitCode).toBe(0);
+    expect(json.stdout).not.toContain(secret);
+    expect(markdown.stdout).not.toContain(secret);
+    expect(json.stdout).toContain('[REDACTED]');
+    expect(markdown.stdout).toContain('[REDACTED]');
+  });
+
   test('automation rejects require-confirmation before connecting to the configured server', async () => {
     const directory = await temporaryDirectory();
     const suite = join(directory, 'suite');
@@ -570,6 +595,23 @@ describe('acl commands', () => {
     expect(markdown.exitCode).toBe(0);
     expect(markdown.stdout).toContain('Agent Contract Lab report');
     expect(markdown.stdout).toContain('Completion rate');
+  });
+
+  test('compare renders a Markdown summary of its own deltas', async () => {
+    const directory = await temporaryDirectory();
+    const baseline = await writeJson(directory, 'baseline.json', [run()]);
+    const current = await writeJson(directory, 'current.json', [run({
+      estimatedCost: 0.5,
+      success: false,
+      failureCategory: 'tool-selection',
+    })]);
+
+    const markdown = await runCli(['compare', baseline, current, '--format', 'markdown']);
+
+    expect(markdown.exitCode).toBe(0);
+    expect(markdown.stdout).toContain('Agent Contract Lab regression report');
+    expect(markdown.stdout).toContain('Cost delta');
+    expect(markdown.stdout).toContain('Newly failing: task-1');
   });
 
   test('invalid files and command arguments exit two with actionable errors', async () => {
