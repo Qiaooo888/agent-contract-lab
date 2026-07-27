@@ -11,7 +11,7 @@ describe('acl help', () => {
     expect(result.stdout).toContain('Commands:');
   });
 
-  test('lists all six commands, exit codes, and both local fixture examples', async () => {
+  test('lists all seven commands, exit codes, and both local fixture examples', async () => {
     const result = await runCli(['--help']);
 
     expect(result.exitCode).toBe(0);
@@ -22,12 +22,14 @@ describe('acl help', () => {
     expect(result.stdout).toContain('baseline <run-result>');
     expect(result.stdout).toContain('compare <baseline> <current>');
     expect(result.stdout).toContain('report <run-result>');
+    expect(result.stdout).toContain('bench');
+    expect(result.stdout).not.toContain('catalog>\\n');
     expect(result.stdout).toContain('fixtures/adversarial-server/stdio.json');
     expect(result.stdout).toContain('fixtures/good-server/stdio.json');
     expect(result.stdout).toContain('Exit codes: 0 success, 1 threshold breach, 2 invalid input, 3 runtime failure');
   });
 
-  test.each(['init', 'inspect', 'test', 'baseline', 'compare', 'report'])(
+  test.each(['init', 'inspect', 'test', 'baseline', 'compare', 'report', 'bench'])(
     '%s provides focused command help',
     async (command) => {
       const result = await runCli([command, '--help']);

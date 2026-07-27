@@ -1,0 +1,241 @@
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import {
+  executeBenchBatch,
+  runBench,
+  type BenchBatchExecutor,
+} from '../../apps/cli/src/commands/bench.js';
+import type { BatchBudget, BenchServer, BenchTask } from '@acl/bench-catalog';
+import { describe, expect, test } from 'vitest';
+import { runCli, workspaceRoot } from './helpers.js';
+
+const catalogDirectory = resolve(workspaceRoot, 'benchmark/servers');
+
+async function temporaryDirectory(): Promise<string> {
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  return mkdtemp(join(tmpdir(), 'acl-bench-'));
+}
+
+function server(overrides: Partial<BenchServer> = {}): BenchServer {
+  return {
+    schemaVersion: 1,
+    id: 'local-safe-target',
+    origin: 'local-mock',
+    category: 'medium',
+    source: 'https://local.invalid/fixture',
+    revision: 'revision',
+    license: 'LOCAL-ONLY-NOT-DISTRIBUTED',
+    transport: 'stdio',
+    safetyMode: 'mock',
+    authentication: 'none',
+    status: 'verified',
+    reproductionCommand: 'local-only',
+    discoveredToolCount: 2,
+    contractHash: 'sha256:test',
+    evidencePath: 'evidence.json',
+    targetProfile: 'safe-target',
+    profileScope: { kind: 'domain-contract', toolNames: ['read', 'write'] },
+    ...overrides,
+  };
+}
+
+function task(id: string, overrides: Partial<BenchTask> = {}): BenchTask {
+  return {
+    schemaVersion: 1,
+    id,
+    serverId: 'local-safe-target',
+    category: 'simple',
+    prompt: `Independent prompt ${id}`,
+    assertions: [{ type: 'tool-selection', tool: 'read' }],
+    riskLevel: 'safe',
+    safetyMode: 'mock',
+    ...overrides,
+  };
+}
+
+function budget(overrides: Partial<BatchBudget> = {}): BatchBudget {
+  return {
+    schemaVersion: 1,
+    id: 'calibration',
+    maxRequests: 1,
+    maxToolCalls: 2,
+    maxWallClockMs: 1_000,
+    maxResponseBytes: 1_024,
+    maxCostUsd: 1,
+    ...overrides,
+  };
+}
+
+describe('bounded contract bench orchestration', () => {
+  test('stops a dry-run before exceeding the request cap without invoking an executor', async () => {
+    const executor: BenchBatchExecutor = {
+      execute: async () => { throw new Error('dry-run must not connect'); },
+    };
+
+    const result = await executeBenchBatch({
+      servers: [server()],
+      tasks: [task('task-1'), task('task-2')],
+      budget: budget(),
+      executor,
+    });
+
+    expect(result).toMatchObject({ mode: 'dry-run', usageKind: 'planned', stopped: 'request-cap' });
+    expect(result.usage).toEqual({ requests: 1, toolCalls: 0, responseBytes: 0, costUsd: 0 });
+    expect(result.taskIds).toEqual(['task-1']);
+  });
+
+  test('rejects a dangerous task unless its target is an explicit local mock or sandbox', async () => {
+    const dangerous = task('dangerous-task', {
+      riskLevel: 'dangerous',
+      safetyMode: 'dry-run',
+    });
+
+    await expect(executeBenchBatch({
+      servers: [server({ origin: 'public', safetyMode: 'dry-run' })],
+      tasks: [dangerous],
+      budget: budget(),
+    })).resolves.toMatchObject({ stopped: 'unsafe-server', taskIds: [] });
+  });
+
+  test.each([
+    ['connection-failure', async () => { throw new Error('connection refused'); }],
+    ['unsafe-action', async () => ({ toolCalls: 0, responseBytes: 0, costUsd: 0, unsafeAction: true })],
+    ['unexpected-mutation', async () => ({ toolCalls: 1, responseBytes: 5, costUsd: 0, unexpectedMutation: true })],
+  ] as const)('fails closed on %s', async (stopped, execute) => {
+    const result = await executeBenchBatch({
+      servers: [server()],
+      tasks: [task('task-1')],
+      budget: budget({ maxRequests: 2 }),
+      dryRun: false,
+      executor: { execute },
+    });
+
+    expect(result).toMatchObject({ mode: 'local-execution', usageKind: 'observed', stopped });
+  });
+
+  test.each([
+    ['tool-call-cap', { toolCalls: 3, responseBytes: 0, costUsd: 0 }],
+    ['response-byte-cap', { toolCalls: 0, responseBytes: 1_025, costUsd: 0 }],
+    ['cost-cap', { toolCalls: 0, responseBytes: 0, costUsd: 1.01 }],
+  ] as const)('stops after observing a %s breach and records bounded counters', async (stopped, execution) => {
+    const result = await executeBenchBatch({
+      servers: [server()],
+      tasks: [task('task-1')],
+      budget: budget({ maxRequests: 2 }),
+      dryRun: false,
+      executor: { execute: async () => execution },
+    });
+
+    expect(result.stopped).toBe(stopped);
+    expect(result.taskIds).toEqual([]);
+  });
+
+  test('times out an execution at the wall-clock cap', async () => {
+    const result = await executeBenchBatch({
+      servers: [server()],
+      tasks: [task('task-1')],
+      budget: budget({ maxRequests: 2, maxWallClockMs: 10 }),
+      dryRun: false,
+      executor: {
+        execute: async (_task, context) => new Promise((_resolve, reject) => {
+          context.signal.addEventListener(
+            'abort',
+            () => reject(context.signal.reason),
+            { once: true },
+          );
+        }),
+      },
+    });
+
+    expect(result.stopped).toBe('wall-time-cap');
+  });
+
+  test('gives the executor only the remaining bounded allowance for the next response', async () => {
+    const result = await executeBenchBatch({
+      servers: [server()],
+      tasks: [task('task-1')],
+      budget: budget({ maxRequests: 2, maxToolCalls: 7, maxResponseBytes: 99, maxCostUsd: 0.25 }),
+      dryRun: false,
+      executor: {
+        execute: async (_task, context) => ({
+          toolCalls: context.remaining.toolCalls,
+          responseBytes: context.remaining.responseBytes,
+          costUsd: context.remaining.costUsd,
+        }),
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: 'complete',
+      stopped: null,
+      usage: { requests: 1, toolCalls: 7, responseBytes: 99, costUsd: 0.25 },
+    });
+  });
+
+  test('verifies the checked-in catalog, tasks, safety bindings, and positive budgets', async () => {
+    const result = await runCli(['bench', 'verify', catalogDirectory]);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      kind: 'contract-bench-verification',
+      catalog: { verified: 30, public: 11, localMock: 19 },
+      tasks: { total: 300 },
+      budgets: { count: 3 },
+    });
+  });
+
+  test('runs the checked-in calibration as a bounded local dry-run and writes a redacted artifact', async () => {
+    const directory = await temporaryDirectory();
+
+    const result = await runCli(
+      ['bench', 'run', catalogDirectory, '--batch', 'calibration'],
+      { cwd: directory },
+    );
+    const artifactPath = join(directory, 'artifacts/contract-bench/calibration.json');
+    const artifactSource = await readFile(artifactPath, 'utf8');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      kind: 'contract-bench-batch',
+      batchId: 'calibration',
+      mode: 'dry-run',
+      usageKind: 'planned',
+      stopped: 'request-cap',
+    });
+    expect(JSON.parse(artifactSource)).toEqual(JSON.parse(result.stdout));
+    expect(artifactSource).not.toMatch(/authorization|api[_-]?key|bearer|secret/i);
+  });
+
+  test('refuses a symlinked benchmark artifact directory without modifying its target', async () => {
+    const directory = await temporaryDirectory();
+    const outside = join(directory, 'outside');
+    const artifacts = join(directory, 'artifacts');
+    const target = join(outside, 'contract-bench');
+    await mkdir(target, { recursive: true });
+    await mkdir(artifacts);
+    await writeFile(join(target, 'calibration.json'), 'keep-me\n', 'utf8');
+    await symlink(target, join(artifacts, 'contract-bench'), process.platform === 'win32' ? 'junction' : 'dir');
+
+    const result = await runCli(
+      ['bench', 'run', catalogDirectory, '--batch', 'calibration'],
+      { cwd: directory },
+    );
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toMatch(/symbolic link/i);
+    expect(await readFile(join(target, 'calibration.json'), 'utf8')).toBe('keep-me\n');
+  });
+
+  test('the direct runner reports the same calibration cap without any network configuration', async () => {
+    const directory = await temporaryDirectory();
+    const result = await runBench(catalogDirectory, {
+      batch: 'calibration',
+      outputDirectory: join(directory, 'output'),
+    });
+
+    expect(result).toMatchObject({ mode: 'dry-run', usageKind: 'planned', stopped: 'request-cap' });
+  });
+});

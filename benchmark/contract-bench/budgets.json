@@ -1,0 +1,29 @@
+[
+  {
+    "schemaVersion": 1,
+    "id": "calibration",
+    "maxRequests": 12,
+    "maxToolCalls": 24,
+    "maxWallClockMs": 30000,
+    "maxResponseBytes": 1048576,
+    "maxCostUsd": 1
+  },
+  {
+    "schemaVersion": 1,
+    "id": "evaluation-a",
+    "maxRequests": 150,
+    "maxToolCalls": 300,
+    "maxWallClockMs": 900000,
+    "maxResponseBytes": 8388608,
+    "maxCostUsd": 10
+  },
+  {
+    "schemaVersion": 1,
+    "id": "evaluation-b",
+    "maxRequests": 150,
+    "maxToolCalls": 300,
+    "maxWallClockMs": 900000,
+    "maxResponseBytes": 8388608,
+    "maxCostUsd": 10
+  }
+]

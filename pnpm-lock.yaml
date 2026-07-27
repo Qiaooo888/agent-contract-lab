@@ -59,6 +59,9 @@ importers:
 
   apps/cli:
     devDependencies:
+      '@acl/bench-catalog':
+        specifier: workspace:*
+        version: link:../../packages/bench-catalog
       '@acl/contract-inspector':
         specifier: workspace:*
         version: link:../../packages/contract-inspector

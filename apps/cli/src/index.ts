@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import { runBaseline } from './commands/baseline.js';
+import { runBench, verifyBench } from './commands/bench.js';
 import { runCompare, type CompareFormat } from './commands/compare.js';
 import {
   runInspect,
@@ -22,6 +23,7 @@ const examples = {
   baseline: 'Examples:\n  acl baseline artifacts/latest-run.json --config acl.config.json --output artifacts/baselines/local.json',
   compare: 'Examples:\n  acl compare benchmark/baselines/adversarial.json benchmark/baselines/good.json',
   report: 'Examples:\n  acl report artifacts/latest-run.json --format json\n  acl report artifacts/latest-run.json --format markdown',
+  bench: 'Examples:\n  acl bench verify benchmark/servers\n  acl bench run benchmark/servers --batch calibration',
 };
 
 function reportFormat(value: string): ReportFormat {
@@ -77,6 +79,7 @@ Command syntax:
   acl baseline <run-result> --config <project-config> --output <path>
   acl compare <baseline> <current>
   acl report <run-result> --format <json|markdown>
+  acl bench verify <catalog>\n  acl bench run <catalog> --batch <id>
 
 Exit codes: 0 success, 1 threshold breach, 2 invalid input, 3 runtime failure
 
@@ -171,6 +174,29 @@ Local fixture examples:
     .addHelpText('after', `\n${examples.report}\n`)
     .action(async (path: string, options: { format: ReportFormat }) => {
       setExitCode(await runReport(path, options.format));
+    });
+
+  const bench = program.command('bench')
+    .description('Validate or dry-run the bounded MCP Contract Bench.')
+    .addHelpText('after', `\n${examples.bench}\n`);
+
+  bench.command('verify')
+    .description('Validate benchmark catalogues, tasks, safety bindings, and budgets without connecting.')
+    .argument('<catalog>', 'path to the benchmark server catalogue directory')
+    .action(async (catalog: string) => {
+      const result = await verifyBench(catalog);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      setExitCode(0);
+    });
+
+  bench.command('run')
+    .description('Create a bounded local dry-run batch artifact without connecting.')
+    .argument('<catalog>', 'path to the benchmark server catalogue directory')
+    .requiredOption('--batch <id>', 'validated batch budget id')
+    .action(async (catalog: string, options: { batch: string }) => {
+      const result = await runBench(catalog, { batch: options.batch });
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      setExitCode(0);
     });
 
   for (const command of program.commands) {

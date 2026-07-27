@@ -19,6 +19,7 @@
     "build": "tsc -p tsconfig.build.json && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/index.js"
   },
   "devDependencies": {
+    "@acl/bench-catalog": "workspace:*",
     "@acl/contract-inspector": "workspace:*",
     "@acl/core": "workspace:*",
     "@acl/evaluators": "workspace:*",
