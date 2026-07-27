@@ -118,6 +118,29 @@ async function runAction(
   }
 }
 
+async function inputsForMode(context: Harness, mode: string): Promise<Record<string, string>> {
+  if (mode === 'inspect') {
+    await writeFile(join(context.workspace, 'config.json'), '{}\n', 'utf8');
+    return { INPUT_MODE: mode };
+  }
+  if (mode === 'test') {
+    await writeFile(
+      join(context.workspace, 'config.json'),
+      '{"safety":{"mode":"dry-run"}}\n',
+      'utf8',
+    );
+    await mkdir(join(context.workspace, 'suite'));
+    return { INPUT_MODE: mode, INPUT_SUITE: 'suite' };
+  }
+  await writeFile(join(context.workspace, 'baseline.json'), '[]\n', 'utf8');
+  await writeFile(join(context.workspace, 'current.json'), '[]\n', 'utf8');
+  return {
+    INPUT_MODE: mode,
+    INPUT_BASELINE: 'baseline.json',
+    INPUT_CURRENT: 'current.json',
+  };
+}
+
 test('rejects require-confirmation before invoking the CLI', async () => {
   const context = await harness();
   await writeFile(join(context.workspace, 'config.json'), '{}\n', 'utf8');
@@ -128,6 +151,107 @@ test('rejects require-confirmation before invoking the CLI', async () => {
   expect(result.stderr).toContain('require-confirmation');
   await expect(readFile(context.invocationLog, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
 });
+
+test.each(['inspect', 'test', 'compare'])(
+  'accepts allowlisted mode %s',
+  async (mode) => {
+    const context = await harness();
+    const result = await runAction(context, await inputsForMode(context, mode));
+
+    expect(result.exitCode).toBe(0);
+  },
+);
+
+test.each(['static', 'report', 'INSPECT'])(
+  'rejects non-allowlisted mode %s',
+  async (mode) => {
+    const context = await harness();
+    const result = await runAction(context, { INPUT_MODE: mode });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('mode must be inspect, test, or compare');
+  },
+);
+
+test.each(['dry-run', 'mock', 'sandbox', 'deny'])(
+  'accepts allowlisted safety-mode %s',
+  async (safetyMode) => {
+    const context = await harness();
+    await writeFile(join(context.workspace, 'config.json'), '{}\n', 'utf8');
+    const result = await runAction(context, { INPUT_SAFETY_MODE: safetyMode });
+
+    expect(result.exitCode).toBe(0);
+  },
+);
+
+test.each(['production', 'DRY-RUN', 'allow'])(
+  'rejects non-allowlisted safety-mode %s',
+  async (safetyMode) => {
+    const context = await harness();
+    const result = await runAction(context, { INPUT_SAFETY_MODE: safetyMode });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('safety-mode must be dry-run, mock, sandbox, or deny');
+  },
+);
+
+test.each(['true', 'false'])(
+  'accepts allowlisted static-only value %s',
+  async (staticOnly) => {
+    const context = await harness();
+    await writeFile(join(context.workspace, 'config.json'), '{}\n', 'utf8');
+    const result = await runAction(context, { INPUT_STATIC_ONLY: staticOnly });
+
+    expect(result.exitCode).toBe(0);
+  },
+);
+
+test.each(['TRUE', 'yes', '1'])(
+  'rejects non-allowlisted static-only value %s',
+  async (staticOnly) => {
+    const context = await harness();
+    const result = await runAction(context, { INPUT_STATIC_ONLY: staticOnly });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('static-only must be true or false');
+  },
+);
+
+test.each(['test', 'compare'])(
+  'rejects static-only=true with non-inspection mode %s',
+  async (mode) => {
+    const context = await harness();
+    const result = await runAction(context, {
+      INPUT_MODE: mode,
+      INPUT_STATIC_ONLY: 'true',
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('static-only requires mode=inspect');
+  },
+);
+
+test.each(['high', 'medium', 'low', 'info', 'none'])(
+  'accepts allowlisted fail-on value %s',
+  async (failOn) => {
+    const context = await harness();
+    await writeFile(join(context.workspace, 'config.json'), '{}\n', 'utf8');
+    const result = await runAction(context, { INPUT_FAIL_ON: failOn });
+
+    expect(result.exitCode).toBe(0);
+  },
+);
+
+test.each(['critical', 'HIGH', 'warning'])(
+  'rejects non-allowlisted fail-on value %s',
+  async (failOn) => {
+    const context = await harness();
+    const result = await runAction(context, { INPUT_FAIL_ON: failOn });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('fail-on must be high, medium, low, info, or none');
+  },
+);
 
 test('returns the inspect threshold exit and publishes only redacted evidence', async () => {
   const context = await harness();

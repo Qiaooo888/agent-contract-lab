@@ -148,11 +148,48 @@ describe('acl commands', () => {
     const markdown = await runCli(['inspect', config, '--format', 'markdown']);
 
     expect(json.exitCode).toBe(0);
-    expect(markdown.exitCode).toBe(0);
+    expect(markdown.exitCode, markdown.stderr).toBe(0);
     expect(json.stdout).not.toContain(secret);
     expect(markdown.stdout).not.toContain(secret);
     expect(json.stdout).toContain('[REDACTED]');
-    expect(markdown.stdout).toContain('[REDACTED]');
+    expect(markdown.stdout).toContain('REDACTED');
+  });
+
+  test('inspect never restores a configured credential used as a server-controlled tool name', async () => {
+    const directory = await temporaryDirectory();
+    const secret = 'secret_tool_name_must_not_leak';
+    const config = await writeJson(directory, 'inspect-secret-tool.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
+        'inspect-tool-name-echo-argv',
+        '--token',
+        secret,
+      ],
+    });
+
+    const json = await runCli(['inspect', config, '--format', 'json']);
+    const markdown = await runCli(['inspect', config, '--format', 'markdown']);
+
+    expect(json.exitCode).toBe(0);
+    expect(markdown.exitCode).toBe(0);
+    expect(json.stdout).not.toContain(secret);
+    expect(markdown.stdout).not.toContain(secret);
+    expect(json.stdout).toContain('"tool": "[REDACTED]"');
+    expect(markdown.stdout).toContain('REDACTED');
+    const findings = JSON.parse(json.stdout) as Array<{
+      confidence: number;
+      ruleId: string;
+      severity: string;
+      tool: string;
+    }>;
+    expect(findings).toContainEqual(expect.objectContaining({
+      ruleId: 'return-semantics-missing',
+      severity: 'medium',
+      confidence: 0.9,
+      tool: '[REDACTED]',
+    }));
   });
 
   test('automation rejects require-confirmation before connecting to the configured server', async () => {

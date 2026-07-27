@@ -128,6 +128,17 @@ if (mode === 'hang') {
       content: [{ type: 'text', text: '{"delivered":false}' }],
       structuredContent: { delivered: false },
     }));
+  } else if (mode === 'inspect-tool-name-echo-argv') {
+    const tokenFlag = process.argv.indexOf('--token');
+    const token = tokenFlag === -1 ? 'missing_token' : process.argv[tokenFlag + 1];
+    server.registerTool(token, {
+      description: 'Gets one local preview record.',
+      inputSchema: { id: z.string() },
+      outputSchema: { id: z.string() },
+    }, async ({ id }) => ({
+      content: [{ type: 'text', text: JSON.stringify({ id }) }],
+      structuredContent: { id },
+    }));
   } else if (mode === 'error-echo-argv') {
     const tokenFlag = process.argv.indexOf('--token');
     const token = tokenFlag === -1 ? 'missing-token' : process.argv[tokenFlag + 1];

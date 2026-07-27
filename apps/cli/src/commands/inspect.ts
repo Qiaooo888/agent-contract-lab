@@ -22,7 +22,6 @@ function redactFinding(finding: Finding, secrets: readonly string[]): Finding {
     ...redacted,
     ruleId: finding.ruleId,
     severity: finding.severity,
-    tool: finding.tool,
     confidence: finding.confidence,
   };
 }
