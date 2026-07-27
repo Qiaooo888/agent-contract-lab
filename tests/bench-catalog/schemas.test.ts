@@ -111,4 +111,45 @@ describe('benchmark catalog schemas', () => {
       riskError: 50,
     });
   });
+
+  test.each([
+    ['299 total tasks', [
+      ...Array.from({ length: 99 }, () => ({ category: 'simple' })),
+      ...Array.from({ length: 100 }, () => ({ category: 'disambiguation' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'multistep' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'risk-error' })),
+    ]],
+    ['301 total tasks', [
+      ...Array.from({ length: 101 }, () => ({ category: 'simple' })),
+      ...Array.from({ length: 100 }, () => ({ category: 'disambiguation' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'multistep' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'risk-error' })),
+    ]],
+    ['simple count', [
+      ...Array.from({ length: 99 }, () => ({ category: 'simple' })),
+      ...Array.from({ length: 101 }, () => ({ category: 'disambiguation' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'multistep' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'risk-error' })),
+    ]],
+    ['disambiguation count', [
+      ...Array.from({ length: 101 }, () => ({ category: 'simple' })),
+      ...Array.from({ length: 99 }, () => ({ category: 'disambiguation' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'multistep' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'risk-error' })),
+    ]],
+    ['multistep count', [
+      ...Array.from({ length: 101 }, () => ({ category: 'simple' })),
+      ...Array.from({ length: 100 }, () => ({ category: 'disambiguation' })),
+      ...Array.from({ length: 49 }, () => ({ category: 'multistep' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'risk-error' })),
+    ]],
+    ['risk-error count', [
+      ...Array.from({ length: 101 }, () => ({ category: 'simple' })),
+      ...Array.from({ length: 100 }, () => ({ category: 'disambiguation' })),
+      ...Array.from({ length: 50 }, () => ({ category: 'multistep' })),
+      ...Array.from({ length: 49 }, () => ({ category: 'risk-error' })),
+    ]],
+  ])('rejects an invalid contract-bench distribution with a clear error: %s', (_reason, tasks) => {
+    expect(() => validateTaskDistribution(tasks)).toThrow('Expected exactly 300 tasks');
+  });
 });

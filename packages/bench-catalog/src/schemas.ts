@@ -133,5 +133,19 @@ export function validateTaskDistribution(tasks: readonly Pick<BenchTask, 'catego
         break;
     }
   }
+
+  const expected = { simple: 100, disambiguation: 100, multistep: 50, riskError: 50 };
+  const total = distribution.simple + distribution.disambiguation + distribution.multistep + distribution.riskError;
+  if (
+    total !== 300
+    || distribution.simple !== expected.simple
+    || distribution.disambiguation !== expected.disambiguation
+    || distribution.multistep !== expected.multistep
+    || distribution.riskError !== expected.riskError
+  ) {
+    throw new Error(
+      `Expected exactly 300 tasks distributed as simple=100, disambiguation=100, multistep=50, riskError=50; received ${JSON.stringify(distribution)}`,
+    );
+  }
   return distribution;
 }
