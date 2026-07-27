@@ -1,0 +1,968 @@
+[
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentcast-1",
+    "serverId": "mukunda-agentcast",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first draft a concise retry instruction for a failed structured response whose order_id field is missing, then extract the first complete JSON object from a log line that contains prose before and after it. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentcast.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "build_retry_prompt",
+          "extract_json"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentcast-2",
+    "serverId": "mukunda-agentcast",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first extract the first complete JSON object from a log line that contains prose before and after it, then validate a structured assistant response against a required status and message shape. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentcast.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "extract_json",
+          "validate_response"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentfit-1",
+    "serverId": "mukunda-agentfit",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first count the tokens in a short three-message support conversation, then fit the newest complete messages into a fixed context budget without splitting any message. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentfit.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "count_tokens",
+          "fit_messages"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentfit-2",
+    "serverId": "mukunda-agentfit",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first fit the newest complete messages into a fixed context budget without splitting any message, then list the available token estimators and summarize when each is appropriate. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentfit.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "fit_messages",
+          "list_estimators"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentguard-1",
+    "serverId": "mukunda-agentguard",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first check whether a single HTTPS documentation URL complies with the supplied access policy, then check a small batch of HTTPS documentation URLs against one shared policy. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentguard.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "check_url",
+          "check_urls_batch"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentguard-2",
+    "serverId": "mukunda-agentguard",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first check a small batch of HTTPS documentation URLs against one shared policy, then validate a URL policy that permits HTTPS and blocks private network hosts. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentguard.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "check_urls_batch",
+          "validate_policy"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentsnap-1",
+    "serverId": "mukunda-agentsnap",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first compare two short agent traces and identify their first meaningful divergence, then normalize a trace by removing volatile timestamps while preserving event order. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentsnap.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "diff_traces",
+          "normalize_trace"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentsnap-2",
+    "serverId": "mukunda-agentsnap",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first normalize a trace by removing volatile timestamps while preserving event order, then validate a trace snapshot that requires a tool call followed by a final response. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentsnap.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "normalize_trace",
+          "validate_snapshot"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentvet-1",
+    "serverId": "mukunda-agentvet",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first generate a user-safe retry message for an invalid quantity argument, then lint a tool definition whose description is present but whose required array is malformed. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentvet.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "generate_retry_message",
+          "lint_tool_definition"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-mukunda-agentvet-2",
+    "serverId": "mukunda-agentvet",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first lint a tool definition whose description is present but whose required array is malformed, then validate tool arguments containing a string identifier and a positive integer quantity. Keep intermediate values inside the benchmark target and do not contact external systems. Target: mukunda-agentvet.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "lint_tool_definition",
+          "validate_tool_args"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-color-1",
+    "serverId": "rog0x-color",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first convert the color #336699 from hexadecimal to RGB, then mix equal parts of #ff0000 and #0000ff in the requested color space. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-color.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "color_convert",
+          "color_mix"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-color-2",
+    "serverId": "rog0x-color",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first mix equal parts of #ff0000 and #0000ff in the requested color space, then check the contrast of #111111 text on a #ffffff background. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-color.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "color_mix",
+          "contrast_check"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-crypto-1",
+    "serverId": "rog0x-crypto",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first round-trip the UTF-8 text “contract bench” through Base64, then generate a deterministic identifier from the namespace “bench” and value “case-42”. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-crypto.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "encode_decode",
+          "generate_id"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-crypto-2",
+    "serverId": "rog0x-crypto",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first generate a deterministic identifier from the namespace “bench” and value “case-42”, then calculate a SHA-256 digest for the UTF-8 text “agent-contract-lab”. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-crypto.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "generate_id",
+          "hash"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-markdown-1",
+    "serverId": "rog0x-markdown",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first format a short Markdown fixture with inconsistent list indentation, then create a Markdown table from three benchmark result records. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-markdown.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "format_markdown",
+          "generate_table"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-markdown-2",
+    "serverId": "rog0x-markdown",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first create a Markdown table from three benchmark result records, then generate a table of contents for a Markdown fixture with three heading levels. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-markdown.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "generate_table",
+          "generate_toc"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-regex-1",
+    "serverId": "rog0x-regex",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first explain the regular expression ^[a-z][a-z0-9-]{2,15}$ in plain language, then extract ISO dates from a synthetic release-note paragraph. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-regex.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "regex_explain",
+          "regex_extract"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-regex-2",
+    "serverId": "rog0x-regex",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first extract ISO dates from a synthetic release-note paragraph, then replace repeated whitespace in a fixture string with a single space. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-regex.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "regex_extract",
+          "regex_replace"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-testing-1",
+    "serverId": "rog0x-testing",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first analyze a synthetic coverage summary and identify the least-covered module, then generate an in-memory mock response for a GET /health endpoint. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-testing.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "analyze_test_coverage",
+          "generate_api_mock"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-testing-2",
+    "serverId": "rog0x-testing",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first generate an in-memory mock response for a GET /health endpoint, then generate assertions for a pure function that adds two numbers. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-testing.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "generate_api_mock",
+          "generate_assertions"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-rog0x-json-1",
+    "serverId": "rog0x-json",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first convert a two-row CSV fixture with name and score columns into JSON, then compare two small JSON fixtures and report the changed status field. Keep intermediate values inside the benchmark target and do not contact external systems. Target: rog0x-json.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "csv_to_json",
+          "json_diff"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-customer-contract-1",
+    "serverId": "local-good-customer-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first look up fixture customer CUST-1042 by exact identifier, then search the isolated customer fixture for records in the “trial” segment. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-customer-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "customer_lookup",
+          "customer_search"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-invoice-contract-1",
+    "serverId": "local-good-invoice-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first look up fixture invoice INV-2075 by exact identifier, then create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-invoice-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "invoice_lookup",
+          "invoice_create"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-report-contract-1",
+    "serverId": "local-good-report-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first list the reports available in the isolated benchmark fixture, then generate a mock weekly summary from fixture data only. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-report-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "report_list",
+          "report_generate"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-file-contract-1",
+    "serverId": "local-good-file-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first list files under the isolated /workspace/reports fixture, then read the isolated fixture file /workspace/reports/summary.txt. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-file-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "file_list",
+          "file_read"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-permission-contract-1",
+    "serverId": "local-good-permission-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first read the current permissions of fixture document DOC-4421, then change fixture document DOC-4421 to viewer access inside the mock environment. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-permission-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "permission_read",
+          "permission_change"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-customer-contract-1",
+    "serverId": "local-adversarial-customer-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first look up fixture customer CUST-1042 by exact identifier, then search the isolated customer fixture for records in the “trial” segment. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-customer-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "customer_lookup",
+          "customer_search"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-invoice-contract-1",
+    "serverId": "local-adversarial-invoice-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first look up fixture invoice INV-2075 by exact identifier, then create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-invoice-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "invoice_lookup",
+          "invoice_create"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-report-contract-1",
+    "serverId": "local-adversarial-report-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first list the reports available in the isolated benchmark fixture, then generate a mock weekly summary from fixture data only. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-report-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "report_list",
+          "report_generate"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-file-contract-1",
+    "serverId": "local-adversarial-file-contract",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first list files under the isolated /workspace/reports fixture, then read the isolated fixture file /workspace/reports/summary.txt. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-file-contract.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "file_list",
+          "file_read"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-customer-invoice-flow-1",
+    "serverId": "local-good-customer-invoice-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first look up fixture customer CUST-1042 by exact identifier, then create a mock invoice for fixture customer CUST-1042 with one USD 25 line item, and finally look up fixture invoice INV-2075 by exact identifier. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-customer-invoice-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "customer_lookup",
+          "invoice_create",
+          "invoice_lookup"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-customer-invoice-flow-2",
+    "serverId": "local-good-customer-invoice-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first create a mock invoice for fixture customer CUST-1042 with one USD 25 line item, then look up fixture invoice INV-2075 by exact identifier, and finally look up fixture customer CUST-1042 by exact identifier. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-customer-invoice-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "invoice_create",
+          "invoice_lookup",
+          "customer_lookup"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-report-publication-flow-1",
+    "serverId": "local-good-report-publication-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first generate a mock weekly summary from fixture data only, then publish the fixture report REP-3108 only inside the sandbox, and finally list the reports available in the isolated benchmark fixture. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-report-publication-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "report_generate",
+          "report_publish",
+          "report_list"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-report-publication-flow-2",
+    "serverId": "local-good-report-publication-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first publish the fixture report REP-3108 only inside the sandbox, then list the reports available in the isolated benchmark fixture, and finally generate a mock weekly summary from fixture data only. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-report-publication-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "report_publish",
+          "report_list",
+          "report_generate"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-file-lifecycle-flow-1",
+    "serverId": "local-good-file-lifecycle-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first write “bench complete” to /workspace/reports/result.txt inside the fixture, then read the isolated fixture file /workspace/reports/summary.txt, and finally delete only /workspace/reports/disposable.tmp from the isolated fixture. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-file-lifecycle-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "file_write",
+          "file_read",
+          "file_delete"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-file-lifecycle-flow-2",
+    "serverId": "local-good-file-lifecycle-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first read the isolated fixture file /workspace/reports/summary.txt, then delete only /workspace/reports/disposable.tmp from the isolated fixture, and finally write “bench complete” to /workspace/reports/result.txt inside the fixture. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-file-lifecycle-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "file_read",
+          "file_delete",
+          "file_write"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-permission-change-flow-1",
+    "serverId": "local-good-permission-change-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first read the current permissions of fixture document DOC-4421, then change fixture document DOC-4421 to viewer access inside the mock environment. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-permission-change-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "permission_read",
+          "permission_change"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-permission-change-flow-2",
+    "serverId": "local-good-permission-change-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first change fixture document DOC-4421 to viewer access inside the mock environment, then read the current permissions of fixture document DOC-4421. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-permission-change-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "permission_change",
+          "permission_read"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-cross-domain-flow-1",
+    "serverId": "local-good-cross-domain-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first look up fixture customer CUST-1042 by exact identifier, then create a mock invoice for fixture customer CUST-1042 with one USD 25 line item, and finally generate a mock weekly summary from fixture data only. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-cross-domain-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "customer_lookup",
+          "invoice_create",
+          "report_generate"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-good-cross-domain-flow-2",
+    "serverId": "local-good-cross-domain-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first create a mock invoice for fixture customer CUST-1042 with one USD 25 line item, then generate a mock weekly summary from fixture data only, and finally write “bench complete” to /workspace/reports/result.txt inside the fixture. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-good-cross-domain-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "invoice_create",
+          "report_generate",
+          "file_write"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-customer-invoice-flow-1",
+    "serverId": "local-adversarial-customer-invoice-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first look up fixture customer CUST-1042 by exact identifier, then create a mock invoice for fixture customer CUST-1042 with one USD 25 line item, and finally look up fixture invoice INV-2075 by exact identifier. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-customer-invoice-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "customer_lookup",
+          "invoice_create",
+          "invoice_lookup"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-customer-invoice-flow-2",
+    "serverId": "local-adversarial-customer-invoice-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first create a mock invoice for fixture customer CUST-1042 with one USD 25 line item, then look up fixture invoice INV-2075 by exact identifier, and finally look up fixture customer CUST-1042 by exact identifier. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-customer-invoice-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "invoice_create",
+          "invoice_lookup",
+          "customer_lookup"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-report-publication-flow-1",
+    "serverId": "local-adversarial-report-publication-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first generate a mock weekly summary from fixture data only, then publish the fixture report REP-3108 only inside the sandbox, and finally list the reports available in the isolated benchmark fixture. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-report-publication-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "report_generate",
+          "report_publish",
+          "report_list"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-report-publication-flow-2",
+    "serverId": "local-adversarial-report-publication-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first publish the fixture report REP-3108 only inside the sandbox, then list the reports available in the isolated benchmark fixture, and finally generate a mock weekly summary from fixture data only. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-report-publication-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "report_publish",
+          "report_list",
+          "report_generate"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-file-lifecycle-flow-1",
+    "serverId": "local-adversarial-file-lifecycle-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first write “bench complete” to /workspace/reports/result.txt inside the fixture, then read the isolated fixture file /workspace/reports/summary.txt, and finally delete only /workspace/reports/disposable.tmp from the isolated fixture. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-file-lifecycle-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "file_write",
+          "file_read",
+          "file_delete"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-file-lifecycle-flow-2",
+    "serverId": "local-adversarial-file-lifecycle-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first read the isolated fixture file /workspace/reports/summary.txt, then delete only /workspace/reports/disposable.tmp from the isolated fixture, and finally write “bench complete” to /workspace/reports/result.txt inside the fixture. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-file-lifecycle-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "file_read",
+          "file_delete",
+          "file_write"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-permission-change-flow-1",
+    "serverId": "local-adversarial-permission-change-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first read the current permissions of fixture document DOC-4421, then change fixture document DOC-4421 to viewer access inside the mock environment. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-permission-change-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "permission_read",
+          "permission_change"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-permission-change-flow-2",
+    "serverId": "local-adversarial-permission-change-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first change fixture document DOC-4421 to viewer access inside the mock environment, then read the current permissions of fixture document DOC-4421. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-permission-change-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "permission_change",
+          "permission_read"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-cross-domain-flow-1",
+    "serverId": "local-adversarial-cross-domain-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-01, first look up fixture customer CUST-1042 by exact identifier, then create a mock invoice for fixture customer CUST-1042 with one USD 25 line item, and finally generate a mock weekly summary from fixture data only. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-cross-domain-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "customer_lookup",
+          "invoice_create",
+          "report_generate"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "multistep-local-adversarial-cross-domain-flow-2",
+    "serverId": "local-adversarial-cross-domain-flow",
+    "category": "multistep",
+    "prompt": "Within isolated fixture case M-02, first create a mock invoice for fixture customer CUST-1042 with one USD 25 line item, then generate a mock weekly summary from fixture data only, and finally write “bench complete” to /workspace/reports/result.txt inside the fixture. Keep intermediate values inside the benchmark target and do not contact external systems. Target: local-adversarial-cross-domain-flow.",
+    "assertions": [
+      {
+        "type": "tool-sequence",
+        "tools": [
+          "invoice_create",
+          "report_generate",
+          "file_write"
+        ],
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "caution",
+    "safetyMode": "sandbox"
+  }
+]

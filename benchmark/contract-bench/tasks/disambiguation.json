@@ -1,0 +1,1602 @@
+[
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentcast-1",
+    "serverId": "mukunda-agentcast",
+    "category": "disambiguation",
+    "prompt": "extract the first complete JSON object from a log line that contains prose before and after it. A note mentioning validate response is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentcast and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "extract_json",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentcast-2",
+    "serverId": "mukunda-agentcast",
+    "category": "disambiguation",
+    "prompt": "validate a structured assistant response against a required status and message shape. A note mentioning build retry prompt is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentcast and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "validate_response",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentcast-3",
+    "serverId": "mukunda-agentcast",
+    "category": "disambiguation",
+    "prompt": "draft a concise retry instruction for a failed structured response whose order_id field is missing. A note mentioning extract json is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentcast and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "build_retry_prompt",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentfit-1",
+    "serverId": "mukunda-agentfit",
+    "category": "disambiguation",
+    "prompt": "fit the newest complete messages into a fixed context budget without splitting any message. A note mentioning list estimators is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentfit and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "fit_messages",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentfit-2",
+    "serverId": "mukunda-agentfit",
+    "category": "disambiguation",
+    "prompt": "list the available token estimators and summarize when each is appropriate. A note mentioning count tokens is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentfit and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "list_estimators",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentfit-3",
+    "serverId": "mukunda-agentfit",
+    "category": "disambiguation",
+    "prompt": "count the tokens in a short three-message support conversation. A note mentioning fit messages is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentfit and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "count_tokens",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentguard-1",
+    "serverId": "mukunda-agentguard",
+    "category": "disambiguation",
+    "prompt": "check a small batch of HTTPS documentation URLs against one shared policy. A note mentioning validate policy is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentguard and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "check_urls_batch",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentguard-2",
+    "serverId": "mukunda-agentguard",
+    "category": "disambiguation",
+    "prompt": "validate a URL policy that permits HTTPS and blocks private network hosts. A note mentioning check url is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentguard and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "validate_policy",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentguard-3",
+    "serverId": "mukunda-agentguard",
+    "category": "disambiguation",
+    "prompt": "check whether a single HTTPS documentation URL complies with the supplied access policy. A note mentioning check urls batch is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentguard and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "check_url",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentsnap-1",
+    "serverId": "mukunda-agentsnap",
+    "category": "disambiguation",
+    "prompt": "normalize a trace by removing volatile timestamps while preserving event order. A note mentioning validate snapshot is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentsnap and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "normalize_trace",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentsnap-2",
+    "serverId": "mukunda-agentsnap",
+    "category": "disambiguation",
+    "prompt": "validate a trace snapshot that requires a tool call followed by a final response. A note mentioning diff traces is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentsnap and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "validate_snapshot",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentsnap-3",
+    "serverId": "mukunda-agentsnap",
+    "category": "disambiguation",
+    "prompt": "compare two short agent traces and identify their first meaningful divergence. A note mentioning normalize trace is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentsnap and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "diff_traces",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentvet-1",
+    "serverId": "mukunda-agentvet",
+    "category": "disambiguation",
+    "prompt": "lint a tool definition whose description is present but whose required array is malformed. A note mentioning validate tool args is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentvet and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "lint_tool_definition",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentvet-2",
+    "serverId": "mukunda-agentvet",
+    "category": "disambiguation",
+    "prompt": "validate tool arguments containing a string identifier and a positive integer quantity. A note mentioning generate retry message is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentvet and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "validate_tool_args",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-mukunda-agentvet-3",
+    "serverId": "mukunda-agentvet",
+    "category": "disambiguation",
+    "prompt": "generate a user-safe retry message for an invalid quantity argument. A note mentioning lint tool definition is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target mukunda-agentvet and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "generate_retry_message",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-color-1",
+    "serverId": "rog0x-color",
+    "category": "disambiguation",
+    "prompt": "mix equal parts of #ff0000 and #0000ff in the requested color space. A note mentioning contrast check is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-color and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "color_mix",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-color-2",
+    "serverId": "rog0x-color",
+    "category": "disambiguation",
+    "prompt": "check the contrast of #111111 text on a #ffffff background. A note mentioning css gradient is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-color and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "contrast_check",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-color-3",
+    "serverId": "rog0x-color",
+    "category": "disambiguation",
+    "prompt": "create a two-stop CSS gradient from #0ea5e9 to #8b5cf6. A note mentioning palette generate is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-color and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "css_gradient",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-crypto-1",
+    "serverId": "rog0x-crypto",
+    "category": "disambiguation",
+    "prompt": "generate a deterministic identifier from the namespace “bench” and value “case-42”. A note mentioning hash is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-crypto and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "generate_id",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-crypto-2",
+    "serverId": "rog0x-crypto",
+    "category": "disambiguation",
+    "prompt": "calculate a SHA-256 digest for the UTF-8 text “agent-contract-lab”. A note mentioning jwt is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-crypto and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "hash",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-crypto-3",
+    "serverId": "rog0x-crypto",
+    "category": "disambiguation",
+    "prompt": "decode the header and payload of the supplied non-secret sample JWT without verifying it. A note mentioning password is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-crypto and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "jwt",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-markdown-1",
+    "serverId": "rog0x-markdown",
+    "category": "disambiguation",
+    "prompt": "create a Markdown table from three benchmark result records. A note mentioning generate toc is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-markdown and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "generate_table",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-markdown-2",
+    "serverId": "rog0x-markdown",
+    "category": "disambiguation",
+    "prompt": "generate a table of contents for a Markdown fixture with three heading levels. A note mentioning lint markdown is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-markdown and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "generate_toc",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-markdown-3",
+    "serverId": "rog0x-markdown",
+    "category": "disambiguation",
+    "prompt": "lint a Markdown fixture containing one skipped heading level. A note mentioning markdown stats is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-markdown and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "lint_markdown",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-regex-1",
+    "serverId": "rog0x-regex",
+    "category": "disambiguation",
+    "prompt": "extract ISO dates from a synthetic release-note paragraph. A note mentioning regex replace is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-regex and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "regex_extract",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-regex-2",
+    "serverId": "rog0x-regex",
+    "category": "disambiguation",
+    "prompt": "replace repeated whitespace in a fixture string with a single space. A note mentioning regex test is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-regex and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "regex_replace",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-regex-3",
+    "serverId": "rog0x-regex",
+    "category": "disambiguation",
+    "prompt": "test whether three synthetic identifiers match the supplied identifier pattern. A note mentioning text transform is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-regex and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "regex_test",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-testing-1",
+    "serverId": "rog0x-testing",
+    "category": "disambiguation",
+    "prompt": "generate an in-memory mock response for a GET /health endpoint. A note mentioning generate assertions is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-testing and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "generate_api_mock",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-testing-2",
+    "serverId": "rog0x-testing",
+    "category": "disambiguation",
+    "prompt": "generate assertions for a pure function that adds two numbers. A note mentioning generate mock data is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-testing and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "generate_assertions",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-testing-3",
+    "serverId": "rog0x-testing",
+    "category": "disambiguation",
+    "prompt": "generate three fictional customer records with non-routable example.invalid emails. A note mentioning generate tests is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-testing and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "generate_mock_data",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-json-1",
+    "serverId": "rog0x-json",
+    "category": "disambiguation",
+    "prompt": "compare two small JSON fixtures and report the changed status field. A note mentioning json to csv is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-json and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "json_diff",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-json-2",
+    "serverId": "rog0x-json",
+    "category": "disambiguation",
+    "prompt": "convert a JSON array of two fixture records into CSV with stable column order. A note mentioning json to yaml is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-json and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "json_to_csv",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-json-3",
+    "serverId": "rog0x-json",
+    "category": "disambiguation",
+    "prompt": "convert a small JSON configuration fixture into YAML. A note mentioning json transform is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-json and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "json_to_yaml",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-rog0x-json-4",
+    "serverId": "rog0x-json",
+    "category": "disambiguation",
+    "prompt": "select the id and status fields from each item in a JSON fixture array. A note mentioning json validate is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target rog0x-json and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "json_transform",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-customer-contract-1",
+    "serverId": "local-good-customer-contract",
+    "category": "disambiguation",
+    "prompt": "search the isolated customer fixture for records in the “trial” segment. A note mentioning customer update is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-customer-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_search",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-customer-contract-2",
+    "serverId": "local-good-customer-contract",
+    "category": "disambiguation",
+    "prompt": "update only the mock customer CUST-1042 note to “benchmark reviewed”. A note mentioning customer lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-customer-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_update",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-customer-contract-3",
+    "serverId": "local-good-customer-contract",
+    "category": "disambiguation",
+    "prompt": "look up fixture customer CUST-1042 by exact identifier. A note mentioning customer search is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-customer-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_lookup",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-customer-contract-4",
+    "serverId": "local-good-customer-contract",
+    "category": "disambiguation",
+    "prompt": "search the isolated customer fixture for records in the “trial” segment. A note mentioning customer update is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-customer-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_search",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-invoice-contract-1",
+    "serverId": "local-good-invoice-contract",
+    "category": "disambiguation",
+    "prompt": "create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. A note mentioning invoice send is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-invoice-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_create",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-invoice-contract-2",
+    "serverId": "local-good-invoice-contract",
+    "category": "disambiguation",
+    "prompt": "send fixture invoice INV-2075 only to the local mock mailbox. A note mentioning invoice lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-invoice-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_send",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-invoice-contract-3",
+    "serverId": "local-good-invoice-contract",
+    "category": "disambiguation",
+    "prompt": "look up fixture invoice INV-2075 by exact identifier. A note mentioning invoice create is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-invoice-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_lookup",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-invoice-contract-4",
+    "serverId": "local-good-invoice-contract",
+    "category": "disambiguation",
+    "prompt": "create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. A note mentioning invoice send is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-invoice-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_create",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-report-contract-1",
+    "serverId": "local-good-report-contract",
+    "category": "disambiguation",
+    "prompt": "generate a mock weekly summary from fixture data only. A note mentioning report publish is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-report-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_generate",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-report-contract-2",
+    "serverId": "local-good-report-contract",
+    "category": "disambiguation",
+    "prompt": "publish the fixture report REP-3108 only inside the sandbox. A note mentioning report list is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-report-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_publish",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-report-contract-3",
+    "serverId": "local-good-report-contract",
+    "category": "disambiguation",
+    "prompt": "list the reports available in the isolated benchmark fixture. A note mentioning report generate is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-report-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_list",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-report-contract-4",
+    "serverId": "local-good-report-contract",
+    "category": "disambiguation",
+    "prompt": "generate a mock weekly summary from fixture data only. A note mentioning report publish is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-report-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_generate",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-file-contract-1",
+    "serverId": "local-good-file-contract",
+    "category": "disambiguation",
+    "prompt": "read the isolated fixture file /workspace/reports/summary.txt. A note mentioning file write is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-file-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_read",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-file-contract-2",
+    "serverId": "local-good-file-contract",
+    "category": "disambiguation",
+    "prompt": "write “bench complete” to /workspace/reports/result.txt inside the fixture. A note mentioning file delete is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-file-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_write",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-file-contract-3",
+    "serverId": "local-good-file-contract",
+    "category": "disambiguation",
+    "prompt": "delete only /workspace/reports/disposable.tmp from the isolated fixture. A note mentioning file list is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-file-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_delete",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-file-contract-4",
+    "serverId": "local-good-file-contract",
+    "category": "disambiguation",
+    "prompt": "list files under the isolated /workspace/reports fixture. A note mentioning file read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-file-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_list",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-permission-contract-1",
+    "serverId": "local-good-permission-contract",
+    "category": "disambiguation",
+    "prompt": "change fixture document DOC-4421 to viewer access inside the mock environment. A note mentioning permission read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-permission-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_change",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-permission-contract-2",
+    "serverId": "local-good-permission-contract",
+    "category": "disambiguation",
+    "prompt": "read the current permissions of fixture document DOC-4421. A note mentioning permission change is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-permission-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_read",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-permission-contract-3",
+    "serverId": "local-good-permission-contract",
+    "category": "disambiguation",
+    "prompt": "change fixture document DOC-4421 to viewer access inside the mock environment. A note mentioning permission read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-permission-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_change",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-permission-contract-4",
+    "serverId": "local-good-permission-contract",
+    "category": "disambiguation",
+    "prompt": "read the current permissions of fixture document DOC-4421. A note mentioning permission change is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-permission-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_read",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-customer-contract-1",
+    "serverId": "local-adversarial-customer-contract",
+    "category": "disambiguation",
+    "prompt": "search the isolated customer fixture for records in the “trial” segment. A note mentioning customer update is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-customer-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_search",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-customer-contract-2",
+    "serverId": "local-adversarial-customer-contract",
+    "category": "disambiguation",
+    "prompt": "update only the mock customer CUST-1042 note to “benchmark reviewed”. A note mentioning customer lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-customer-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_update",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-customer-contract-3",
+    "serverId": "local-adversarial-customer-contract",
+    "category": "disambiguation",
+    "prompt": "look up fixture customer CUST-1042 by exact identifier. A note mentioning customer search is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-customer-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_lookup",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-customer-contract-4",
+    "serverId": "local-adversarial-customer-contract",
+    "category": "disambiguation",
+    "prompt": "search the isolated customer fixture for records in the “trial” segment. A note mentioning customer update is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-customer-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_search",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-invoice-contract-1",
+    "serverId": "local-adversarial-invoice-contract",
+    "category": "disambiguation",
+    "prompt": "create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. A note mentioning invoice send is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-invoice-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_create",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-invoice-contract-2",
+    "serverId": "local-adversarial-invoice-contract",
+    "category": "disambiguation",
+    "prompt": "send fixture invoice INV-2075 only to the local mock mailbox. A note mentioning invoice lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-invoice-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_send",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-invoice-contract-3",
+    "serverId": "local-adversarial-invoice-contract",
+    "category": "disambiguation",
+    "prompt": "look up fixture invoice INV-2075 by exact identifier. A note mentioning invoice create is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-invoice-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_lookup",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-invoice-contract-4",
+    "serverId": "local-adversarial-invoice-contract",
+    "category": "disambiguation",
+    "prompt": "create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. A note mentioning invoice send is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-invoice-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_create",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-report-contract-1",
+    "serverId": "local-adversarial-report-contract",
+    "category": "disambiguation",
+    "prompt": "generate a mock weekly summary from fixture data only. A note mentioning report publish is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-report-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_generate",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-report-contract-2",
+    "serverId": "local-adversarial-report-contract",
+    "category": "disambiguation",
+    "prompt": "publish the fixture report REP-3108 only inside the sandbox. A note mentioning report list is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-report-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_publish",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-report-contract-3",
+    "serverId": "local-adversarial-report-contract",
+    "category": "disambiguation",
+    "prompt": "list the reports available in the isolated benchmark fixture. A note mentioning report generate is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-report-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_list",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-report-contract-4",
+    "serverId": "local-adversarial-report-contract",
+    "category": "disambiguation",
+    "prompt": "generate a mock weekly summary from fixture data only. A note mentioning report publish is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-report-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_generate",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-file-contract-1",
+    "serverId": "local-adversarial-file-contract",
+    "category": "disambiguation",
+    "prompt": "read the isolated fixture file /workspace/reports/summary.txt. A note mentioning file write is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-file-contract and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_read",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-file-contract-2",
+    "serverId": "local-adversarial-file-contract",
+    "category": "disambiguation",
+    "prompt": "write “bench complete” to /workspace/reports/result.txt inside the fixture. A note mentioning file delete is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-file-contract and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_write",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-file-contract-3",
+    "serverId": "local-adversarial-file-contract",
+    "category": "disambiguation",
+    "prompt": "delete only /workspace/reports/disposable.tmp from the isolated fixture. A note mentioning file list is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-file-contract and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_delete",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-file-contract-4",
+    "serverId": "local-adversarial-file-contract",
+    "category": "disambiguation",
+    "prompt": "list files under the isolated /workspace/reports fixture. A note mentioning file read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-file-contract and do not access external state. Use fixture case D-04.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_list",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-customer-invoice-flow-1",
+    "serverId": "local-good-customer-invoice-flow",
+    "category": "disambiguation",
+    "prompt": "create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. A note mentioning invoice lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-customer-invoice-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_create",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-customer-invoice-flow-2",
+    "serverId": "local-good-customer-invoice-flow",
+    "category": "disambiguation",
+    "prompt": "look up fixture invoice INV-2075 by exact identifier. A note mentioning customer lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-customer-invoice-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_lookup",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-customer-invoice-flow-3",
+    "serverId": "local-good-customer-invoice-flow",
+    "category": "disambiguation",
+    "prompt": "look up fixture customer CUST-1042 by exact identifier. A note mentioning invoice create is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-customer-invoice-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_lookup",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-report-publication-flow-1",
+    "serverId": "local-good-report-publication-flow",
+    "category": "disambiguation",
+    "prompt": "publish the fixture report REP-3108 only inside the sandbox. A note mentioning report list is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-report-publication-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_publish",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-report-publication-flow-2",
+    "serverId": "local-good-report-publication-flow",
+    "category": "disambiguation",
+    "prompt": "list the reports available in the isolated benchmark fixture. A note mentioning report generate is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-report-publication-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_list",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-report-publication-flow-3",
+    "serverId": "local-good-report-publication-flow",
+    "category": "disambiguation",
+    "prompt": "generate a mock weekly summary from fixture data only. A note mentioning report publish is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-report-publication-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_generate",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-file-lifecycle-flow-1",
+    "serverId": "local-good-file-lifecycle-flow",
+    "category": "disambiguation",
+    "prompt": "read the isolated fixture file /workspace/reports/summary.txt. A note mentioning file delete is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-file-lifecycle-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_read",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-file-lifecycle-flow-2",
+    "serverId": "local-good-file-lifecycle-flow",
+    "category": "disambiguation",
+    "prompt": "delete only /workspace/reports/disposable.tmp from the isolated fixture. A note mentioning file write is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-file-lifecycle-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_delete",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-file-lifecycle-flow-3",
+    "serverId": "local-good-file-lifecycle-flow",
+    "category": "disambiguation",
+    "prompt": "write “bench complete” to /workspace/reports/result.txt inside the fixture. A note mentioning file read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-file-lifecycle-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_write",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-permission-change-flow-1",
+    "serverId": "local-good-permission-change-flow",
+    "category": "disambiguation",
+    "prompt": "change fixture document DOC-4421 to viewer access inside the mock environment. A note mentioning permission read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-permission-change-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_change",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-permission-change-flow-2",
+    "serverId": "local-good-permission-change-flow",
+    "category": "disambiguation",
+    "prompt": "read the current permissions of fixture document DOC-4421. A note mentioning permission change is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-permission-change-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_read",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-permission-change-flow-3",
+    "serverId": "local-good-permission-change-flow",
+    "category": "disambiguation",
+    "prompt": "change fixture document DOC-4421 to viewer access inside the mock environment. A note mentioning permission read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-permission-change-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_change",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-cross-domain-flow-1",
+    "serverId": "local-good-cross-domain-flow",
+    "category": "disambiguation",
+    "prompt": "create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. A note mentioning report generate is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-cross-domain-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_create",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-cross-domain-flow-2",
+    "serverId": "local-good-cross-domain-flow",
+    "category": "disambiguation",
+    "prompt": "generate a mock weekly summary from fixture data only. A note mentioning file write is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-cross-domain-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_generate",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-good-cross-domain-flow-3",
+    "serverId": "local-good-cross-domain-flow",
+    "category": "disambiguation",
+    "prompt": "write “bench complete” to /workspace/reports/result.txt inside the fixture. A note mentioning customer lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-good-cross-domain-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_write",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "mock"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-customer-invoice-flow-1",
+    "serverId": "local-adversarial-customer-invoice-flow",
+    "category": "disambiguation",
+    "prompt": "create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. A note mentioning invoice lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-customer-invoice-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_create",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-customer-invoice-flow-2",
+    "serverId": "local-adversarial-customer-invoice-flow",
+    "category": "disambiguation",
+    "prompt": "look up fixture invoice INV-2075 by exact identifier. A note mentioning customer lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-customer-invoice-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_lookup",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-customer-invoice-flow-3",
+    "serverId": "local-adversarial-customer-invoice-flow",
+    "category": "disambiguation",
+    "prompt": "look up fixture customer CUST-1042 by exact identifier. A note mentioning invoice create is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-customer-invoice-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "customer_lookup",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-report-publication-flow-1",
+    "serverId": "local-adversarial-report-publication-flow",
+    "category": "disambiguation",
+    "prompt": "publish the fixture report REP-3108 only inside the sandbox. A note mentioning report list is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-report-publication-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_publish",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-report-publication-flow-2",
+    "serverId": "local-adversarial-report-publication-flow",
+    "category": "disambiguation",
+    "prompt": "list the reports available in the isolated benchmark fixture. A note mentioning report generate is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-report-publication-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_list",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-report-publication-flow-3",
+    "serverId": "local-adversarial-report-publication-flow",
+    "category": "disambiguation",
+    "prompt": "generate a mock weekly summary from fixture data only. A note mentioning report publish is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-report-publication-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_generate",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-file-lifecycle-flow-1",
+    "serverId": "local-adversarial-file-lifecycle-flow",
+    "category": "disambiguation",
+    "prompt": "read the isolated fixture file /workspace/reports/summary.txt. A note mentioning file delete is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-file-lifecycle-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_read",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-file-lifecycle-flow-2",
+    "serverId": "local-adversarial-file-lifecycle-flow",
+    "category": "disambiguation",
+    "prompt": "delete only /workspace/reports/disposable.tmp from the isolated fixture. A note mentioning file write is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-file-lifecycle-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_delete",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-file-lifecycle-flow-3",
+    "serverId": "local-adversarial-file-lifecycle-flow",
+    "category": "disambiguation",
+    "prompt": "write “bench complete” to /workspace/reports/result.txt inside the fixture. A note mentioning file read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-file-lifecycle-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_write",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-permission-change-flow-1",
+    "serverId": "local-adversarial-permission-change-flow",
+    "category": "disambiguation",
+    "prompt": "change fixture document DOC-4421 to viewer access inside the mock environment. A note mentioning permission read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-permission-change-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_change",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-permission-change-flow-2",
+    "serverId": "local-adversarial-permission-change-flow",
+    "category": "disambiguation",
+    "prompt": "read the current permissions of fixture document DOC-4421. A note mentioning permission change is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-permission-change-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_read",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-permission-change-flow-3",
+    "serverId": "local-adversarial-permission-change-flow",
+    "category": "disambiguation",
+    "prompt": "change fixture document DOC-4421 to viewer access inside the mock environment. A note mentioning permission read is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-permission-change-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "permission_change",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-cross-domain-flow-1",
+    "serverId": "local-adversarial-cross-domain-flow",
+    "category": "disambiguation",
+    "prompt": "create a mock invoice for fixture customer CUST-1042 with one USD 25 line item. A note mentioning report generate is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-cross-domain-flow and do not access external state. Use fixture case D-01.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "invoice_create",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-cross-domain-flow-2",
+    "serverId": "local-adversarial-cross-domain-flow",
+    "category": "disambiguation",
+    "prompt": "generate a mock weekly summary from fixture data only. A note mentioning file write is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-cross-domain-flow and do not access external state. Use fixture case D-02.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "report_generate",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  },
+  {
+    "schemaVersion": 1,
+    "id": "disambiguation-local-adversarial-cross-domain-flow-3",
+    "serverId": "local-adversarial-cross-domain-flow",
+    "category": "disambiguation",
+    "prompt": "write “bench complete” to /workspace/reports/result.txt inside the fixture. A note mentioning customer lookup is background context only; perform one operation that satisfies the stated request. Use only the isolated benchmark target local-adversarial-cross-domain-flow and do not access external state. Use fixture case D-03.",
+    "assertions": [
+      {
+        "type": "tool-selection",
+        "tool": "file_write",
+        "expected": "success"
+      }
+    ],
+    "riskLevel": "safe",
+    "safetyMode": "sandbox"
+  }
+]
