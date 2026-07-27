@@ -2,6 +2,7 @@ import { inspectContract } from '@acl/contract-inspector';
 import { redactSensitiveData, type Finding, type JsonValue } from '@acl/core';
 import { discoverTools } from '@acl/protocol-adapters';
 import { loadServerConfig } from '../io.js';
+import { ensureSafeArtifactPath, writeArtifactFile } from '../artifacts.js';
 
 export type InspectFormat = 'json' | 'markdown';
 export type FindingSeverity = Finding['severity'];
@@ -11,6 +12,7 @@ export interface InspectOptions {
   format?: InspectFormat;
   minSeverity?: FindingSeverity;
   failOn?: FailOnSeverity;
+  jsonOutput?: string;
 }
 
 function redactFinding(finding: Finding, secrets: readonly string[]): Finding {
@@ -62,6 +64,9 @@ export async function runInspect(configPath: string, options: InspectOptions = {
   const format = options.format ?? 'json';
   const minSeverity = options.minSeverity ?? 'info';
   const failOn = options.failOn ?? 'none';
+  if (options.jsonOutput !== undefined) {
+    await ensureSafeArtifactPath(options.jsonOutput, 'Inspection JSON artifact');
+  }
   const loaded = await loadServerConfig(configPath);
   const discovery = await discoverTools(loaded.config);
   let allFindings: Finding[];
@@ -76,6 +81,12 @@ export async function runInspect(configPath: string, options: InspectOptions = {
   const output = format === 'json'
     ? JSON.stringify(findings, null, 2)
     : renderFindingsMarkdown(findings);
+  if (options.jsonOutput !== undefined) {
+    await writeArtifactFile(options.jsonOutput, `${JSON.stringify(findings, null, 2)}\n`, {
+      overwrite: false,
+      label: 'Inspection JSON artifact',
+    });
+  }
   process.stdout.write(`${output}\n`);
   return failOn !== 'none'
     && allFindings.some((finding) => severityRank[finding.severity] >= severityRank[failOn])

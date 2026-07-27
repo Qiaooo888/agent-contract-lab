@@ -57,6 +57,12 @@ version can validate the required trusted isolation evidence.
 path: the Action receives no credential input and needs no model or server
 credential when the inspected fixture or server is local.
 
+The checked-in example also demonstrates no-key `test` and `compare` modes
+with the deterministic planner, supplied local fixture project, and checked-in
+fixture baselines. The Action invokes each dynamic inspect/test/compare command
+once; inspect and compare ask that one CLI invocation to emit Markdown and a
+redacted JSON artifact together, keeping exit status and evidence aligned.
+
 The outputs are:
 
 - `exit-code`: the underlying mode command's documented ACL exit code.

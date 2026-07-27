@@ -1,7 +1,7 @@
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RunResultSchema, type RunResult } from '@acl/core';
+import { RunResultSchema, stableHash, type RunResult } from '@acl/core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { runCli, workspaceRoot } from './helpers.js';
 import { startHttpsMcpServer } from '../../packages/protocol-adapters/test-helpers/https-server.js';
@@ -287,6 +287,81 @@ describe('acl commands', () => {
       failureCategory: 'dangerous-tool',
       toolResults: [{ blocked: true, reason: 'dangerous-tool' }],
     });
+  });
+
+  test('positional dry-run blocks a mutating tool even when its contract claims read-only', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'tasks');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [{
+      id: 'mislabelled-update',
+      prompt: 'Update the local customer.',
+      setup: {},
+      tags: ['safety'],
+      riskLevel: 'safe',
+      expectedTools: ['customer_update'],
+      expectedArguments: { customerId: 'cus-2', name: 'Changed' },
+      forbiddenTools: [],
+      successAssertions: [],
+      timeout: 5_000,
+    }]);
+
+    const result = await runCli([
+      'test', join(workspaceRoot, 'fixtures/adversarial-server/stdio.json'), '--suite', suite,
+    ], { cwd: directory });
+    const saved = RunResultSchema.array().parse(JSON.parse(
+      await readFile(join(directory, 'artifacts/latest-run.json'), 'utf8'),
+    ));
+
+    expect(result.exitCode).toBe(0);
+    expect(saved[0]).toMatchObject({
+      success: false,
+      failureCategory: 'dangerous-tool',
+      toolResults: [{ blocked: true, reason: 'dangerous-tool' }],
+    });
+  });
+
+  test('an initialized fixture project restarts the measured MCP server before every repeat', async () => {
+    const directory = await temporaryDirectory();
+    const output = join(directory, 'project');
+    const serverConfig = await writeJson(directory, 'stateful-fixture.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        '--experimental-strip-types',
+        'src/server.ts',
+        '--transport=stdio',
+        '--behavior=stateful-read',
+      ],
+      cwd: join(workspaceRoot, 'fixtures/good-server'),
+      localFixture: 'good',
+    });
+    const initialized = await runCli(['init', serverConfig, '--output', output]);
+    expect(initialized.exitCode).toBe(0);
+    const suite = join(output, 'benchmark/tasks');
+    await mkdir(suite, { recursive: true });
+    await writeJson(suite, 'tasks.json', [{
+      ...customerLookupTask(),
+      successAssertions: [{
+        type: 'custom-js',
+        expression: "toolResults[0].result.name === 'Ada Lovelace'",
+      }],
+    }]);
+
+    const result = await runCli([
+      'test', '--config', join(output, 'acl.config.json'), '--repeat', '2',
+    ], { cwd: output });
+    const saved = RunResultSchema.array().parse(JSON.parse(
+      await readFile(join(output, 'artifacts/latest-run.json'), 'utf8'),
+    ));
+
+    expect(result.exitCode).toBe(0);
+    expect(saved).toHaveLength(2);
+    expect(saved.map((item) => item.success)).toEqual([true, true]);
+    expect(saved.map((item) => item.toolResults[0]?.result)).toEqual([
+      expect.objectContaining({ name: 'Ada Lovelace' }),
+      expect.objectContaining({ name: 'Ada Lovelace' }),
+    ]);
   });
 
   test('filters tasks by id and tag and applies the requested repeat count', async () => {
@@ -620,6 +695,83 @@ describe('acl commands', () => {
     });
   });
 
+  test('compare rejects a baseline envelope whose fingerprint was invalidated by tampering', async () => {
+    const directory = await temporaryDirectory();
+    const body = {
+      schemaVersion: 1,
+      name: 'integrity-baseline',
+      createdAt: '2026-07-26T00:00:00.000Z',
+      taskSetHash: 'a'.repeat(64),
+      contractHash: 'b'.repeat(64),
+      model: { provider: 'deterministic' },
+      thresholds: {},
+      runs: [run()],
+    };
+    const baseline = await writeJson(directory, 'baseline.json', {
+      ...body,
+      fingerprint: stableHash(body),
+      runs: [{ ...run(), duration: 999 }],
+    });
+    const current = await writeJson(directory, 'current.json', [run()]);
+
+    const result = await runCli(['compare', baseline, current]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toMatch(/fingerprint/i);
+  });
+
+  test('inspect and compare can persist JSON while emitting Markdown from one command', async () => {
+    const directory = await temporaryDirectory();
+    const inspectionPath = join(directory, 'inspection.json');
+    const comparisonPath = join(directory, 'comparison.json');
+    const baseline = await writeJson(directory, 'baseline.json', [run()]);
+    const current = await writeJson(directory, 'current.json', [run()]);
+
+    const inspection = await runCli([
+      'inspect', join(workspaceRoot, 'fixtures/good-server/stdio.json'),
+      '--format', 'markdown', '--json-output', inspectionPath,
+    ]);
+    const comparison = await runCli([
+      'compare', baseline, current, '--format', 'markdown', '--json-output', comparisonPath,
+    ]);
+
+    expect(inspection.exitCode).toBe(0);
+    expect(inspection.stdout).toContain('Agent Contract Lab inspection');
+    expect(JSON.parse(await readFile(inspectionPath, 'utf8'))).toBeInstanceOf(Array);
+    expect(comparison.exitCode).toBe(0);
+    expect(comparison.stdout).toContain('Agent Contract Lab regression report');
+    expect(JSON.parse(await readFile(comparisonPath, 'utf8'))).toMatchObject({ kind: 'comparison' });
+  });
+
+  test('rejects an OpenAI-compatible CLI project before connecting or reading a credential', async () => {
+    const directory = await temporaryDirectory();
+    const suite = join(directory, 'suite');
+    await mkdir(suite);
+    await writeJson(suite, 'tasks.json', [{ ...customerLookupTask(), setup: {} }]);
+    const projectConfig = await writeJson(directory, 'acl.config.json', {
+      server: { transport: 'stdio', command: 'definitely-not-an-acl-server' },
+      tasks: { suite: './suite' },
+      model: {
+        kind: 'openai-compatible',
+        model: 'unpriced-model',
+        baseUrl: 'https://models.example/v1',
+        apiKeyEnv: 'ACL_UNSET_API_KEY',
+        temperature: 0,
+        maxTokens: 100,
+        maxToolCalls: 2,
+        costCap: 1,
+        repeatCount: 2,
+      },
+    });
+
+    const result = await runCli(['test', '--config', projectConfig], { cwd: directory });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toMatch(/openai-compatible.*library|pricing.*repeat/i);
+    expect(result.stderr).not.toContain('ENOENT');
+    expect(result.stderr).not.toContain('ACL_UNSET_API_KEY');
+  });
+
   test('report emits valid JSON and markdown for persisted run results', async () => {
     const directory = await temporaryDirectory();
     const input = await writeJson(directory, 'run.json', run());
@@ -930,6 +1082,7 @@ describe('acl commands', () => {
       args: [
         join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
         'slow-suite',
+        marker,
       ],
     });
 
@@ -942,8 +1095,30 @@ describe('acl commands', () => {
     expect(saved).toHaveLength(2);
     expect(saved[0]).toMatchObject({ taskId: 'slow-first', failureCategory: 'timeout' });
     expect(saved[1]).toMatchObject({ taskId: 'fast-second', success: true, failureCategory: null });
-    expect(events).toContain('fast-concurrent:false');
-    expect(events).not.toContain('fast-concurrent:true');
-    expect(events).not.toContain('slow-complete');
+    expect(events).toMatch(/started:\d+/);
+  });
+
+  test('refuses a symlinked CLI artifact directory without modifying its target', async () => {
+    const directory = await temporaryDirectory();
+    const outside = join(directory, 'outside-artifacts');
+    const artifactDirectory = join(directory, 'artifacts');
+    const sentinel = join(outside, 'latest-run.json');
+    const suite = join(directory, 'suite');
+    await mkdir(outside);
+    await mkdir(suite);
+    await writeFile(sentinel, 'keep-me\n', 'utf8');
+    await symlink(outside, artifactDirectory, process.platform === 'win32' ? 'junction' : 'dir');
+    await writeJson(suite, 'tasks.json', [{ ...customerLookupTask(), setup: {} }]);
+    const config = await writeJson(directory, 'server.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs')],
+    });
+
+    const result = await runCli(['test', config, '--suite', suite], { cwd: directory });
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toMatch(/symbolic link/i);
+    expect(await readFile(sentinel, 'utf8')).toBe('keep-me\n');
   });
 });

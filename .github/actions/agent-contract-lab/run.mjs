@@ -210,19 +210,19 @@ async function main() {
   let cliExit = 2;
 
   if (mode === 'inspect') {
-    const json = await runCli(cliPath, [
-      'inspect', configPath, '--format', 'json', '--fail-on', failOn,
+    artifactPath = join(outputDirectory, 'inspection.json');
+    const inspection = await runCli(cliPath, [
+      'inspect', configPath, '--format', 'markdown', '--fail-on', failOn,
+      '--json-output', artifactPath,
     ], executionDirectory);
-    cliExit = json.exitCode;
-    if (json.stdout.trim().length > 0) {
-      validateJson(json.stdout, 'inspect');
-      artifactPath = join(outputDirectory, 'inspection.json');
-      await writeExclusive(artifactPath, json.stdout);
+    cliExit = inspection.exitCode;
+    reportSource = inspection.stdout;
+    try {
+      validateJson(await readFile(artifactPath, 'utf8'), 'inspect');
+    } catch (error) {
+      if (error?.code === 'ENOENT') artifactPath = '';
+      else throw error;
     }
-    const markdown = await runCli(cliPath, [
-      'inspect', configPath, '--format', 'markdown', '--fail-on', 'none',
-    ], executionDirectory);
-    reportSource = markdown.stdout;
   } else if (mode === 'test') {
     const args = ['test', '--config', configPath, '--automation'];
     args.push('--suite', suitePath);
@@ -252,22 +252,22 @@ async function main() {
       }
     }
   } else {
-    const json = await runCli(cliPath, ['compare', baselinePath, currentPath], executionDirectory);
-    cliExit = json.exitCode;
-    if (json.stdout.trim().length > 0) {
-      validateJson(json.stdout, 'compare');
-      artifactPath = join(outputDirectory, 'comparison.json');
-      await writeExclusive(artifactPath, json.stdout);
+    artifactPath = join(outputDirectory, 'comparison.json');
+    const comparison = await runCli(cliPath, [
+      'compare', baselinePath, currentPath, '--format', 'markdown',
+      '--json-output', artifactPath,
+    ], executionDirectory);
+    cliExit = comparison.exitCode;
+    reportSource = comparison.stdout;
+    try {
+      validateJson(await readFile(artifactPath, 'utf8'), 'compare');
+    } catch (error) {
+      if (error?.code === 'ENOENT') artifactPath = '';
+      else throw error;
     }
-    const markdown = await runCli(
-      cliPath,
-      ['compare', baselinePath, currentPath, '--format', 'markdown'],
-      executionDirectory,
-    );
-    if (!markdown.stdout.includes('Agent Contract Lab regression report')) {
+    if (reportSource.length > 0 && !reportSource.includes('Agent Contract Lab regression report')) {
       throw new ActionError('comparison Markdown summary is unsupported by the checked-out CLI', 3);
     }
-    reportSource = markdown.stdout;
   }
 
   if (reportSource.trim().length === 0) {

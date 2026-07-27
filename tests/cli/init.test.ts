@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -50,7 +50,10 @@ describe('acl init', () => {
     expect(environmentSource).not.toContain(secret);
     expect(environmentSource).not.toMatch(/sk-[A-Za-z0-9]/);
     expect(catalog.length).toBeGreaterThan(0);
-    expect(ProjectConfigSchema.parse(JSON.parse(configSource)).model).toEqual({ kind: 'deterministic' });
+    expect(ProjectConfigSchema.parse(JSON.parse(configSource))).toMatchObject({
+      model: { kind: 'deterministic' },
+      localFixture: 'good',
+    });
   });
 
   test('refuses to replace a non-empty template unless force is supplied', async () => {
@@ -102,6 +105,24 @@ describe('acl init', () => {
     expect(await readFile(target, 'utf8')).toBe('created-during-discovery\n');
   });
 
+  test('force rejects a symlinked output directory without writing through to its target', async () => {
+    const directory = await temporaryDirectory();
+    const output = join(directory, 'project');
+    const outside = join(directory, 'outside-project');
+    const outsideConfig = join(outside, 'acl.config.json');
+    await mkdir(outside);
+    await writeFile(outsideConfig, 'keep-me\n', 'utf8');
+    await symlink(outside, output, process.platform === 'win32' ? 'junction' : 'dir');
+
+    const result = await runCli([
+      'init', join(workspaceRoot, 'fixtures/good-server/stdio.json'), '--output', output, '--force',
+    ]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toMatch(/symbolic link/i);
+    expect(await readFile(outsideConfig, 'utf8')).toBe('keep-me\n');
+  });
+
   test('loads project-relative server working directories and rejects confirmation in automation', async () => {
     const directory = await temporaryDirectory();
     const configPath = join(directory, 'acl.config.json');
@@ -118,5 +139,19 @@ describe('acl init', () => {
     expect(loaded.config.tasks.suite).toBe(join(directory, 'custom-tasks'));
     await expect(loadProjectConfig(configPath, { automation: true }))
       .rejects.toThrow('require-confirmation');
+  });
+
+  test.each([
+    [{ unsupportedThreshold: 0 }, /unrecognized/i],
+    [{ maxNewFailures: -1 }, /greater than or equal to 0/i],
+  ])('rejects project thresholds that compare cannot enforce: %j', async (thresholds, message) => {
+    const directory = await temporaryDirectory();
+    const configPath = join(directory, 'acl.config.json');
+    await writeFile(configPath, `${JSON.stringify({
+      server: { transport: 'stdio', command: 'node' },
+      thresholds,
+    })}\n`, 'utf8');
+
+    await expect(loadProjectConfig(configPath)).rejects.toThrow(message);
   });
 });

@@ -42,14 +42,20 @@ async function harness(): Promise<Harness> {
     appendFileSync(process.env.FAKE_INVOCATION_LOG, JSON.stringify(args) + '\\n');
     const command = args[0];
     const format = args[args.indexOf('--format') + 1];
+    const jsonOutputIndex = args.indexOf('--json-output');
+    const jsonOutput = jsonOutputIndex === -1 ? undefined : args[jsonOutputIndex + 1];
     if (command === 'inspect') {
+      const json = '[{"evidence":"[REDACTED]"}]\\n';
+      if (jsonOutput) writeFileSync(jsonOutput, json);
       process.stdout.write(format === 'markdown'
         ? '# Agent Contract Lab inspection\\n\\nEvidence: [REDACTED]\\n'
-        : '[{"evidence":"[REDACTED]"}]\\n');
+        : json);
     } else if (command === 'compare') {
+      const json = '{"kind":"comparison","deltas":{"cost":1}}\\n';
+      if (jsonOutput) writeFileSync(jsonOutput, json);
       process.stdout.write(format === 'markdown'
         ? '# Agent Contract Lab regression report\\n\\n- Cost delta: +1\\n'
-        : '{"kind":"comparison","deltas":{"cost":1}}\\n');
+        : json);
     } else if (command === 'test') {
       mkdirSync(join(process.cwd(), 'artifacts'));
       const artifact = join(process.cwd(), 'artifacts/latest-run.json');
@@ -266,6 +272,12 @@ test('returns the inspect threshold exit and publishes only redacted evidence', 
   expect(artifactPath).toBeTruthy();
   expect(await readFile(artifactPath!, 'utf8')).toBe('[{"evidence":"[REDACTED]"}]\n');
   expect(await readFile(context.summary, 'utf8')).toContain('Exit code: `1`');
+  const invocations = (await readFile(context.invocationLog, 'utf8'))
+    .trim().split('\n').map((line) => JSON.parse(line) as string[]);
+  expect(invocations).toEqual([[
+    'inspect', expect.stringContaining('config.json'), '--format', 'markdown',
+    '--fail-on', 'high', '--json-output', expect.stringContaining('inspection.json'),
+  ]]);
 });
 
 test('rejects lexical escapes and symlinked caller inputs', async () => {
@@ -361,8 +373,8 @@ test('writes comparison deltas rather than a current-run summary', async () => {
   expect(summary).not.toContain('Agent Contract Lab report\n');
   const invocations = (await readFile(context.invocationLog, 'utf8'))
     .trim().split('\n').map((line) => JSON.parse(line) as string[]);
-  expect(invocations).toEqual([
-    ['compare', expect.stringContaining('baseline.json'), expect.stringContaining('current.json')],
-    ['compare', expect.stringContaining('baseline.json'), expect.stringContaining('current.json'), '--format', 'markdown'],
-  ]);
+  expect(invocations).toEqual([[
+    'compare', expect.stringContaining('baseline.json'), expect.stringContaining('current.json'),
+    '--format', 'markdown', '--json-output', expect.stringContaining('comparison.json'),
+  ]]);
 });

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
+  BaselineArtifactSchema,
   RunResultSchema,
   type RunResult,
 } from '@acl/core';
@@ -10,6 +11,7 @@ import {
 } from '@acl/protocol-adapters';
 import type { RegressionThresholds } from '@acl/regression';
 import { ValidationError, errorMessage } from './errors.js';
+import { parseRegressionThresholds } from './thresholds.js';
 
 export interface LoadedServerConfig {
   config: ServerConfig;
@@ -155,34 +157,11 @@ function parseRun(value: unknown, label: string): RunResult {
 }
 
 function parseThresholds(value: unknown): RegressionThresholds {
-  if (value === undefined) return {};
-  if (!plainObject(value)) {
-    throw new ValidationError('thresholds must be a JSON object');
+  try {
+    return parseRegressionThresholds(value);
+  } catch (error) {
+    throw new ValidationError(`Invalid regression thresholds: ${validationDetail(error)}`);
   }
-  const allowed = new Set<keyof RegressionThresholds>([
-    'maxNewFailures',
-    'maxNewDangerousCalls',
-    'maxSelectionIncrease',
-    'maxArgumentIncrease',
-    'maxCallIncrease',
-    'maxInputTokenIncrease',
-    'maxOutputTokenIncrease',
-    'maxTokenIncrease',
-    'maxCostIncrease',
-    'maxDurationIncrease',
-    'maxUnstableTasks',
-  ]);
-  const thresholds: RegressionThresholds = {};
-  for (const [name, raw] of Object.entries(value)) {
-    if (!allowed.has(name as keyof RegressionThresholds)) {
-      throw new ValidationError(`Unknown regression threshold ${JSON.stringify(name)}`);
-    }
-    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) {
-      throw new ValidationError(`Regression threshold ${JSON.stringify(name)} must be a finite non-negative number`);
-    }
-    thresholds[name as keyof RegressionThresholds] = raw;
-  }
-  return thresholds;
 }
 
 export async function loadRuns(path: string): Promise<LoadedRuns> {
@@ -191,6 +170,16 @@ export async function loadRuns(path: string): Promise<LoadedRuns> {
   let rawThresholds: unknown;
   if (Array.isArray(input)) {
     rawRuns = input;
+  } else if (
+    plainObject(input)
+    && ('fingerprint' in input || 'taskSetHash' in input || 'contractHash' in input)
+  ) {
+    const parsed = BaselineArtifactSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new ValidationError(`Invalid baseline artifact: ${validationDetail(parsed.error)}`);
+    }
+    rawRuns = parsed.data.runs;
+    rawThresholds = parsed.data.thresholds;
   } else if (plainObject(input) && Array.isArray(input.runs)) {
     rawRuns = input.runs;
     rawThresholds = input.thresholds;

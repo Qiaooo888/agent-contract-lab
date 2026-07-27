@@ -46,13 +46,15 @@
 - **Reason:** This keeps the PoC inspectable and prevents the tool from
   inventing organization-specific pass/fail policy.
 
-## D-006: Source execution, no distribution bundle
+## D-006: Phase 1 source execution (superseded packaging boundary)
 
-- **Decision:** Execute the CLI's TypeScript source with `tsx`; use TypeScript
-  project builds with `noEmit` as the build gate.
-- **Reason:** A publish/install packaging contract is outside this local PoC.
-  The limitation is explicit so a successful `pnpm build` is not mistaken for
-  a distributable artifact.
+- **Phase 1 decision:** Execute the CLI's TypeScript source with `tsx`; use
+  TypeScript project builds with `noEmit` as the build gate. A publish/install
+  packaging contract was outside the frozen local PoC.
+- **Superseded by Phase 2:** `pnpm build` remains the no-emit typecheck gate,
+  while `pnpm build:cli` now emits the source-installable private CLI and its
+  `acl` bin. This does not authorize registry publication or claim a published
+  package.
 
 ## D-007: Trusted control data and sanitized evidence are separate
 

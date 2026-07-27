@@ -55,16 +55,19 @@ const run = {
   startedAt: '2026-07-26T00:00:00.000Z',
 };
 
-const validBaseline = {
+const validBaselineBody = {
   schemaVersion: 1 as const,
   name: 'fixture-baseline',
   createdAt: '2026-07-26T00:00:00.000Z',
-  fingerprint: 'a'.repeat(64),
   taskSetHash: 'b'.repeat(64),
   contractHash: 'c'.repeat(64),
   model: { provider: 'deterministic' },
   thresholds: { maxNewFailures: 0 },
   runs: [run],
+};
+const validBaseline = {
+  ...validBaselineBody,
+  fingerprint: stableHash(validBaselineBody),
 };
 
 test('hashes equivalent JSON with a stable key order', () => {
@@ -97,6 +100,13 @@ test('rejects direct baseline parsing with unredacted threshold metadata or run 
   ]) {
     expect(BaselineArtifactSchema.safeParse({ ...validBaseline, runs: [contaminatedRun] }).success).toBe(false);
   }
+});
+
+test('rejects a baseline envelope whose fingerprint no longer matches its contents', () => {
+  expect(() => BaselineArtifactSchema.parse({
+    ...validBaseline,
+    runs: [{ ...run, duration: run.duration + 1 }],
+  })).toThrow(/fingerprint/i);
 });
 
 test('creates a detached baseline fingerprint from validated task and tool sources', () => {

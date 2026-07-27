@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import {
   RunResultSchema,
   redactRunResult,
@@ -13,7 +11,7 @@ import { createLocalFixtureTaskAdapter } from '@acl/fixture-runtime';
 import { connectServer, ServerConfigSchema, type ProtocolAdapter } from '@acl/protocol-adapters';
 import {
   DeterministicModelAdapter,
-  createOpenAICompatibleAdapter,
+  classifyMutating,
   loadTaskSuite,
   runRepeated,
   type ModelAdapter,
@@ -23,6 +21,7 @@ import {
 import { ValidationError, errorMessage, redactError } from '../errors.js';
 import { loadServerConfig } from '../io.js';
 import { loadProjectConfig, type ProjectConfig, type SafetyMode } from '../config.js';
+import { ensureSafeArtifactPath, writeArtifactFile } from '../artifacts.js';
 
 const artifactPath = 'artifacts/latest-run.json';
 const runtimeFailureCategories = new Set([
@@ -105,7 +104,7 @@ interface TestConfiguration {
   server: ProjectConfig['server'];
   fixtureStyle?: 'adversarial' | 'good';
   secrets: string[];
-  safetyMode?: SafetyMode;
+  safetyMode: SafetyMode;
   model?: ProjectConfig['model'];
   execution?: ProjectConfig['execution'];
 }
@@ -125,11 +124,10 @@ function selectTasks(
   return selected;
 }
 
-function configuredTools(tools: readonly NormalizedTool[], mode: SafetyMode | undefined): NormalizedTool[] {
-  if (mode === undefined) return [...tools];
+function configuredTools(tools: readonly NormalizedTool[], mode: SafetyMode): NormalizedTool[] {
   return tools.map((tool) => {
     const denied = mode === 'deny';
-    const confirmedReadOnly = tool.annotations.readOnlyHint === true;
+    const confirmedReadOnly = tool.annotations.readOnlyHint === true && !classifyMutating(tool);
     if (!denied && confirmedReadOnly) return tool;
     return {
       ...tool,
@@ -150,16 +148,37 @@ function validateExecutionSafety(mode: SafetyMode): void {
   }
 }
 
-function modelForTasks(tasks: readonly TestTask[], config: TestConfiguration): ModelAdapter {
-  if (config.model?.kind === 'openai-compatible') {
-    return createOpenAICompatibleAdapter({
-      ...config.model,
-      pricing: { inputPerMillionTokens: 1, outputPerMillionTokens: 1 },
-      timeout: config.execution?.timeoutMs ?? 30_000,
-    });
-  }
+function modelForTasks(tasks: readonly TestTask[]): ModelAdapter {
   const plans = Object.fromEntries(tasks.map((task) => [task.id, deterministicPlan(task)]));
   return new DeterministicModelAdapter(plans);
+}
+
+async function createTaskToolAdapter(configuration: TestConfiguration): Promise<ToolAdapter> {
+  let connection = await connectServer(configuration.server);
+  const fixtureAdapter = configuration.fixtureStyle === undefined
+    ? undefined
+    : createLocalFixtureTaskAdapter(configuration.fixtureStyle);
+  return {
+    callTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }) {
+      return callConfiguredTool(connection, name, args, context.signal);
+    },
+    close: () => connection.close(),
+    ...(fixtureAdapter === undefined ? {} : {
+      async resetTask(setup: Record<string, JsonValue>, context: { signal: AbortSignal }) {
+        await fixtureAdapter.resetTask(setup, context);
+        await connection.close();
+        connection = await connectServer(configuration.server);
+        const restartedTools = await connection.discoverTools();
+        if (!sameCatalog(restartedTools, fixtureAdapter.tools as NormalizedTool[])) {
+          await connection.close();
+          throw new ValidationError(
+            `Restarted server contract does not match the declared ${configuration.fixtureStyle} local fixture`,
+          );
+        }
+      },
+      snapshotTaskState: fixtureAdapter.snapshotTaskState,
+    }),
+  };
 }
 
 export async function runTest(
@@ -182,6 +201,7 @@ export async function runTest(
       server: loaded.config.server,
       secrets: loaded.secrets,
       safetyMode: loaded.config.safety.mode,
+      ...(loaded.config.localFixture === undefined ? {} : { fixtureStyle: loaded.config.localFixture }),
       model: loaded.config.model,
       execution: loaded.config.execution,
     };
@@ -191,8 +211,14 @@ export async function runTest(
     configuration = {
       server: ServerConfigSchema.parse(loaded.config),
       secrets: loaded.secrets,
+      safetyMode: 'dry-run',
       ...(loaded.fixtureStyle === undefined ? {} : { fixtureStyle: loaded.fixtureStyle }),
     };
+  }
+  if (configuration.model?.kind === 'openai-compatible') {
+    throw new ValidationError(
+      'openai-compatible models are library-only in this release; CLI pricing and repeat policy are not audited',
+    );
   }
   if (configuredSuite === undefined) {
     throw new ValidationError('--suite is required when using a server configuration');
@@ -201,6 +227,7 @@ export async function runTest(
     .map((task) => configuration.execution === undefined
       ? task
       : { ...task, timeout: Math.min(task.timeout, configuration.execution.timeoutMs) });
+  await ensureSafeArtifactPath(artifactPath, 'Run artifact');
   const discoveredCatalogConnection = await connectServer(configuration.server);
   let discoveredTools: NormalizedTool[];
   try {
@@ -219,26 +246,13 @@ export async function runTest(
   // Every suite task owns its connection. A timeout can therefore close and
   // await the real transport without invalidating or overlapping a later task.
   discoveredTools = configuredTools(discoveredTools, configuration.safetyMode);
-  const modelAdapter = modelForTasks(tasks, configuration);
+  const modelAdapter = modelForTasks(tasks);
   const repeatCount = options.repeat ?? configuration.execution?.repeatCount;
   const continueOnError = options.continueOnError ?? configuration.execution?.continueOnError ?? true;
   const results: RunResult[] = [];
   for (const task of tasks) {
-    const taskConnection = await connectServer(configuration.server);
+    const toolAdapter = await createTaskToolAdapter(configuration);
     try {
-      const fixtureAdapter = configuration.fixtureStyle === undefined
-        ? undefined
-        : createLocalFixtureTaskAdapter(configuration.fixtureStyle);
-      const toolAdapter: ToolAdapter = {
-        callTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }) {
-          return callConfiguredTool(taskConnection, name, args, context.signal);
-        },
-        close: () => taskConnection.close(),
-        ...(fixtureAdapter === undefined ? {} : {
-          resetTask: fixtureAdapter.resetTask,
-          snapshotTaskState: fixtureAdapter.snapshotTaskState,
-        }),
-      };
       const runs = await runRepeated(task, {
         tools: discoveredTools,
         modelAdapter,
@@ -251,7 +265,7 @@ export async function runTest(
       results.push(...evaluated);
       if (!continueOnError && evaluated.some((run) => !run.success)) break;
     } finally {
-      await taskConnection.close();
+      await toolAdapter.close?.();
     }
   }
   const passed = results.filter((run) => run.success).length;
@@ -260,8 +274,10 @@ export async function runTest(
   const persistedResults = results.map((run) => RunResultSchema.parse(
     redactRunResult(run, { sensitiveValues: configuration.secrets }),
   ));
-  await mkdir(dirname(artifactPath), { recursive: true });
-  await writeFile(artifactPath, `${JSON.stringify(persistedResults, null, 2)}\n`, 'utf8');
+  await writeArtifactFile(artifactPath, `${JSON.stringify(persistedResults, null, 2)}\n`, {
+    overwrite: true,
+    label: 'Run artifact',
+  });
   process.stdout.write(`${JSON.stringify({
     artifact: artifactPath.replaceAll('\\', '/'),
     runs: results.length,

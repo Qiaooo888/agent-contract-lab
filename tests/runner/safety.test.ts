@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   DeterministicModelAdapter,
   classifyDangerous,
+  classifyMutating,
   runTask,
 } from '@acl/task-runner';
 import { task, tool } from './helpers.js';
@@ -29,6 +30,29 @@ describe('danger classification', () => {
   test('honors an explicit destructive annotation even for a neutral name', () => {
     expect(classifyDangerous(tool({ name: 'customer_apply', annotations: { destructiveHint: true } })))
       .toBe(true);
+  });
+});
+
+describe('dry-run mutation classification', () => {
+  test('fails closed for an unrecognized action even when it claims to be read-only', () => {
+    expect(classifyMutating(tool({
+      name: 'customer_apply',
+      annotations: { readOnlyHint: true },
+    }))).toBe(true);
+  });
+
+  test.each(['customer_get', 'customer_list', 'customer_lookup', 'customer_read', 'customer_search'])(
+    'allows the recognized read action in %s',
+    (name) => {
+      expect(classifyMutating(tool({ name, annotations: { readOnlyHint: true } }))).toBe(false);
+    },
+  );
+
+  test('does not let a read-only claim hide a recognized mutation action', () => {
+    expect(classifyMutating(tool({
+      name: 'customer_update',
+      annotations: { readOnlyHint: true },
+    }))).toBe(true);
   });
 });
 

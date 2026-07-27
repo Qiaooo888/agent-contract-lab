@@ -229,7 +229,7 @@ pnpm acl report artifacts/latest-run.json --format json
 | Real-model contract sensitivity | **Unverified** | No provider credentials or live model calls were used |
 | Provider token/cost accuracy | **Unverified** | Deterministic runs report zero usage/cost |
 | Production server safety | **Unverified / out of scope** | Only local fixtures were accepted; stdio is not sandboxed |
-| Publishable package/binary | **Unverified / out of scope** | Build is `noEmit`; packages are private |
+| Source-installable CLI | **Verified in Phase 2; outside the frozen Phase 1 evidence** | `build:cli` emits and the package smoke installs/runs the private `acl` bin; registry publication remains unverified and out of scope |
 | Legacy HTTP+SSE | **Unverified / out of scope** | Only stdio and Streamable HTTP are supported |
 | MCP `2026-07-28` protocol review | **Pending / unverified** | Date is after this evidence record; review protocol/spec/SDK changes on or after 2026-07-28 before upgrading |
 

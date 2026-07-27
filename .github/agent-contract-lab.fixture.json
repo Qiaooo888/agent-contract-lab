@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "server": {
+    "transport": "stdio",
+    "command": "node",
+    "args": [
+      "--experimental-strip-types",
+      "src/server.ts",
+      "--transport=stdio"
+    ],
+    "cwd": "../fixtures/good-server"
+  },
+  "localFixture": "good",
+  "safety": {
+    "mode": "dry-run"
+  },
+  "model": {
+    "kind": "deterministic"
+  },
+  "execution": {
+    "timeoutMs": 30000,
+    "repeatCount": 1,
+    "continueOnError": true
+  },
+  "tasks": {
+    "suite": "../benchmark/tasks"
+  },
+  "thresholds": {}
+}

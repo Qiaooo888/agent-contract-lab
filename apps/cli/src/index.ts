@@ -101,11 +101,13 @@ Local fixture examples:
     .option('--format <format>', 'output format: json or markdown', inspectFormat, 'json')
     .option('--min-severity <severity>', 'minimum emitted severity', findingSeverity, 'info')
     .option('--fail-on <severity>', 'exit one at severity: high, medium, low, info, or none', failOnSeverity, 'none')
+    .option('--json-output <path>', 'persist the same redacted findings as a JSON artifact')
     .addHelpText('after', `\n${examples.inspect}\n`)
     .action(async (configPath: string, options: {
       format: InspectFormat;
       minSeverity: FindingSeverity;
       failOn: FailOnSeverity;
+      jsonOutput?: string;
     }) => {
       setExitCode(await runInspect(configPath, options));
     });
@@ -156,9 +158,10 @@ Local fixture examples:
     .argument('<baseline>', 'baseline run JSON file')
     .argument('<current>', 'current run JSON file')
     .option('--format <format>', 'output format: json or markdown', reportFormat, 'json')
+    .option('--json-output <path>', 'persist the same comparison as a JSON artifact')
     .addHelpText('after', `\n${examples.compare}\n`)
-    .action(async (baseline: string, current: string, options: { format: CompareFormat }) => {
-      setExitCode(await runCompare(baseline, current, options.format));
+    .action(async (baseline: string, current: string, options: { format: CompareFormat; jsonOutput?: string }) => {
+      setExitCode(await runCompare(baseline, current, options.format, options.jsonOutput));
     });
 
   program.command('report')

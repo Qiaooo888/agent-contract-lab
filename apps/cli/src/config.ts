@@ -3,6 +3,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { ServerConfigSchema } from '@acl/protocol-adapters';
 import { z } from 'zod';
 import { ValidationError, errorMessage } from './errors.js';
+import { RegressionThresholdsSchema } from './thresholds.js';
 
 export const SafetyModeSchema = z.enum([
   'dry-run',
@@ -40,11 +41,20 @@ export const TasksConfigSchema = z.strictObject({
 export const ProjectConfigSchema = z.strictObject({
   schemaVersion: z.literal(1).default(1),
   server: ServerConfigSchema,
+  localFixture: z.enum(['adversarial', 'good']).optional(),
   safety: z.strictObject({ mode: SafetyModeSchema.default('dry-run') }).default({ mode: 'dry-run' }),
   model: ModelConfigSchema.default({ kind: 'deterministic' }),
   execution: ExecutionConfigSchema,
   tasks: TasksConfigSchema,
-  thresholds: z.record(z.string(), z.number()).default({}),
+  thresholds: RegressionThresholdsSchema,
+}).superRefine((config, context) => {
+  if (config.localFixture !== undefined && config.server.transport !== 'stdio') {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['localFixture'],
+      message: 'localFixture is supported only with a stdio configuration',
+    });
+  }
 });
 
 export type ProjectConfig = z.output<typeof ProjectConfigSchema>;

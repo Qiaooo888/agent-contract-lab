@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { BaselineArtifactSchema, RunResultSchema, stableHash } from '@acl/core';
@@ -108,5 +108,33 @@ describe('acl baseline', () => {
       join(directory, 'baseline.json'),
       false,
     )).rejects.toThrow('missing-task');
+  });
+
+  test('rejects a symlinked baseline parent before writing outside it', async () => {
+    const directory = await temporaryDirectory();
+    const tasksDirectory = join(directory, 'benchmark/tasks');
+    const outside = join(directory, 'outside');
+    const linked = join(directory, 'linked-baselines');
+    await mkdir(tasksDirectory, { recursive: true });
+    await mkdir(outside);
+    await symlink(outside, linked, process.platform === 'win32' ? 'junction' : 'dir');
+    await writeFile(join(tasksDirectory, 'tasks.json'), `${JSON.stringify([task])}\n`, 'utf8');
+    await writeFile(join(directory, 'run.json'), `${JSON.stringify([run])}\n`, 'utf8');
+    await writeFile(join(directory, 'config.json'), `${JSON.stringify({
+      server: {
+        transport: 'stdio',
+        command: process.execPath,
+        args: ['--experimental-strip-types', 'src/server.ts', '--transport=stdio'],
+        cwd: join(workspaceRoot, 'fixtures/good-server'),
+      },
+    })}\n`, 'utf8');
+
+    await expect(runBaseline(
+      join(directory, 'run.json'),
+      join(directory, 'config.json'),
+      join(linked, 'baseline.json'),
+      false,
+    )).rejects.toThrow(/symbolic link/i);
+    await expect(readFile(join(outside, 'baseline.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

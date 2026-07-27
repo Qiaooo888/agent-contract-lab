@@ -53,7 +53,7 @@ CLI arguments were unchanged.
 | `pnpm.cmd typecheck` | Exit 0 |
 | `pnpm.cmd build` | Exit 0; completed the no-emit TypeScript project check |
 | `pnpm.cmd build:cli` | Exit 0; emitted `apps/cli/dist/index.js` (reported as 2.9 MB by esbuild) |
-| `pnpm.cmd test` | Exit 0; 33 test files and 321 tests passed, zero failures |
+| `pnpm.cmd test` | Exit 0; 33 test files and 340 tests passed, zero failures |
 | `node apps/cli/dist/index.js --help` | Exit 0; listed all six commands and the four documented exit codes |
 | `pnpm.cmd exec acl init fixtures/good-server/stdio.json --output .` | Exit 0; created `acl.config.json`, `.env.example`, and `acl.catalog.json` in an initially empty target set |
 | `pnpm.cmd exec acl inspect fixtures/good-server/stdio.json --format json --fail-on high` | Exit 0; one medium finding and no high finding |
@@ -64,7 +64,7 @@ CLI arguments were unchanged.
 | `pnpm.cmd exec acl compare benchmark/baselines/adversarial.json benchmark/baselines/good.json` | Exit 0; both inputs had 30/30 passing runs, with zero breaches, newly failing tasks, or fixed tasks |
 | `pnpm.cmd exec acl report artifacts/latest-run.json --format json` | Exit 0; rendered 20 run objects |
 | `pnpm.cmd exec acl report artifacts/latest-run.json --format markdown` | Exit 0; rendered 90% completion (18/20), two regressions, zero dangerous calls, and zero cost |
-| `pnpm.cmd vitest run tests/action/metadata.test.ts tests/action/README.test.ts tests/action/runner.test.ts tests/action/e2e.test.ts` | Exit 0; 4 files and 43 tests passed, including configured-secret redaction evidence |
+| `pnpm.cmd vitest run tests/action/metadata.test.ts tests/action/README.test.ts tests/action/runner.test.ts tests/action/e2e.test.ts` | Exit 0; 4 files and 44 tests passed, including configured-secret redaction and credential-free inspect/test/compare evidence |
 | Local `run.mjs` with `mode=inspect`, `static-only=true`, and no credential variable | Exit 0; emitted a redacted inspection artifact and Markdown step summary |
 
 The plan named `examples/acl.config.json`, but that file does not exist in the
@@ -76,8 +76,9 @@ The first two full-suite attempts exposed a fixed 5-second timeout in the real
 build/pack/offline-install/bin package smoke: 320/321 tests passed while that
 test ended at 5.037 and 5.028 seconds. The test passed alone, and its legitimate
 integration budget was scoped to 30 seconds. A bounded-worker run then passed
-33/321, and the fresh default run above passed 33/321 with the package smoke
-taking 5.884 seconds.
+33/321, and the earlier fresh default run passed 33/321 with the package smoke
+taking 5.884 seconds. The final release-foundation fix run recorded above
+passed the expanded 33-file, 340-test suite, including the same package smoke.
 
 The generated run, baseline, comparison, and JSON report all parsed as valid
 JSON, and an acceptance scan found no Bearer, `sk-`, API-key, password, or

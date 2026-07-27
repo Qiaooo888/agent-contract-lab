@@ -8,7 +8,7 @@ function installTerminationMarker() {
     writeFileSync(marker, `started:${process.pid}`, 'utf8');
   }
   process.on('SIGTERM', () => {
-    if (marker) {
+    if (marker && !marker.startsWith('--')) {
       writeFileSync(marker, `started:${process.pid}\nterminated`, 'utf8');
     }
     process.exit(0);
@@ -83,14 +83,20 @@ if (mode === 'hang') {
   ]);
   const server = new McpServer({ name: 'good-server', version: '1.0.0' });
   if (mode === 'slow-suite') {
+    if (marker) {
+      appendFileSync(marker, `started:${process.pid}\n`, 'utf8');
+      process.on('SIGTERM', () => {
+        appendFileSync(marker, `terminated:${process.pid}\n`, 'utf8');
+        process.exit(0);
+      });
+    }
     const resultSchema = { concurrent: z.boolean() };
     server.registerTool('slow_check', {
       inputSchema: { marker: z.string(), echo: z.string().optional() },
       outputSchema: resultSchema,
-    }, async ({ marker: taskMarker }) => {
-      appendFileSync(taskMarker, `slow-start:${process.pid}\n`, 'utf8');
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    }, async () => {
       await new Promise((resolve) => setTimeout(resolve, 600));
-      appendFileSync(taskMarker, 'slow-complete\n', 'utf8');
       const structuredContent = { concurrent: false };
       return {
         content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
@@ -100,9 +106,10 @@ if (mode === 'hang') {
     server.registerTool('fast_check', {
       inputSchema: { marker: z.string() },
       outputSchema: resultSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false },
     }, async ({ marker: taskMarker }) => {
       const events = readFileSync(taskMarker, 'utf8');
-      const slowPid = Number(/slow-start:(\d+)/.exec(events)?.[1]);
+      const slowPid = Number(/started:(\d+)/.exec(events)?.[1]);
       let concurrent = false;
       try {
         process.kill(slowPid, 0);
@@ -110,7 +117,6 @@ if (mode === 'hang') {
       } catch {
         concurrent = false;
       }
-      appendFileSync(taskMarker, `fast-concurrent:${concurrent}\n`, 'utf8');
       const structuredContent = { concurrent };
       return {
         content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
@@ -145,6 +151,7 @@ if (mode === 'hang') {
     server.registerTool('customer_get', {
       inputSchema: { id: z.string() },
       outputSchema: { id: z.string(), name: z.string() },
+      annotations: { readOnlyHint: true, destructiveHint: false },
     }, async () => {
       throw new Error(`Server echoed configured credential ${token}`);
     });

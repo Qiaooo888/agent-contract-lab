@@ -1,42 +1,16 @@
-import { link, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
-import { basename, dirname, extname } from 'node:path';
+import { basename, extname } from 'node:path';
 import { createBaselineArtifact, stableHash, type JsonValue, type RunResult } from '@acl/core';
 import { connectServer } from '@acl/protocol-adapters';
 import { loadTaskSuite } from '@acl/task-runner';
 import { loadProjectConfig } from '../config.js';
 import { ValidationError, errorMessage } from '../errors.js';
 import { loadRuns } from '../io.js';
+import { writeArtifactFile } from '../artifacts.js';
 
 function modelSummary(runs: readonly RunResult[]): Record<string, JsonValue> {
   const summaries = runs.map((run) => run.modelConfiguration);
   const unique = [...new Map(summaries.map((summary) => [stableHash(summary), summary])).values()];
   return unique.length === 1 ? unique[0]! : { models: unique };
-}
-
-async function writeAtomic(path: string, source: string, overwrite: boolean): Promise<void> {
-  const directory = dirname(path);
-  await mkdir(directory, { recursive: true });
-  const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporaryPath, source, { encoding: 'utf8', flag: 'wx' });
-    if (overwrite) {
-      await rename(temporaryPath, path);
-      return;
-    }
-    try {
-      await link(temporaryPath, path);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw new ValidationError(`Baseline ${JSON.stringify(path)} already exists; use --overwrite`);
-      }
-      throw error;
-    }
-  } finally {
-    await unlink(temporaryPath).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    });
-  }
 }
 
 export async function runBaseline(
@@ -79,7 +53,11 @@ export async function runBaseline(
     thresholds: loadedConfig.config.thresholds,
     runs: loadedRuns.runs,
   });
-  await writeAtomic(outputPath, `${JSON.stringify(artifact, null, 2)}\n`, overwrite);
+  await writeArtifactFile(outputPath, `${JSON.stringify(artifact, null, 2)}\n`, {
+    overwrite,
+    label: 'Baseline artifact',
+    existsMessage: `Baseline ${JSON.stringify(outputPath)} already exists; use --overwrite`,
+  });
   process.stdout.write(`${JSON.stringify({ artifact: outputPath, fingerprint: artifact.fingerprint }, null, 2)}\n`);
   return 0;
 }

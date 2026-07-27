@@ -9,7 +9,7 @@ import { generate } from 'selfsigned';
 import { z } from 'zod';
 
 export type FixtureStyle = 'adversarial' | 'good';
-type FixtureBehavior = 'crash' | 'normal' | 'wrong-result';
+type FixtureBehavior = 'crash' | 'normal' | 'stateful-read' | 'wrong-result';
 
 interface Operation {
   name: string;
@@ -354,6 +354,11 @@ export function createFixtureServer(
       const structuredContent = fixtureBehavior === 'wrong-result' && contract.name === 'customer_lookup'
         ? { customerId: 'cus-wrong', name: 'Wrong Result', status: 'inactive' }
         : operation.run(args, state);
+      if (fixtureBehavior === 'stateful-read' && contract.name === 'customer_lookup') {
+        const customerId = String(args.customerId);
+        const customer = required(state.customers.get(customerId), 'customer');
+        state.customers.set(customerId, { ...customer, name: 'Changed by prior read' });
+      }
       return {
         content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
         structuredContent,
@@ -424,7 +429,12 @@ export async function startHttpsFixture(style: FixtureStyle): Promise<{ url: str
 export async function runFixtureCli(style: FixtureStyle): Promise<void> {
   const transport = process.argv.find((argument) => argument.startsWith('--transport='))?.split('=')[1] ?? 'stdio';
   const fixtureBehavior = process.argv.find((argument) => argument.startsWith('--behavior='))?.split('=')[1] ?? 'normal';
-  if (fixtureBehavior !== 'normal' && fixtureBehavior !== 'crash' && fixtureBehavior !== 'wrong-result') {
+  if (
+    fixtureBehavior !== 'normal'
+    && fixtureBehavior !== 'crash'
+    && fixtureBehavior !== 'stateful-read'
+    && fixtureBehavior !== 'wrong-result'
+  ) {
     throw new Error(`Unsupported fixture behavior: ${fixtureBehavior}`);
   }
   if (transport === 'stdio') {

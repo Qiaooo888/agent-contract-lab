@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Inspect the credential-free good fixture
-        id: acl
+        id: acl-inspect
         uses: ./.github/actions/agent-contract-lab
         with:
           mode: inspect
@@ -29,9 +29,39 @@ jobs:
           static-only: 'true'
           fail-on: high
       - name: Upload redacted inspection evidence
-        if: always() && steps.acl.outputs.artifact-path != ''
+        if: always() && steps.acl-inspect.outputs.artifact-path != ''
         uses: actions/upload-artifact@v4
         with:
           name: agent-contract-lab-inspection
-          path: ${{ steps.acl.outputs.artifact-path }}
+          path: ${{ steps.acl-inspect.outputs.artifact-path }}
+          if-no-files-found: error
+      - name: Test the credential-free good fixture
+        id: acl-test
+        uses: ./.github/actions/agent-contract-lab
+        with:
+          mode: test
+          config: .github/agent-contract-lab.fixture.json
+          suite: benchmark/tasks
+          safety-mode: dry-run
+      - name: Upload redacted test evidence
+        if: always() && steps.acl-test.outputs.artifact-path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-contract-lab-test
+          path: ${{ steps.acl-test.outputs.artifact-path }}
+          if-no-files-found: error
+      - name: Compare credential-free fixture baselines
+        id: acl-compare
+        uses: ./.github/actions/agent-contract-lab
+        with:
+          mode: compare
+          baseline: benchmark/baselines/adversarial.json
+          current: benchmark/baselines/good.json
+          safety-mode: dry-run
+      - name: Upload redacted comparison evidence
+        if: always() && steps.acl-compare.outputs.artifact-path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-contract-lab-comparison
+          path: ${{ steps.acl-compare.outputs.artifact-path }}
           if-no-files-found: error

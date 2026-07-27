@@ -66,5 +66,8 @@ All notable changes to this proof of concept are documented here.
 - CLI acceptance is deterministic and does not include a live model/provider.
 - Static findings are heuristic; the repaired fixture retains one medium
   action-semantics finding.
-- No publishable bundle, SaaS control plane, production defaults, legacy SSE
-  transport, or protocol compatibility beyond `2025-11-25` is claimed.
+- At the frozen Phase 1 commit there was no publishable bundle. Phase 2
+  supersedes only that packaging limitation with a private source-installable
+  CLI; no registry publication, SaaS control plane, production defaults,
+  legacy SSE transport, or protocol compatibility beyond `2025-11-25` is
+  claimed.

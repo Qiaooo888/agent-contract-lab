@@ -1,10 +1,11 @@
-import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { redactSensitiveData, type JsonValue, type NormalizedTool } from '@acl/core';
 import { discoverTools, ServerConfigSchema } from '@acl/protocol-adapters';
 import { ProjectConfigSchema, type ProjectConfig } from '../config.js';
 import { ValidationError } from '../errors.js';
 import { loadServerConfig } from '../io.js';
+import { ensureSafeArtifactPath, writeArtifactFile } from '../artifacts.js';
 
 function safeServerConfig(server: ProjectConfig['server']): ProjectConfig['server'] {
   if (server.transport === 'streamable-http') {
@@ -38,7 +39,11 @@ function safeServerConfig(server: ProjectConfig['server']): ProjectConfig['serve
 async function rejectNonEmpty(paths: readonly string[], force: boolean): Promise<void> {
   if (force) return;
   for (const path of paths) {
+    await ensureSafeArtifactPath(path, 'Generated project artifact');
     try {
+      if ((await lstat(path)).isSymbolicLink()) {
+        throw new ValidationError(`Generated project artifact must not be a symbolic link: ${JSON.stringify(path)}`);
+      }
       if ((await readFile(path)).byteLength > 0) {
         throw new ValidationError(`Refusing to replace non-empty target file ${JSON.stringify(path)}; use --force`);
       }
@@ -59,25 +64,14 @@ function safeCatalog(tools: readonly NormalizedTool[], secrets: readonly string[
 }
 
 async function writeProtected(path: string, source: string, force: boolean): Promise<void> {
-  if (force) {
-    await writeFile(path, source, 'utf8');
-    return;
-  }
-  let handle;
-  try {
-    try {
-      handle = await open(path, 'wx');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      handle = await open(path, 'r+');
-      if ((await handle.stat()).size > 0) {
-        throw new ValidationError(`Refusing to replace non-empty target file ${JSON.stringify(path)}; use --force`);
-      }
-    }
-    await handle.writeFile(source, 'utf8');
-  } finally {
-    await handle?.close();
-  }
+  if (!force) await rejectNonEmpty([path], false);
+  await writeArtifactFile(path, source, {
+    overwrite: true,
+    label: 'Generated project artifact',
+    ...(force ? {} : {
+      existsMessage: `Refusing to replace non-empty target file ${JSON.stringify(path)}; use --force`,
+    }),
+  });
 }
 
 export async function runInit(
@@ -95,10 +89,10 @@ export async function runInit(
   await rejectNonEmpty(targets, force);
   const discovery = await discoverTools(server);
   try {
-    await mkdir(outputDirectory, { recursive: true });
     const project = ProjectConfigSchema.parse({
       schemaVersion: 1,
       server: safeServerConfig(server),
+      ...(loaded.fixtureStyle === undefined ? {} : { localFixture: loaded.fixtureStyle }),
       safety: { mode: 'dry-run' },
       model: { kind: 'deterministic' },
       execution: { timeoutMs: 30_000, repeatCount: 1, continueOnError: false },

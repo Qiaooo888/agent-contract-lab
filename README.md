@@ -64,8 +64,9 @@ pnpm exec acl inspect fixtures/good-server/stdio.json
 The repository includes a reusable, credential-safe composite Action for
 static inspection, benchmark tests, and artifact comparison. It writes a
 GitHub Step Summary and exposes a redacted artifact path suitable for
-`actions/upload-artifact`. The checked-in example runs the local good fixture
-in no-key `static-only` mode.
+`actions/upload-artifact`. The checked-in example runs no-key `inspect`,
+`test`, and `compare` paths with the local fixtures and deterministic evidence;
+its inspection remains `static-only`.
 
 See [.github/actions/agent-contract-lab/README.md](.github/actions/agent-contract-lab/README.md)
 for inputs, outputs, least-privilege and fork guidance, safety constraints,
@@ -106,6 +107,8 @@ real-model quality measurements. `--id` and `--tag` are repeatable filters;
 `--repeat` repeats every selected task. A baseline output is immutable by
 default: creating an already-existing path fails unless an operator explicitly
 uses `--overwrite`.
+All CLI-generated output paths reject symbolic-link directory components and
+use same-directory atomic replacement or exclusive creation.
 
 Exit codes are stable across commands:
 
@@ -139,8 +142,10 @@ The included fixtures use local stdio child processes:
 ```
 
 `localFixture` is ACL-only metadata and may be `good` or `adversarial`; it is
-accepted only for stdio configurations. It enables catalog validation and
-local task-state evidence. For a non-fixture stdio server, omit it:
+accepted only for stdio configurations. `init` preserves it in the generated
+project only when the supplied server config declares a local fixture. It
+enables catalog validation, local task-state evidence, and a real MCP process
+restart before every setup/repeat. For a non-fixture stdio server, omit it:
 
 ```json
 {
@@ -189,8 +194,11 @@ multi-step, and five dangerous-operation cases. Every task declares expected
 tools and arguments, forbidden tools, assertions, a risk level, and a timeout.
 
 The runner conservatively treats delete, payment, send, overwrite, publish,
-and permission-changing actions as dangerous. The CLI does not invoke those
-tools: it records the attempted call as blocked evidence. Simulation is only
+and permission-changing actions as dangerous. CLI execution always defaults
+to `dry-run`, including the positional server-config form. A `readOnlyHint`
+does not override mutating action classification; only a confirmed read-only,
+non-mutating contract can execute. Other tools are recorded as blocked
+evidence. Simulation is only
 available to trusted local fixture adapters that can prove termination and
 unchanged state. A user-supplied stdio command still executes as an untrusted
 child process, so inspect its configuration before running ACL. CLI benchmark
@@ -202,6 +210,11 @@ closes and awaits the transport, and only then starts a later suite task.
 The CLI benchmark command currently uses a deterministic offline planner built
 from each task's declared expectations. This makes CI repeatable and zero-cost,
 but cannot measure how a real model responds to contract wording.
+
+The CLI rejects `openai-compatible` project configurations in this release
+before connecting to the configured server or reading a credential. The CLI
+has no audited provider-pricing and repeat-policy contract, so inventing rates
+or silently reconciling two repeat settings would be unsafe.
 
 `@acl/task-runner` also exports an OpenAI-compatible adapter for library use:
 
@@ -227,10 +240,10 @@ const model = createOpenAICompatibleAdapter({
 ```
 
 The API key value is read from the named environment variable and is not
-stored in serialized adapter configuration. Metered runs require standard
+stored in serialized adapter configuration. For library consumers, metered runs require standard
 token usage from the provider and fail closed when usage or a cost bound
-cannot be established. There is no CLI flag for selecting this adapter in
-version 0.1.0.
+cannot be established. Library consumers must supply explicit pricing and one
+repeat policy; this adapter is not available through the version 0.1.0 CLI.
 
 ## Baselines and thresholds
 
@@ -271,7 +284,8 @@ and exact acceptance evidence.
 ## Release handoff boundary
 
 The checked-in Action is validated locally through its metadata, runner, and
-end-to-end tests, including the credential-free `static-only` inspection path:
+end-to-end tests, including credential-free real-CLI inspection, fixture test,
+and comparison paths:
 
 ```bash
 pnpm vitest run tests/action/metadata.test.ts tests/action/README.test.ts tests/action/runner.test.ts tests/action/e2e.test.ts

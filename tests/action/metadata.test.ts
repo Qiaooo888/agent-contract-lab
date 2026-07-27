@@ -110,24 +110,42 @@ describe('Agent Contract Lab Action metadata', () => {
 });
 
 describe('credential-free example workflow', () => {
-  test('runs the good fixture in static-only mode with least privilege', async () => {
+  test('runs inspect, test, and compare against no-key fixtures with least privilege', async () => {
     const source = await readFile(workflowPath, 'utf8');
     const workflow = parse(source) as ExampleWorkflow;
     const job = workflow.jobs['agent-contract-lab'];
     const checkoutStep = job.steps.find((step) => step.uses === 'actions/checkout@v4');
-    const actionStep = job.steps.find((step) => step.id === 'acl');
-    const uploadStep = job.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    const actionSteps = job.steps.filter((step) => step.uses === './.github/actions/agent-contract-lab');
+    const inspectStep = actionSteps.find((step) => step.id === 'acl-inspect');
+    const testStep = actionSteps.find((step) => step.id === 'acl-test');
+    const compareStep = actionSteps.find((step) => step.id === 'acl-compare');
+    const uploadSteps = job.steps.filter((step) => step.uses?.startsWith('actions/upload-artifact@'));
 
     expect(workflow.permissions).toEqual({ contents: 'read' });
     expect(checkoutStep?.with?.['persist-credentials']).toBe('false');
-    expect(actionStep?.uses).toBe('./.github/actions/agent-contract-lab');
-    expect(actionStep?.with).toMatchObject({
+    expect(inspectStep?.with).toMatchObject({
       mode: 'inspect',
       config: 'fixtures/good-server/stdio.json',
       'static-only': 'true',
       'safety-mode': 'dry-run',
     });
-    expect(uploadStep?.with?.path).toBe('${{ steps.acl.outputs.artifact-path }}');
+    expect(testStep?.with).toMatchObject({
+      mode: 'test',
+      config: '.github/agent-contract-lab.fixture.json',
+      suite: 'benchmark/tasks',
+      'safety-mode': 'dry-run',
+    });
+    expect(compareStep?.with).toMatchObject({
+      mode: 'compare',
+      baseline: 'benchmark/baselines/adversarial.json',
+      current: 'benchmark/baselines/good.json',
+    });
+    expect(uploadSteps).toHaveLength(3);
+    expect(uploadSteps.map((step) => step.with?.path)).toEqual([
+      '${{ steps.acl-inspect.outputs.artifact-path }}',
+      '${{ steps.acl-test.outputs.artifact-path }}',
+      '${{ steps.acl-compare.outputs.artifact-path }}',
+    ]);
     expect(source).not.toContain('${{ secrets.');
     expect(source).not.toContain('token:');
   });

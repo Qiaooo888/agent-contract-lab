@@ -61,6 +61,14 @@ export const BaselineArtifactSchema = z.strictObject({
   requireRedaction(artifact.model, ['model']);
   requireRedaction(artifact.thresholds, ['thresholds']);
   artifact.runs.forEach((run, index) => requireRedaction(run, ['runs', index]));
+  const { fingerprint, ...fingerprintSource } = artifact;
+  if (fingerprint !== stableHash(fingerprintSource)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['fingerprint'],
+      message: 'Baseline fingerprint does not match the persisted envelope',
+    });
+  }
 });
 
 export type BaselineArtifact = z.infer<typeof BaselineArtifactSchema>;

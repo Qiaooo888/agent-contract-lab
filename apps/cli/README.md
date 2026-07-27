@@ -32,6 +32,11 @@ acl report <run-result> --format <json|markdown>
 See the repository root README for configuration, safety, exit-code, and
 compatibility details.
 
+The release-foundation CLI is deterministic-only and rejects
+`openai-compatible` project configurations until provider pricing and repeat
+policy have an audited CLI contract. The task-runner library adapter remains
+available to callers that supply those policies explicitly.
+
 ## License
 
 This package is UNLICENSED. See `LICENSE` in this package for the applicable

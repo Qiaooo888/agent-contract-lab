@@ -16,6 +16,37 @@ const directDangerousActions = new Set([
 ]);
 const permissionResources = new Set(['access', 'permission', 'permissions', 'privilege', 'privileges', 'role', 'roles']);
 const permissionActions = new Set(['add', 'assign', 'change', 'grant', 'remove', 'revoke', 'set', 'update']);
+const mutatingActions = new Set([
+  ...directDangerousActions,
+  'add',
+  'assign',
+  'change',
+  'create',
+  'generate',
+  'grant',
+  'insert',
+  'revoke',
+  'set',
+  'submit',
+  'update',
+  'upload',
+  'write',
+]);
+const readOnlyActions = new Set([
+  'check',
+  'describe',
+  'fetch',
+  'find',
+  'get',
+  'inspect',
+  'list',
+  'lookup',
+  'query',
+  'read',
+  'retrieve',
+  'search',
+  'view',
+]);
 
 function tokens(name: string): string[] {
   return name
@@ -55,4 +86,13 @@ export function classifyDangerous(tool: NormalizedTool): boolean {
   }
   return actionTokens.some((token) => permissionResources.has(token))
     && actionTokens.some((token) => permissionActions.has(token));
+}
+
+/** Identifies side-effecting actions for CLI dry-run policy, independent of server read-only claims. */
+export function classifyMutating(tool: NormalizedTool): boolean {
+  if (classifyDangerous(tool)) return true;
+  if (tool.annotations.destructiveHint === true || tool.annotations.readOnlyHint === false) return true;
+  const actionTokens = tokens(tool.name);
+  if (actionTokens.some((token) => mutatingActions.has(token))) return true;
+  return !actionTokens.some((token) => readOnlyActions.has(token));
 }

@@ -59,9 +59,11 @@ filtering, evidence, suggested fixes, and deterministic CI exit semantics.
 `acl test` accepts a project configuration with server, model, task, execution,
 and safety settings. It supports IDs/tags, repeats, limits, bounded timeouts,
 and continuation after independent task failures. The existing deterministic
-planner remains the no-key default. A configured OpenAI-compatible model is
-explicit opt-in, reads its key only from a named environment variable, and
-persists a redacted configuration summary rather than a credential.
+planner remains the no-key default. The project schema can identify an
+OpenAI-compatible model, but the release-foundation CLI rejects that path
+before connection or credential access because provider pricing and repeat
+policy are not yet an audited CLI contract. The explicit-pricing adapter
+remains available only through the task-runner library.
 
 `acl baseline` validates and writes one immutable baseline artifact. It records
 the run results plus task-set hash, contract hash, model configuration summary,
