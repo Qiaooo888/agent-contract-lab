@@ -1,0 +1,324 @@
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { BatchBudget, BenchServer, BenchTask } from '@acl/bench-catalog';
+import { describe, expect, test } from 'vitest';
+import {
+  BenchModelConfigSchema,
+  benchModelSummary,
+  loadBenchModelConfig,
+  type BenchModelConfig,
+} from '../../apps/cli/src/config.js';
+import {
+  executeBenchModelBatch,
+  runBenchModel,
+  type BenchModelOperation,
+} from '../../apps/cli/src/commands/bench.js';
+import { workspaceRoot } from './helpers.js';
+
+const secret = 'test-only-secret-value';
+
+function modelConfig(overrides: Record<string, unknown> = {}): BenchModelConfig {
+  return BenchModelConfigSchema.parse({
+    schemaVersion: 1,
+    provider: 'qwen',
+    model: 'qwen3.7-plus',
+    baseUrl: 'https://coding.dashscope.aliyuncs.com/v1',
+    apiKeyEnv: 'ACL_BENCH_QWEN_API_KEY',
+    exampleOnly: false,
+    maxOutputTokens: 100,
+    pricing: {
+      currency: 'USD',
+      inputUsdPerMillionTokens: 1,
+      outputUsdPerMillionTokens: 2,
+      source: 'operator-supplied test rates',
+    },
+    calibration: {
+      batchId: 'calibration',
+      repeatCount: 2,
+      maxRequests: 4,
+      maxToolCalls: 8,
+      maxWallClockMs: 1_000,
+      maxResponseBytes: 4_096,
+      maxCostUsd: 1,
+      maxInputTokensPerRequest: 1_000,
+      maxToolCallsPerRequest: 2,
+      maxResponseBytesPerRequest: 1_024,
+    },
+    ...overrides,
+  });
+}
+
+function server(): BenchServer {
+  return {
+    schemaVersion: 1,
+    id: 'local-safe-target',
+    origin: 'local-mock',
+    category: 'readonly',
+    source: 'https://local.invalid/fixture',
+    revision: 'revision',
+    license: 'LOCAL-ONLY-NOT-DISTRIBUTED',
+    transport: 'stdio',
+    safetyMode: 'mock',
+    authentication: 'none',
+    status: 'verified',
+    reproductionCommand: 'local-only',
+    discoveredToolCount: 1,
+    contractHash: 'sha256:test',
+    evidencePath: 'evidence.json',
+    targetProfile: 'safe-target',
+    profileScope: { kind: 'domain-contract', toolNames: ['read'] },
+  };
+}
+
+function task(): BenchTask {
+  return {
+    schemaVersion: 1,
+    id: 'calibration-task',
+    serverId: 'local-safe-target',
+    category: 'simple',
+    prompt: 'Read the local fixture status.',
+    assertions: [{ type: 'tool-selection', tool: 'read' }],
+    riskLevel: 'safe',
+    safetyMode: 'mock',
+  };
+}
+
+function budget(overrides: Partial<BatchBudget> = {}): BatchBudget {
+  return {
+    schemaVersion: 1,
+    id: 'calibration',
+    maxRequests: 4,
+    maxToolCalls: 8,
+    maxWallClockMs: 1_000,
+    maxResponseBytes: 4_096,
+    maxCostUsd: 1,
+    ...overrides,
+  };
+}
+
+describe('controlled Qwen benchmark model configuration', () => {
+  test('requires the exact model, named key environment variable, HTTPS, pricing, and bounded calibration caps', () => {
+    expect(() => modelConfig()).not.toThrow();
+    expect(() => modelConfig({ model: 'another-model' })).toThrow(/qwen3\.7-plus/i);
+    expect(() => modelConfig({ baseUrl: 'http://coding.dashscope.aliyuncs.com/v1' })).toThrow(/https/i);
+    expect(() => modelConfig({ apiKeyEnv: 'OTHER_KEY' })).toThrow(/ACL_BENCH_QWEN_API_KEY/i);
+    expect(() => modelConfig({ pricing: { currency: 'USD' } })).toThrow();
+    expect(() => modelConfig({
+      calibration: {
+        batchId: 'calibration',
+        repeatCount: 2,
+        maxRequests: 'unlimited',
+        maxToolCalls: 8,
+        maxWallClockMs: 1_000,
+        maxResponseBytes: 4_096,
+        maxCostUsd: 1,
+        maxInputTokensPerRequest: 1_000,
+        maxToolCallsPerRequest: 2,
+        maxResponseBytesPerRequest: 1_024,
+      },
+    })).toThrow();
+  });
+
+  test('emits an environment-only summary and labels Coding Plan as a local benchmark exception', () => {
+    const summary = benchModelSummary(modelConfig());
+    const serialized = JSON.stringify(summary);
+
+    expect(summary).toMatchObject({
+      provider: 'qwen',
+      model: 'qwen3.7-plus',
+      credentialSource: 'environment-only',
+      endpointPolicy: 'operator-authorized-local-benchmark-exception',
+    });
+    expect(serialized).not.toContain(secret);
+    expect(serialized).not.toContain('ACL_BENCH_QWEN_API_KEY');
+    expect(serialized).not.toMatch(/apiKey/i);
+  });
+
+  test('loads the checked-in example without reading a credential', async () => {
+    const previous = process.env.ACL_BENCH_QWEN_API_KEY;
+    delete process.env.ACL_BENCH_QWEN_API_KEY;
+    try {
+      const loaded = await loadBenchModelConfig(resolve(
+        workspaceRoot,
+        'benchmark/contract-bench/model/qwen.local.example.json',
+      ));
+      expect(loaded).toMatchObject({
+        model: 'qwen3.7-plus',
+        apiKeyEnv: 'ACL_BENCH_QWEN_API_KEY',
+        exampleOnly: true,
+      });
+    } finally {
+      if (previous === undefined) delete process.env.ACL_BENCH_QWEN_API_KEY;
+      else process.env.ACL_BENCH_QWEN_API_KEY = previous;
+    }
+  });
+});
+
+describe('controlled repeated Qwen evaluation', () => {
+  test('executes each repeat through the controlled operation and records redacted usage variance', async () => {
+    let calls = 0;
+    const operation: BenchModelOperation = async (input) => {
+      calls += 1;
+      expect(input.signal).toBeInstanceOf(AbortSignal);
+      expect(input.apiKey).toBe(secret);
+      return {
+        inputTokens: 10,
+        outputTokens: calls * 5,
+        responseBytes: 100 + calls,
+        toolCalls: calls - 1,
+      };
+    };
+
+    const result = await executeBenchModelBatch({
+      servers: [server()],
+      tasks: [task()],
+      budget: budget(),
+      model: modelConfig(),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation,
+    });
+
+    expect(calls).toBe(2);
+    expect(result.stopReason).toBeNull();
+    expect(result.runs).toHaveLength(2);
+    expect(result.variance).toEqual([{
+      taskId: 'calibration-task',
+      completedRepeats: 2,
+      outputTokens: { min: 5, max: 10 },
+      toolCalls: { min: 0, max: 1 },
+      costUsd: { min: 0.00002, max: 0.00003 },
+    }]);
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain(secret);
+    expect(serialized).not.toContain('ACL_BENCH_QWEN_API_KEY');
+  });
+
+  test('stops before a second repeat when the request cap is exhausted', async () => {
+    let calls = 0;
+    const result = await executeBenchModelBatch({
+      servers: [server()],
+      tasks: [task()],
+      budget: budget({ maxRequests: 1 }),
+      model: modelConfig({
+        calibration: {
+          ...modelConfig().calibration,
+          maxRequests: 1,
+        },
+      }),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: async () => {
+        calls += 1;
+        return { inputTokens: 1, outputTokens: 1, responseBytes: 1, toolCalls: 0 };
+      },
+    });
+
+    expect(calls).toBe(1);
+    expect(result.stopReason).toBe('request-cap');
+    expect(result.runs).toHaveLength(1);
+  });
+
+  test('records a cost-cap stop from observed token usage', async () => {
+    const result = await executeBenchModelBatch({
+      servers: [server()],
+      tasks: [task()],
+      budget: budget({ maxCostUsd: 0.0003 }),
+      model: modelConfig({
+        maxOutputTokens: 1,
+        pricing: {
+          currency: 'USD',
+          inputUsdPerMillionTokens: 100,
+          outputUsdPerMillionTokens: 100,
+          source: 'operator-supplied test rates',
+        },
+        calibration: {
+          ...modelConfig().calibration,
+          maxCostUsd: 0.0003,
+          maxInputTokensPerRequest: 1,
+        },
+      }),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: async () => ({
+        inputTokens: 2,
+        outputTokens: 2,
+        responseBytes: 1,
+        toolCalls: 0,
+      }),
+    });
+
+    expect(result.stopReason).toBe('cost-cap');
+    expect(result.batch.usage.costUsd).toBe(0.0004);
+  });
+
+  test('aborts the cooperative model operation when the wall-clock cap is reached', async () => {
+    let receivedSignal: AbortSignal | undefined;
+    const result = await executeBenchModelBatch({
+      servers: [server()],
+      tasks: [task()],
+      budget: budget({ maxWallClockMs: 10 }),
+      model: modelConfig({
+        calibration: {
+          ...modelConfig().calibration,
+          maxWallClockMs: 10,
+        },
+      }),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: async (input) => {
+        receivedSignal = input.signal;
+        return new Promise(() => undefined);
+      },
+    });
+
+    expect(result.stopReason).toBe('wall-time-cap');
+    expect(receivedSignal?.aborted).toBe(true);
+  });
+
+  test('rejects the illustrative example before credential access or execution', async () => {
+    let operationRuns = 0;
+    await expect(executeBenchModelBatch({
+      servers: [server()],
+      tasks: [task()],
+      budget: budget(),
+      model: modelConfig({ exampleOnly: true }),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: async () => {
+        operationRuns += 1;
+        return { inputTokens: 1, outputTokens: 1, responseBytes: 1, toolCalls: 0 };
+      },
+    })).rejects.toThrow(/example/i);
+    expect(operationRuns).toBe(0);
+  });
+
+  test('persists only a redacted ten-task calibration artifact for backend-supplied model I/O', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-model-'));
+    const config = modelConfig({
+      calibration: {
+        ...modelConfig().calibration,
+        repeatCount: 1,
+        maxRequests: 10,
+      },
+    });
+    const modelPath = join(directory, 'qwen.local.json');
+    await writeFile(modelPath, `${JSON.stringify(config)}\n`, 'utf8');
+
+    const result = await runBenchModel(resolve(workspaceRoot, 'benchmark/servers'), {
+      batch: 'calibration',
+      modelPath,
+      outputDirectory: join(directory, 'artifacts'),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: async () => ({
+        inputTokens: 1,
+        outputTokens: 1,
+        responseBytes: 1,
+        toolCalls: 0,
+      }),
+    });
+    const artifact = await readFile(join(directory, 'artifacts/calibration-model.json'), 'utf8');
+
+    expect(result.runs).toHaveLength(10);
+    expect(result.batch.taskIds).toHaveLength(10);
+    expect(JSON.parse(artifact)).toEqual(result);
+    expect(artifact).not.toContain(secret);
+    expect(artifact).not.toContain('ACL_BENCH_QWEN_API_KEY');
+  });
+});

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "provider": "qwen",
+  "model": "qwen3.7-plus",
+  "baseUrl": "https://coding.dashscope.aliyuncs.com/v1",
+  "apiKeyEnv": "ACL_BENCH_QWEN_API_KEY",
+  "exampleOnly": true,
+  "maxOutputTokens": 1024,
+  "pricing": {
+    "currency": "USD",
+    "inputUsdPerMillionTokens": 1,
+    "outputUsdPerMillionTokens": 1,
+    "source": "EXAMPLE ONLY: replace with current operator-approved USD rates before use"
+  },
+  "calibration": {
+    "batchId": "calibration",
+    "repeatCount": 1,
+    "maxRequests": 10,
+    "maxToolCalls": 20,
+    "maxWallClockMs": 30000,
+    "maxResponseBytes": 1048576,
+    "maxCostUsd": 1,
+    "maxInputTokensPerRequest": 8192,
+    "maxToolCallsPerRequest": 2,
+    "maxResponseBytesPerRequest": 65536
+  }
+}

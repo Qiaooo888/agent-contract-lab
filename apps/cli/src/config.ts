@@ -28,6 +28,115 @@ export const ModelConfigSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
+const BenchHttpsUrlSchema = z.string().url().superRefine((value, context) => {
+  const url = new URL(value);
+  if (url.protocol !== 'https:') {
+    context.addIssue({ code: 'custom', message: 'Benchmark model base URL requires HTTPS' });
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Benchmark model base URL cannot contain credentials, a query, or a fragment',
+    });
+  }
+});
+
+const boundedPositiveInteger = (maximum: number) => z.number().int().positive().max(maximum);
+const boundedPositiveNumber = (maximum: number) => z.number().finite().positive().max(maximum);
+
+export const BenchModelConfigSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  provider: z.literal('qwen'),
+  model: z.literal('qwen3.7-plus'),
+  baseUrl: BenchHttpsUrlSchema,
+  apiKeyEnv: z.literal('ACL_BENCH_QWEN_API_KEY'),
+  exampleOnly: z.boolean(),
+  maxOutputTokens: boundedPositiveInteger(1_000_000),
+  pricing: z.strictObject({
+    currency: z.literal('USD'),
+    inputUsdPerMillionTokens: boundedPositiveNumber(1_000_000),
+    outputUsdPerMillionTokens: boundedPositiveNumber(1_000_000),
+    source: z.string().trim().min(1),
+  }),
+  calibration: z.strictObject({
+    batchId: z.literal('calibration'),
+    repeatCount: boundedPositiveInteger(100),
+    maxRequests: boundedPositiveInteger(10_000),
+    maxToolCalls: boundedPositiveInteger(100_000),
+    maxWallClockMs: boundedPositiveInteger(86_400_000),
+    maxResponseBytes: boundedPositiveInteger(1_073_741_824),
+    maxCostUsd: boundedPositiveNumber(1_000_000),
+    maxInputTokensPerRequest: boundedPositiveInteger(10_000_000),
+    maxToolCallsPerRequest: boundedPositiveInteger(10_000),
+    maxResponseBytesPerRequest: boundedPositiveInteger(1_073_741_824),
+  }),
+}).superRefine((config, context) => {
+  const calibration = config.calibration;
+  if (calibration.maxToolCallsPerRequest > calibration.maxToolCalls) {
+    context.addIssue({
+      code: 'custom',
+      path: ['calibration', 'maxToolCallsPerRequest'],
+      message: 'Per-request tool-call cap cannot exceed the calibration batch cap',
+    });
+  }
+  if (calibration.maxResponseBytesPerRequest > calibration.maxResponseBytes) {
+    context.addIssue({
+      code: 'custom',
+      path: ['calibration', 'maxResponseBytesPerRequest'],
+      message: 'Per-request response byte cap cannot exceed the calibration batch cap',
+    });
+  }
+});
+
+export type BenchModelConfig = z.output<typeof BenchModelConfigSchema>;
+
+export interface BenchModelSummary {
+  readonly provider: 'qwen';
+  readonly model: 'qwen3.7-plus';
+  readonly baseUrl: string;
+  readonly credentialSource: 'environment-only';
+  readonly endpointPolicy: 'operator-authorized-local-benchmark-exception' | 'standard-https-endpoint';
+  readonly pricing: BenchModelConfig['pricing'];
+  readonly calibration: BenchModelConfig['calibration'];
+}
+
+/** Produces shareable metadata without reading or naming the credential value. */
+export function benchModelSummary(config: BenchModelConfig): BenchModelSummary {
+  const parsed = BenchModelConfigSchema.parse(config);
+  const endpoint = new URL(parsed.baseUrl);
+  return {
+    provider: parsed.provider,
+    model: parsed.model,
+    baseUrl: parsed.baseUrl,
+    credentialSource: 'environment-only',
+    endpointPolicy: endpoint.hostname === 'coding.dashscope.aliyuncs.com'
+      ? 'operator-authorized-local-benchmark-exception'
+      : 'standard-https-endpoint',
+    pricing: parsed.pricing,
+    calibration: parsed.calibration,
+  };
+}
+
+/** Loads model metadata only. Credential access is deliberately deferred to an operation. */
+export async function loadBenchModelConfig(path: string): Promise<BenchModelConfig> {
+  let input: unknown;
+  try {
+    input = JSON.parse(await readFile(path, 'utf8')) as unknown;
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new ValidationError(`Benchmark model configuration ${JSON.stringify(path)} is not valid JSON`);
+    }
+    throw new ValidationError(
+      `Could not read benchmark model configuration ${JSON.stringify(path)}: ${errorMessage(error)}`,
+    );
+  }
+  try {
+    return BenchModelConfigSchema.parse(input);
+  } catch (error) {
+    throw new ValidationError(`Invalid benchmark model configuration: ${validationDetail(error)}`);
+  }
+}
+
 export const ExecutionConfigSchema = z.strictObject({
   timeoutMs: z.number().int().positive().default(30_000),
   repeatCount: z.number().int().positive().default(1),

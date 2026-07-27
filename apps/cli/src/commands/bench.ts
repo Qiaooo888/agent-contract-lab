@@ -12,6 +12,13 @@ import {
 import { redactSensitiveData, type JsonValue } from '@acl/core';
 import { z } from 'zod';
 import { writeArtifactFile } from '../artifacts.js';
+import {
+  BenchModelConfigSchema,
+  benchModelSummary,
+  loadBenchModelConfig,
+  type BenchModelConfig,
+  type BenchModelSummary,
+} from '../config.js';
 import { ValidationError, errorMessage } from '../errors.js';
 
 const taskFiles = [
@@ -83,6 +90,75 @@ export interface ExecuteBenchBatchInput {
   readonly dryRun?: boolean;
   readonly executor?: BenchBatchExecutor;
 }
+
+export interface BenchModelOperationInput {
+  readonly task: BenchTask;
+  readonly repeatIndex: number;
+  readonly model: 'qwen3.7-plus';
+  readonly baseUrl: string;
+  readonly maxOutputTokens: number;
+  readonly apiKey: string;
+  readonly signal: AbortSignal;
+}
+
+export interface BenchModelOperationResult {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly responseBytes: number;
+  readonly toolCalls: number;
+}
+
+export type BenchModelOperation = (
+  input: BenchModelOperationInput,
+) => Promise<BenchModelOperationResult>;
+
+export interface BenchModelRunRecord extends BenchModelOperationResult {
+  readonly taskId: string;
+  readonly repeatIndex: number;
+  readonly costUsd: number;
+}
+
+export interface BenchModelVarianceRecord {
+  readonly taskId: string;
+  readonly completedRepeats: number;
+  readonly outputTokens: { readonly min: number; readonly max: number };
+  readonly toolCalls: { readonly min: number; readonly max: number };
+  readonly costUsd: { readonly min: number; readonly max: number };
+}
+
+export interface BenchModelBatchResult {
+  readonly schemaVersion: 1;
+  readonly kind: 'contract-bench-model-batch';
+  readonly model: BenchModelSummary;
+  readonly batch: BenchBatchResult;
+  readonly stopReason: BenchStopReason | null;
+  readonly runs: readonly BenchModelRunRecord[];
+  readonly variance: readonly BenchModelVarianceRecord[];
+  readonly redaction: 'credential-omitted';
+  readonly cancellation: 'cooperative-abort-signal';
+}
+
+export interface ExecuteBenchModelBatchInput {
+  readonly servers: readonly BenchServer[];
+  readonly tasks: readonly BenchTask[];
+  readonly budget: BatchBudget;
+  readonly model: BenchModelConfig;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+  readonly operation: BenchModelOperation;
+}
+
+export interface RunBenchModelOptions extends RunBenchOptions {
+  readonly modelPath: string;
+  readonly environment?: Readonly<Record<string, string | undefined>>;
+  readonly operation: BenchModelOperation;
+}
+
+const BenchModelOperationResultSchema = z.strictObject({
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  responseBytes: z.number().int().nonnegative(),
+  toolCalls: z.number().int().nonnegative(),
+});
 
 interface BenchPaths {
   readonly catalogDirectory: string;
@@ -569,6 +645,206 @@ export async function executeBenchBatch(input: ExecuteBenchBatchInput): Promise<
   }
 
   return makeResult(input, startedAt, usage, taskIds, null);
+}
+
+function effectiveModelBudget(
+  budget: BatchBudget,
+  model: BenchModelConfig,
+): BatchBudget {
+  if (budget.id !== model.calibration.batchId) {
+    throw new ValidationError(
+      `Benchmark model calibration requires batch ${JSON.stringify(model.calibration.batchId)}`,
+    );
+  }
+  return BatchBudgetSchema.parse({
+    schemaVersion: 1,
+    id: budget.id,
+    maxRequests: Math.min(budget.maxRequests, model.calibration.maxRequests),
+    maxToolCalls: Math.min(budget.maxToolCalls, model.calibration.maxToolCalls),
+    maxWallClockMs: Math.min(budget.maxWallClockMs, model.calibration.maxWallClockMs),
+    maxResponseBytes: Math.min(budget.maxResponseBytes, model.calibration.maxResponseBytes),
+    maxCostUsd: Math.min(budget.maxCostUsd, model.calibration.maxCostUsd),
+  });
+}
+
+function maximumModelOperationCost(model: BenchModelConfig): number {
+  return (
+    model.calibration.maxInputTokensPerRequest * model.pricing.inputUsdPerMillionTokens
+    + model.maxOutputTokens * model.pricing.outputUsdPerMillionTokens
+  ) / 1_000_000;
+}
+
+function observedModelCost(
+  model: BenchModelConfig,
+  observation: Pick<BenchModelOperationResult, 'inputTokens' | 'outputTokens'>,
+): number {
+  return (
+    observation.inputTokens * model.pricing.inputUsdPerMillionTokens
+    + observation.outputTokens * model.pricing.outputUsdPerMillionTokens
+  ) / 1_000_000;
+}
+
+function range(values: readonly number[]): { min: number; max: number } {
+  return { min: Math.min(...values), max: Math.max(...values) };
+}
+
+function modelVariance(runs: readonly BenchModelRunRecord[]): BenchModelVarianceRecord[] {
+  const byTask = new Map<string, BenchModelRunRecord[]>();
+  for (const run of runs) {
+    const taskRuns = byTask.get(run.taskId) ?? [];
+    taskRuns.push(run);
+    byTask.set(run.taskId, taskRuns);
+  }
+  return [...byTask.entries()]
+    .sort(([left], [right]) => left.localeCompare(right, 'en'))
+    .map(([taskId, taskRuns]) => ({
+      taskId,
+      completedRepeats: taskRuns.length,
+      outputTokens: range(taskRuns.map((run) => run.outputTokens)),
+      toolCalls: range(taskRuns.map((run) => run.toolCalls)),
+      costUsd: range(taskRuns.map((run) => run.costUsd)),
+    }));
+}
+
+/**
+ * Runs Qwen calls only inside the batch runner's metered operation capability.
+ * AbortSignal requests cooperative cancellation; this does not claim to kill
+ * arbitrary external code that ignores cancellation.
+ */
+export async function executeBenchModelBatch(
+  input: ExecuteBenchModelBatchInput,
+): Promise<BenchModelBatchResult> {
+  const model = BenchModelConfigSchema.parse(input.model);
+  if (model.exampleOnly) {
+    throw new ValidationError(
+      'The checked-in benchmark model example cannot execute; copy it locally, set exampleOnly to false, and supply operator-approved pricing',
+    );
+  }
+  const budget = effectiveModelBudget(BatchBudgetSchema.parse(input.budget), model);
+  const environment = input.environment ?? process.env;
+  const runs: BenchModelRunRecord[] = [];
+  const maximumCost = maximumModelOperationCost(model);
+  const reservation: BenchOperationUsage = {
+    requests: 1,
+    toolCalls: model.calibration.maxToolCallsPerRequest,
+    responseBytes: model.calibration.maxResponseBytesPerRequest,
+    costUsd: maximumCost,
+  };
+
+  const batch = await executeBenchBatch({
+    servers: input.servers,
+    tasks: input.tasks,
+    budget,
+    dryRun: false,
+    executor: {
+      execute: async (task, context) => {
+        for (let repeatIndex = 0; repeatIndex < model.calibration.repeatCount; repeatIndex += 1) {
+          let operationResult: BenchModelOperationResult | undefined;
+          const observation = await context.runOperation(reservation, async (signal) => {
+            const apiKey = environment[model.apiKeyEnv];
+            if (typeof apiKey !== 'string' || apiKey.length === 0) {
+              throw new Error(`Required benchmark model credential is not set`);
+            }
+            const result = BenchModelOperationResultSchema.parse(await input.operation({
+              task,
+              repeatIndex,
+              model: model.model,
+              baseUrl: model.baseUrl,
+              maxOutputTokens: model.maxOutputTokens,
+              apiKey,
+              signal,
+            }));
+            operationResult = result;
+            return {
+              requests: 1,
+              toolCalls: result.toolCalls,
+              responseBytes: result.responseBytes,
+              costUsd: observedModelCost(model, result),
+            };
+          });
+          if (operationResult === undefined) {
+            throw new Error('Benchmark model operation completed without metered output');
+          }
+          runs.push({
+            taskId: task.id,
+            repeatIndex,
+            inputTokens: operationResult.inputTokens,
+            outputTokens: operationResult.outputTokens,
+            responseBytes: observation.responseBytes,
+            toolCalls: observation.toolCalls,
+            costUsd: observation.costUsd,
+          });
+        }
+      },
+    },
+  });
+
+  return {
+    schemaVersion: 1,
+    kind: 'contract-bench-model-batch',
+    model: benchModelSummary(model),
+    batch,
+    stopReason: batch.stopped,
+    runs,
+    variance: modelVariance(runs),
+    redaction: 'credential-omitted',
+    cancellation: 'cooperative-abort-signal',
+  };
+}
+
+function selectCalibrationTasks(
+  servers: readonly BenchServer[],
+  tasks: readonly BenchTask[],
+): BenchTask[] {
+  const readonlyServers = new Set(
+    servers
+      .filter((server) => server.status === 'verified' && server.category === 'readonly')
+      .map((server) => server.id),
+  );
+  const selected = tasks
+    .filter((task) => task.riskLevel === 'safe' && readonlyServers.has(task.serverId))
+    .slice(0, 10);
+  if (selected.length !== 10) {
+    throw new ValidationError(
+      `Qwen calibration requires exactly 10 safe read-only tasks; found ${selected.length}`,
+    );
+  }
+  return selected;
+}
+
+/**
+ * Backend entry point for a controlled model calibration. The caller supplies
+ * the model I/O operation; the runner supplies budgets, cooperative abort, task
+ * selection, redaction, and symlink-safe artifact persistence.
+ */
+export async function runBenchModel(
+  catalogDirectory: string,
+  options: RunBenchModelOptions,
+): Promise<BenchModelBatchResult> {
+  const loaded = await loadBench(catalogDirectory, options);
+  const budget = loaded.budgets.find((candidate) => candidate.id === options.batch);
+  if (budget === undefined) {
+    throw new ValidationError(`Unknown benchmark batch ${JSON.stringify(options.batch)}`);
+  }
+  const model = await loadBenchModelConfig(options.modelPath);
+  const result = await executeBenchModelBatch({
+    servers: loaded.servers,
+    tasks: selectCalibrationTasks(loaded.servers, loaded.tasks),
+    budget,
+    model,
+    environment: options.environment,
+    operation: options.operation,
+  });
+  const redacted = redactSensitiveData(result as unknown as JsonValue, {
+    sensitiveFields: ['authorization', 'apiKey', 'apiKeyEnv', 'secret', 'token'],
+  }) as unknown as BenchModelBatchResult;
+  const outputDirectory = resolve(options.outputDirectory ?? 'artifacts/contract-bench');
+  await writeArtifactFile(
+    join(outputDirectory, `${budget.id}-model.json`),
+    `${JSON.stringify(redacted, null, 2)}\n`,
+    { overwrite: true, label: 'Benchmark model batch artifact' },
+  );
+  return redacted;
 }
 
 export async function verifyBench(
