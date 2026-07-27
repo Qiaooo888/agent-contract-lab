@@ -52,7 +52,7 @@ importers:
         version: 2.1.9(@types/node@22.20.1)
 
   apps/cli:
-    dependencies:
+    devDependencies:
       '@acl/contract-inspector':
         specifier: workspace:*
         version: link:../../packages/contract-inspector
@@ -80,6 +80,9 @@ importers:
       commander:
         specifier: ^14.0.0
         version: 14.0.3
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.1
       tsx:
         specifier: ^4.20.6
         version: 4.23.1

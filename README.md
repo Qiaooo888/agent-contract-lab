@@ -35,9 +35,28 @@ pnpm build
 pnpm test
 ```
 
-`build` performs the TypeScript project build/check. The PoC deliberately
-configures `noEmit` and runs source TypeScript through `tsx`; it does not
-produce a publishable `dist` directory.
+`build` remains the no-emit TypeScript project check. To produce the
+source-installable command-line distribution, build the CLI separately:
+
+```bash
+pnpm build:cli
+pnpm exec acl --help
+```
+
+`build:cli` type-checks the workspace, emits CLI declarations, and bundles the
+CLI plus its workspace runtime packages into `apps/cli/dist/index.js`. The
+installed `acl` package bin points at that executable JavaScript file and does
+not require `tsx` at runtime. The source-only launcher remains available for
+workspace development through `pnpm acl`.
+
+To install and run from a source checkout:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build:cli
+pnpm exec acl --help
+pnpm exec acl inspect fixtures/good-server/stdio.json
+```
 
 ## CLI workflow
 

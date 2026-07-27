@@ -9,6 +9,7 @@
   "scripts": {
     "acl": "node apps/cli/bin/acl.mjs",
     "build": "tsc --build --pretty false",
+    "build:cli": "pnpm build && pnpm --filter @acl/cli build",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",

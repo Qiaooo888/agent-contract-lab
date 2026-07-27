@@ -4,9 +4,17 @@
   "private": true,
   "type": "module",
   "bin": {
-    "acl": "./bin/acl.mjs"
+    "acl": "./dist/index.js"
   },
-  "dependencies": {
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/index.js"
+  },
+  "devDependencies": {
     "@acl/contract-inspector": "workspace:*",
     "@acl/core": "workspace:*",
     "@acl/evaluators": "workspace:*",
@@ -16,6 +24,7 @@
     "@acl/report": "workspace:*",
     "@acl/task-runner": "workspace:*",
     "commander": "^14.0.0",
+    "esbuild": "^0.28.1",
     "tsx": "^4.20.6",
     "zod": "^4.0.0"
   }
