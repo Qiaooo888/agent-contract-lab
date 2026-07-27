@@ -29,9 +29,10 @@ From the workspace root:
 corepack enable
 corepack prepare pnpm@10.15.1 --activate
 pnpm install --frozen-lockfile
-pnpm typecheck
 pnpm lint
+pnpm typecheck
 pnpm build
+pnpm build:cli
 pnpm test
 ```
 
@@ -72,22 +73,28 @@ and release versioning.
 
 ## CLI workflow
 
-Run the CLI through the workspace script:
+Run the CLI through the workspace script. In a clean checkout, `init` can
+create the local project files at the workspace root; it refuses to replace
+non-empty generated files unless `--force` is explicit.
 
 ```bash
+pnpm exec acl init fixtures/good-server/stdio.json --output .
 pnpm acl inspect fixtures/adversarial-server/stdio.json
-pnpm acl inspect fixtures/good-server/stdio.json
-pnpm acl test fixtures/good-server/stdio.json --suite benchmark/tasks
+pnpm acl inspect fixtures/good-server/stdio.json --format markdown --fail-on high
+pnpm acl test fixtures/good-server/stdio.json --suite benchmark/tasks --tag simple --repeat 2
+pnpm acl baseline artifacts/latest-run.json --config acl.config.json --output artifacts/baselines/good.json
 pnpm acl compare benchmark/baselines/adversarial.json benchmark/baselines/good.json
 pnpm acl report artifacts/latest-run.json --format json
 pnpm acl report artifacts/latest-run.json --format markdown
 ```
 
-The four command contracts are:
+The six command contracts are:
 
 ```text
+acl init <server-config> --output <directory>
 acl inspect <server-config>
-acl test <server-config> --suite <directory>
+acl test [<server-config>] [--config <project-config>] [--suite <directory>]
+acl baseline <run-result> --config <project-config> --output <path>
 acl compare <baseline> <current>
 acl report <run-result> --format <json|markdown>
 ```
@@ -95,7 +102,10 @@ acl report <run-result> --format <json|markdown>
 `test` writes `artifacts/latest-run.json` relative to the current working
 directory. The checked-in `benchmark/baselines` files are deterministic,
 illustrative evidence generated from the two local fixtures. They are not
-real-model quality measurements.
+real-model quality measurements. `--id` and `--tag` are repeatable filters;
+`--repeat` repeats every selected task. A baseline output is immutable by
+default: creating an already-existing path fails unless an operator explicitly
+uses `--overwrite`.
 
 Exit codes are stable across commands:
 
@@ -257,3 +267,23 @@ thresholds, the two objects must agree.
 See [DECISIONS.md](DECISIONS.md), [RISKS.md](RISKS.md), and
 [VALIDATION.md](VALIDATION.md) for the compatibility baseline, residual risks,
 and exact acceptance evidence.
+
+## Release handoff boundary
+
+The checked-in Action is validated locally through its metadata, runner, and
+end-to-end tests, including the credential-free `static-only` inspection path:
+
+```bash
+pnpm vitest run tests/action/metadata.test.ts tests/action/README.test.ts tests/action/runner.test.ts tests/action/e2e.test.ts
+pnpm exec acl inspect fixtures/good-server/stdio.json --format markdown --fail-on high
+```
+
+The 2026-07-27 local acceptance run completed 33 test files / 321 tests and
+the complete CLI handoff sequence. Exact commands, exits, counts, the two
+filtered-run assertion failures, and the historical Phase 1 distinction are
+recorded in [POC_VALIDATION.md](POC_VALIDATION.md).
+
+This does not claim a hosted GitHub Action or Marketplace listing. Likewise,
+the local `v0.1.0-poc` tag remains unpushed and `@acl/cli` remains private.
+The exact unexecuted operator procedures and their prerequisites are recorded
+in [POC_VALIDATION.md](POC_VALIDATION.md).

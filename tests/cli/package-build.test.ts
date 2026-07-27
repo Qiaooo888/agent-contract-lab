@@ -78,4 +78,4 @@ test('build:cli packs an offline-installable command with its package documents'
   } finally {
     await rm(installDirectory, { recursive: true, force: true });
   }
-});
+}, 30_000);

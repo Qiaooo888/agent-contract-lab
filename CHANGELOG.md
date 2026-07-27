@@ -2,6 +2,31 @@
 
 All notable changes to this proof of concept are documented here.
 
+## Unreleased - Phase 2 release foundation
+
+### Added
+
+- Six-command CLI contract: `init`, `inspect`, `test`, `baseline`, `compare`,
+  and `report`, including JSON/Markdown inspection and reporting, repeatable
+  task filters, repeated runs, and immutable baseline creation.
+- Emitted, source-installable CLI build and a reusable composite Action with
+  redacted artifacts, step summaries, threshold propagation, least-privilege
+  guidance, and credential-free `static-only` inspection.
+- Local release-foundation acceptance and operator handoff documentation.
+
+### Fixed
+
+- Gave the real CLI build/pack/offline-install/bin integration smoke a scoped
+  30-second test budget after full-suite process contention reproducibly
+  exceeded Vitest's 5-second unit-test default; no global timeout changed.
+
+### Release boundary
+
+- No tag was pushed, no package was published, and no Action was published or
+  exercised on a hosted GitHub runner.
+- No real server or real model/provider quality validation is represented;
+  those benchmarks remain deferred.
+
 ## 0.1.0 - 2026-07-26
 
 ### Added

@@ -32,3 +32,22 @@ MCP version, the v2-alpha SDK line, a registry-discovered server, legacy
 HTTP+SSE, or a production deployment. See
 [ADR-002](docs/adr/ADR-002-phase2-release-foundation.md) for the decision and
 [POC_VALIDATION.md](POC_VALIDATION.md) for the limits of the tested evidence.
+
+## Phase 2 release-foundation audit
+
+Phase 2 retains the same MCP `2025-11-25` and
+`@modelcontextprotocol/sdk` `1.29.0` boundary. The source-installable CLI build
+uses the dependencies frozen by `pnpm-lock.yaml`; no protocol or SDK upgrade
+was introduced by the six-command CLI or composite Action work.
+
+The Action runs `corepack pnpm install --frozen-lockfile` and builds the CLI
+from the checked-out source. Its local static-only acceptance path uses the
+good fixture and no provider credential. This dependency audit does not cover
+a hosted Action runner, Marketplace distribution, registry publication, a
+real MCP server, or a real model/provider.
+
+The 2026-07-27 frozen install audit ran with Node `v24.18.0` and pnpm
+`10.15.1`; it covered all 12 workspace projects, reported the lockfile up to
+date, and exited 0. Lint, typecheck, the no-emit build, and emitted CLI build
+also exited 0. These are observed local results, not a guarantee for another
+platform or dependency revision.

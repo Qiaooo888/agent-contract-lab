@@ -17,13 +17,19 @@ Phase 1 PoC tag.
 
 ## Deferred release work
 
-4. Define the package/binary distribution contract, package metadata, and
-   publication process; the current `noEmit` PoC build is not a publishable
-   package.
+4. Complete registry publication readiness for `@acl/cli`: approve a license,
+   remove the intentional private-package guard, verify the packed contents,
+   select a registry/access policy, and publish only through an approved
+   operator release. Phase 2 provides a source-installable emitted CLI but did
+   not publish it.
 5. Review the MCP specification, registry guidance, and SDK release line
    before considering any protocol or SDK upgrade. Retain MCP `2025-11-25`
    and `@modelcontextprotocol/sdk` `1.29.0` until that review and its complete
    regression/acceptance validation are approved.
+6. Publish the composite Action only after an approved immutable release tag
+   is pushed and remote workflow validation succeeds. The checked-in Action
+   and example workflow are local repository artifacts, not a hosted Action or
+   Marketplace release.
 
 The local annotated `v0.1.0-poc` tag is a historical evidence marker, not a
 published package release or production readiness claim.
