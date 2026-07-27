@@ -9,7 +9,7 @@ Phase 1 PoC tag.
 Post-PoC work now provides a schema-validated 30-target catalogue, 300 tasks,
 bounded dry-run and controlled-model backend contracts, explicit adjudication
 metrics, and a redacted aggregate reporter. The 30 targets are exactly 11
-verified public servers plus 19 declared local mock/sandbox profiles. The local
+verified public servers plus 19 declared local mock/sandbox targets. The local
 acceptance report is intentionally incomplete because no remote-model batch or
 regression artifact has been recorded. See [BENCH_VALIDATION.md](BENCH_VALIDATION.md).
 

@@ -22,7 +22,7 @@ protocol/SDK decision, and [ROADMAP.md](ROADMAP.md) for deferred work.
 
 The post-PoC benchmark foundation now validates 30 targets and 300 independent
 tasks. The target count is precisely 11 verified public servers plus 19
-declared local mock/sandbox profiles; it is not a claim of 30 public servers.
+declared local mock/sandbox targets; it is not a claim of 30 public servers.
 Catalogue safety, task distribution, bounded batch definitions, and aggregate
 report generation pass locally. The aggregate report remains incomplete
 because there is no conforming remote-model calibration, repeated evaluation,
@@ -301,7 +301,7 @@ thresholds, the two objects must agree.
 - The verified CLI path is deterministic; no live model/provider run is part
   of the checked-in acceptance evidence.
 - The 30-target Contract Bench composition is 11 verified public servers plus
-  19 declared local mock/sandbox profiles, not 30 public servers.
+  19 declared local mock/sandbox targets, not 30 public servers.
 - The fixture comparison does not establish causality between static findings
   and real-model task performance.
 - Static rules are heuristics and can report false positives.

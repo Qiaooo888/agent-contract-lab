@@ -1,14 +1,82 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
-test('records the observed Contract Bench evidence without overstating public or model coverage', async () => {
-  const record = await readFile('BENCH_VALIDATION.md', 'utf8');
+const documentPaths = ['README.md', 'ROADMAP.md', 'BENCH_VALIDATION.md'] as const;
 
-  expect(record).toContain('30 verified targets');
-  expect(record).toContain('11 verified public servers');
-  expect(record).toContain('19 declared local mock/sandbox targets');
-  expect(record).toContain('300 tasks');
-  expect(record).toContain('incomplete batches');
-  expect(record).toContain('no remote model calibration artifact');
-  expect(record).not.toContain('30 verified public servers');
+function normalizeWhitespace(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function currentStatusSection(path: (typeof documentPaths)[number], contents: string): string {
+  const markers = {
+    'README.md': ['## MCP Contract Bench evidence', '## Prerequisites'],
+    'ROADMAP.md': ['## Delivered local benchmark foundation', '## Deferred validation'],
+    'BENCH_VALIDATION.md': ['## Acceptance status', '## Verified target inventory'],
+  } as const;
+  const [startMarker, endMarker] = markers[path];
+  const start = contents.indexOf(startMarker);
+  const end = contents.indexOf(endMarker, start + startMarker.length);
+
+  expect(start, `${path} current-status section start`).toBeGreaterThanOrEqual(0);
+  expect(end, `${path} current-status section end`).toBeGreaterThan(start);
+  return normalizeWhitespace(contents.slice(start, end));
+}
+
+function affirmativeClaims(contents: string): string {
+  return contents
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !/\b(?:no|not|never|without|cannot|before|until|requires?|needs?|deferred|goal)\b/i.test(sentence))
+    .join(' ');
+}
+
+describe('Contract Bench documentation', () => {
+  test('states the canonical 11-public/19-local composition in every status document', async () => {
+    const documents = await Promise.all(documentPaths.map(async (path) => [path, await readFile(path, 'utf8')] as const));
+
+    for (const [path, contents] of documents) {
+      expect(normalizeWhitespace(contents), path).toContain(
+        '11 verified public servers plus 19 declared local mock/sandbox targets',
+      );
+    }
+  });
+
+  test('discloses incomplete remote-model evidence where each document reports current status', async () => {
+    const expectedDisclosures = {
+      'README.md': ['aggregate report remains incomplete', 'No remote-model artifact'],
+      'ROADMAP.md': ['acceptance report is intentionally incomplete', 'no remote-model batch'],
+      'BENCH_VALIDATION.md': [
+        'local report remains **incomplete**',
+        'no remote model calibration artifact',
+        'no completed model evaluation',
+      ],
+    } as const;
+
+    for (const path of documentPaths) {
+      const contents = normalizeWhitespace(await readFile(path, 'utf8'));
+      for (const disclosure of expectedDisclosures[path]) {
+        expect(contents, `${path}: ${disclosure}`).toContain(disclosure);
+      }
+    }
+  });
+
+  test('does not make equivalent public-server or completed-model overclaims in current-status sections', async () => {
+    const overclaims = [
+      /\ball (?:of )?(?:the )?30 (?:verified )?targets (?:are|were) public\b/i,
+      /\b(?:the )?30 targets (?:are|were|have been) (?:all )?public\b/i,
+      /\b30 (?:verified )?public (?:MCP )?servers?\b/i,
+      /\b(?:completed|validated|successful) (?:remote[- ]model|model) (?:evaluation|run|batch)\b/i,
+      /\b(?:remote[- ]model|model) (?:evaluation|run|batch) (?:is|was|has been) (?:complete|completed|validated)\b/i,
+      /\bwe (?:completed|validated|ran) (?:the )?(?:remote[- ]model|model) (?:evaluation|run|batch)\b/i,
+    ];
+
+    for (const path of documentPaths) {
+      const contents = await readFile(path, 'utf8');
+      const status = currentStatusSection(path, contents);
+      const claims = affirmativeClaims(status);
+
+      for (const overclaim of overclaims) {
+        expect(claims, `${path}: ${overclaim}`).not.toMatch(overclaim);
+      }
+    }
+  });
 });

@@ -7,7 +7,7 @@ claim.
 
 ## Acceptance status
 
-The checked-in catalogue contains 30 verified targets: 11 verified public servers and 19 declared local mock/sandbox targets. The
+The checked-in catalogue contains 30 verified targets: 11 verified public servers plus 19 declared local mock/sandbox targets. The
 word "verified" means that the corresponding catalogue and discovery evidence
 passed ACL's local validation rules; it does not turn a local profile into a
 public server. This release does not claim 30 public servers.
