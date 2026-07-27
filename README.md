@@ -18,6 +18,28 @@ or production safety. Read [POC_VALIDATION.md](POC_VALIDATION.md) for the
 recorded results and limits, [DEPENDENCIES.md](DEPENDENCIES.md) for the
 protocol/SDK decision, and [ROADMAP.md](ROADMAP.md) for deferred work.
 
+## MCP Contract Bench evidence
+
+The post-PoC benchmark foundation now validates 30 targets and 300 independent
+tasks. The target count is precisely 11 verified public servers plus 19
+declared local mock/sandbox profiles; it is not a claim of 30 public servers.
+Catalogue safety, task distribution, bounded batch definitions, and aggregate
+report generation pass locally. The aggregate report remains incomplete
+because there is no conforming remote-model calibration, repeated evaluation,
+or regression artifact.
+
+Run the no-network validation and report paths with:
+
+```bash
+pnpm exec acl bench verify benchmark/servers
+pnpm exec acl bench run benchmark/servers --batch calibration
+pnpm exec acl bench report artifacts/contract-bench
+```
+
+Read [BENCH_VALIDATION.md](BENCH_VALIDATION.md) for the exact IDs, revisions,
+licenses, exclusions, replacement status, model boundary, observed results,
+and next controlled step.
+
 ## Prerequisites
 
 - Node.js 22 or newer
@@ -89,7 +111,7 @@ pnpm acl report artifacts/latest-run.json --format json
 pnpm acl report artifacts/latest-run.json --format markdown
 ```
 
-The six command contracts are:
+The seven top-level command groups are:
 
 ```text
 acl init <server-config> --output <directory>
@@ -98,6 +120,9 @@ acl test [<server-config>] [--config <project-config>] [--suite <directory>]
 acl baseline <run-result> --config <project-config> --output <path>
 acl compare <baseline> <current>
 acl report <run-result> --format <json|markdown>
+acl bench verify <catalog>
+acl bench run <catalog> --batch <id>
+acl bench report <artifact-directory>
 ```
 
 `test` writes `artifacts/latest-run.json` relative to the current working
@@ -207,14 +232,21 @@ closes and awaits the transport, and only then starts a later suite task.
 
 ## Model adapters
 
-The CLI benchmark command currently uses a deterministic offline planner built
-from each task's declared expectations. This makes CI repeatable and zero-cost,
-but cannot measure how a real model responds to contract wording.
+The ordinary `acl test` command still uses a deterministic offline planner
+built from each task's declared expectations. This makes CI repeatable and
+zero-cost, but cannot measure how a real model responds to contract wording.
 
-The CLI rejects `openai-compatible` project configurations in this release
-before connecting to the configured server or reading a credential. The CLI
-has no audited provider-pricing and repeat-policy contract, so inventing rates
-or silently reconciling two repeat settings would be unsafe.
+The Contract Bench adds a controlled Qwen calibration backend with explicit
+pricing and request, tool-call, time, response-byte, token, and cost limits.
+The public `acl bench run` command remains a no-network bounded dry run; the
+model backend is invoked only by an explicitly integrated backend service. The
+checked-in Qwen config is non-executable example data and stores only an
+environment-variable name, never a credential value. No remote-model artifact
+is part of the checked-in acceptance evidence.
+
+The CLI continues to reject `openai-compatible` project configurations before
+connecting to a configured server or reading a credential. That project-model
+path is separate from the bounded Contract Bench backend.
 
 `@acl/task-runner` also exports an OpenAI-compatible adapter for library use:
 
@@ -268,6 +300,8 @@ thresholds, the two objects must agree.
 
 - The verified CLI path is deterministic; no live model/provider run is part
   of the checked-in acceptance evidence.
+- The 30-target Contract Bench composition is 11 verified public servers plus
+  19 declared local mock/sandbox profiles, not 30 public servers.
 - The fixture comparison does not establish causality between static findings
   and real-model task performance.
 - Static rules are heuristics and can report false positives.

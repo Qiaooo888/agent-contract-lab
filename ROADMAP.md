@@ -4,6 +4,15 @@ This roadmap records work intentionally excluded from the frozen
 `v0.1.0-poc` evidence. None of these items is validated or delivered by the
 Phase 1 PoC tag.
 
+## Delivered local benchmark foundation
+
+Post-PoC work now provides a schema-validated 30-target catalogue, 300 tasks,
+bounded dry-run and controlled-model backend contracts, explicit adjudication
+metrics, and a redacted aggregate reporter. The 30 targets are exactly 11
+verified public servers plus 19 declared local mock/sandbox profiles. The local
+acceptance report is intentionally incomplete because no remote-model batch or
+regression artifact has been recorded. See [BENCH_VALIDATION.md](BENCH_VALIDATION.md).
+
 ## Deferred validation
 
 1. Expand the approved 30-target catalogue from 11 verified public servers
@@ -16,8 +25,11 @@ Phase 1 PoC tag.
    report must disclose the 11-public/19-local composition.
 2. Run blinded, repeated evaluations against at least one explicitly selected
    real model/provider, capturing model version, usage, pricing, variance,
-   timeouts, and cost caps. The deterministic 30-task result must not be used
-   as a substitute.
+   timeouts, and cost caps. Begin with a non-secret local config containing
+   current positive pricing and cost caps, then review the bounded calibration
+   artifact before authorizing either evaluation batch. The deterministic
+   30-task result and local 300-task catalogue validation must not be used as a
+   substitute for a completed model run.
 3. Perform production safety validation, including security review and
    OS-level isolation or an equivalent control for untrusted stdio commands.
 
