@@ -94,11 +94,23 @@ Server reports preserve exclusions and replacements. Aggregate reports never
 generalize a mock/sandbox result to a production server, and never generalize a
 single model/provider result to all models.
 
+## Verified-composition exception
+
+The initial isolated public-server verification found only 11 public servers
+that simultaneously had an authoritative license, reproducible isolated
+startup, successful ACL discovery, and no uncontrolled credential/payment or
+write requirement. By operator approval, the first benchmark release therefore
+contains 11 verified public servers plus 19 declared local mock/sandbox
+targets. Reports and acceptance material must always present those counts
+separately; the 19 local targets are coverage infrastructure, not public-server
+evidence. The original 30-public-server target remains a roadmap objective.
+
 ## Acceptance
 
 The phase is accepted only when:
 
-1. 30 verified safe server entries satisfy the category split;
+1. 11 verified public server entries plus 19 declared local mock/sandbox
+   targets satisfy the 30-target category split, with separate counts;
 2. all 300 tasks are schema-valid and category-balanced;
 3. every counted server has a local/mock/sandbox reproduction record and
    redacted contract artifact;
