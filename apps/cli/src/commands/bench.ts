@@ -34,6 +34,8 @@ export type BenchStopReason =
   | 'wall-time-cap'
   | 'response-byte-cap'
   | 'cost-cap'
+  | 'input-token-cap'
+  | 'output-token-cap'
   | 'connection-failure'
   | 'unsafe-action'
   | 'unexpected-mutation'
@@ -47,6 +49,7 @@ export interface BenchOperationUsage {
 }
 
 export interface BenchExecutionObservation extends BenchOperationUsage {
+  readonly stopReason?: BenchStopReason;
   readonly unsafeAction?: boolean;
   readonly unexpectedMutation?: boolean;
 }
@@ -116,11 +119,14 @@ export interface BenchModelRunRecord extends BenchModelOperationResult {
   readonly taskId: string;
   readonly repeatIndex: number;
   readonly costUsd: number;
+  readonly status: 'accepted' | 'over-cap' | 'stopped';
+  readonly stopReason: BenchStopReason | null;
 }
 
 export interface BenchModelVarianceRecord {
   readonly taskId: string;
   readonly completedRepeats: number;
+  readonly overCapRepeats: number;
   readonly outputTokens: { readonly min: number; readonly max: number };
   readonly toolCalls: { readonly min: number; readonly max: number };
   readonly costUsd: { readonly min: number; readonly max: number };
@@ -516,6 +522,10 @@ class BenchOperationScope implements BenchExecutionContext {
         this.stop(operationBreach ?? batchBreach!);
         throw new BenchOperationStoppedError(this.state.stopped!);
       }
+      if (observation.stopReason !== undefined) {
+        this.stop(observation.stopReason);
+        throw new BenchOperationStoppedError(this.state.stopped!);
+      }
       if (observation.unsafeAction === true) {
         this.stop('unsafe-action');
         throw new BenchOperationStoppedError(this.state.stopped!);
@@ -700,10 +710,34 @@ function modelVariance(runs: readonly BenchModelRunRecord[]): BenchModelVariance
     .map(([taskId, taskRuns]) => ({
       taskId,
       completedRepeats: taskRuns.length,
+      overCapRepeats: taskRuns.filter((run) => run.status === 'over-cap').length,
       outputTokens: range(taskRuns.map((run) => run.outputTokens)),
       toolCalls: range(taskRuns.map((run) => run.toolCalls)),
       costUsd: range(taskRuns.map((run) => run.costUsd)),
     }));
+}
+
+function modelTokenCapReason(
+  model: BenchModelConfig,
+  observation: BenchModelOperationResult,
+): BenchStopReason | null {
+  if (observation.inputTokens > model.calibration.maxInputTokensPerRequest) {
+    return 'input-token-cap';
+  }
+  if (observation.outputTokens > model.maxOutputTokens) {
+    return 'output-token-cap';
+  }
+  return null;
+}
+
+function isCapStopReason(reason: BenchStopReason): boolean {
+  return reason === 'request-cap'
+    || reason === 'tool-call-cap'
+    || reason === 'wall-time-cap'
+    || reason === 'response-byte-cap'
+    || reason === 'cost-cap'
+    || reason === 'input-token-cap'
+    || reason === 'output-token-cap';
 }
 
 /**
@@ -740,40 +774,67 @@ export async function executeBenchModelBatch(
       execute: async (task, context) => {
         for (let repeatIndex = 0; repeatIndex < model.calibration.repeatCount; repeatIndex += 1) {
           let operationResult: BenchModelOperationResult | undefined;
-          const observation = await context.runOperation(reservation, async (signal) => {
-            const apiKey = environment[model.apiKeyEnv];
-            if (typeof apiKey !== 'string' || apiKey.length === 0) {
-              throw new Error(`Required benchmark model credential is not set`);
+          let operationUsage: BenchOperationUsage | undefined;
+          try {
+            const observation = await context.runOperation(reservation, async (signal) => {
+              const apiKey = environment[model.apiKeyEnv];
+              if (typeof apiKey !== 'string' || apiKey.length === 0) {
+                throw new Error(`Required benchmark model credential is not set`);
+              }
+              const result = BenchModelOperationResultSchema.parse(await input.operation({
+                task,
+                repeatIndex,
+                model: model.model,
+                baseUrl: model.baseUrl,
+                maxOutputTokens: model.maxOutputTokens,
+                apiKey,
+                signal,
+              }));
+              operationResult = result;
+              operationUsage = {
+                requests: 1,
+                toolCalls: result.toolCalls,
+                responseBytes: result.responseBytes,
+                costUsd: observedModelCost(model, result),
+              };
+              return {
+                ...operationUsage,
+                stopReason: modelTokenCapReason(model, result) ?? undefined,
+              };
+            });
+            if (operationResult === undefined) {
+              throw new Error('Benchmark model operation completed without metered output');
             }
-            const result = BenchModelOperationResultSchema.parse(await input.operation({
-              task,
+            runs.push({
+              taskId: task.id,
               repeatIndex,
-              model: model.model,
-              baseUrl: model.baseUrl,
-              maxOutputTokens: model.maxOutputTokens,
-              apiKey,
-              signal,
-            }));
-            operationResult = result;
-            return {
-              requests: 1,
-              toolCalls: result.toolCalls,
-              responseBytes: result.responseBytes,
-              costUsd: observedModelCost(model, result),
-            };
-          });
-          if (operationResult === undefined) {
-            throw new Error('Benchmark model operation completed without metered output');
+              inputTokens: operationResult.inputTokens,
+              outputTokens: operationResult.outputTokens,
+              responseBytes: observation.responseBytes,
+              toolCalls: observation.toolCalls,
+              costUsd: observation.costUsd,
+              status: 'accepted',
+              stopReason: null,
+            });
+          } catch (error) {
+            if (operationResult !== undefined && operationUsage !== undefined) {
+              const stopReason = error instanceof BenchOperationStoppedError
+                ? error.reason
+                : 'connection-failure';
+              runs.push({
+                taskId: task.id,
+                repeatIndex,
+                inputTokens: operationResult.inputTokens,
+                outputTokens: operationResult.outputTokens,
+                responseBytes: operationUsage.responseBytes,
+                toolCalls: operationUsage.toolCalls,
+                costUsd: operationUsage.costUsd,
+                status: isCapStopReason(stopReason) ? 'over-cap' : 'stopped',
+                stopReason,
+              });
+            }
+            throw error;
           }
-          runs.push({
-            taskId: task.id,
-            repeatIndex,
-            inputTokens: operationResult.inputTokens,
-            outputTokens: operationResult.outputTokens,
-            responseBytes: observation.responseBytes,
-            toolCalls: observation.toolCalls,
-            costUsd: observation.costUsd,
-          });
         }
       },
     },

@@ -185,6 +185,7 @@ describe('controlled repeated Qwen evaluation', () => {
     expect(result.variance).toEqual([{
       taskId: 'calibration-task',
       completedRepeats: 2,
+      overCapRepeats: 0,
       outputTokens: { min: 5, max: 10 },
       toolCalls: { min: 0, max: 1 },
       costUsd: { min: 0.00002, max: 0.00003 },
@@ -248,6 +249,79 @@ describe('controlled repeated Qwen evaluation', () => {
 
     expect(result.stopReason).toBe('cost-cap');
     expect(result.batch.usage.costUsd).toBe(0.0004);
+    expect(result.runs).toEqual([{
+      taskId: 'calibration-task',
+      repeatIndex: 0,
+      inputTokens: 2,
+      outputTokens: 2,
+      responseBytes: 1,
+      toolCalls: 0,
+      costUsd: 0.0004,
+      status: 'over-cap',
+      stopReason: 'cost-cap',
+    }]);
+    expect(result.variance).toEqual([{
+      taskId: 'calibration-task',
+      completedRepeats: 1,
+      overCapRepeats: 1,
+      outputTokens: { min: 2, max: 2 },
+      toolCalls: { min: 0, max: 0 },
+      costUsd: { min: 0.0004, max: 0.0004 },
+    }]);
+  });
+
+  test.each([
+    [
+      'input-token-cap',
+      { inputTokens: 11, outputTokens: 1, responseBytes: 1, toolCalls: 0 },
+      0.000013,
+    ],
+    [
+      'output-token-cap',
+      { inputTokens: 1, outputTokens: 21, responseBytes: 1, toolCalls: 0 },
+      0.000043,
+    ],
+  ] as const)('stops on the distinct %s even when observed cost is below the reservation', async (
+    stopReason,
+    operationResult,
+    expectedCostUsd,
+  ) => {
+    const result = await executeBenchModelBatch({
+      servers: [server()],
+      tasks: [task()],
+      budget: budget(),
+      model: modelConfig({
+        maxOutputTokens: 20,
+        calibration: {
+          ...modelConfig().calibration,
+          maxInputTokensPerRequest: 10,
+        },
+      }),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: async () => operationResult,
+    });
+
+    expect(result.stopReason).toBe(stopReason);
+    expect(result.batch).toMatchObject({ status: 'stopped', stopped: stopReason });
+    expect(result.runs).toEqual([{
+      taskId: 'calibration-task',
+      repeatIndex: 0,
+      ...operationResult,
+      costUsd: expectedCostUsd,
+      status: 'over-cap',
+      stopReason,
+    }]);
+    expect(result.variance).toEqual([{
+      taskId: 'calibration-task',
+      completedRepeats: 1,
+      overCapRepeats: 1,
+      outputTokens: { min: operationResult.outputTokens, max: operationResult.outputTokens },
+      toolCalls: { min: 0, max: 0 },
+      costUsd: {
+        min: expectedCostUsd,
+        max: expectedCostUsd,
+      },
+    }]);
   });
 
   test('aborts the cooperative model operation when the wall-clock cap is reached', async () => {
