@@ -228,6 +228,7 @@ describe('OpenAI-compatible benchmark operation', () => {
         model: 'qwen3.7-plus',
         baseUrl,
         maxOutputTokens: 64,
+        maxResponseBytesPerRequest: 1_024,
         apiKey: secret,
         signal: controller.signal,
       })).resolves.toMatchObject({
@@ -255,6 +256,7 @@ describe('OpenAI-compatible benchmark operation', () => {
         model: 'qwen3.7-plus',
         baseUrl,
         maxOutputTokens: 64,
+        maxResponseBytesPerRequest: 1_024,
         apiKey: secret,
         signal: controller.signal,
       });
@@ -277,6 +279,7 @@ describe('OpenAI-compatible benchmark operation', () => {
           model: 'qwen3.7-plus',
           baseUrl,
           maxOutputTokens: 64,
+          maxResponseBytesPerRequest: 1_024,
           apiKey: secret,
           signal: new AbortController().signal,
         });
@@ -303,10 +306,57 @@ describe('OpenAI-compatible benchmark operation', () => {
         model: 'qwen3.7-plus',
         baseUrl,
         maxOutputTokens: 64,
+        maxResponseBytesPerRequest: 1_024,
         apiKey: secret,
         signal: new AbortController().signal,
       })).rejects.toThrow(/usage/i);
     });
+  });
+
+  test('cancels a streaming response as soon as it exceeds the per-request byte cap', async () => {
+    const completeBody = new TextEncoder().encode(`${JSON.stringify({
+      usage: { prompt_tokens: 12, completion_tokens: 8 },
+      choices: [{ message: { content: 'ok' } }],
+    })}${' '.repeat(4_096)}`);
+    let emittedBytes = 0;
+    let cancelled = false;
+    let requestSignal: AbortSignal | null | undefined;
+    const responseBody = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (emittedBytes === completeBody.byteLength) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(completeBody.slice(emittedBytes, emittedBytes + 1));
+        emittedBytes += 1;
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      requestSignal = init?.signal;
+      return new Response(responseBody, {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    const signal = new AbortController().signal;
+
+    await expect(createOpenAiCompatibleBenchOperation(fetchImpl)({
+      task: task(),
+      repeatIndex: 0,
+      model: 'qwen3.7-plus',
+      baseUrl: 'https://provider.example/v1',
+      maxOutputTokens: 64,
+      maxResponseBytesPerRequest: 64,
+      apiKey: secret,
+      signal,
+    })).rejects.toThrow(/exceeded 64 bytes/i);
+
+    expect(requestSignal).toBe(signal);
+    expect(cancelled).toBe(true);
+    expect(emittedBytes).toBeLessThan(completeBody.byteLength);
   });
 });
 
@@ -317,6 +367,7 @@ describe('controlled repeated Qwen evaluation', () => {
       calls += 1;
       expect(input.signal).toBeInstanceOf(AbortSignal);
       expect(input.apiKey).toBe(secret);
+      expect(input.maxResponseBytesPerRequest).toBe(1_024);
       return {
         inputTokens: 10,
         outputTokens: calls * 5,

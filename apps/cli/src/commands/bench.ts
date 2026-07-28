@@ -100,6 +100,7 @@ export interface BenchModelOperationInput {
   readonly model: 'qwen3.7-plus';
   readonly baseUrl: string;
   readonly maxOutputTokens: number;
+  readonly maxResponseBytesPerRequest: number;
   readonly apiKey: string;
   readonly signal: AbortSignal;
 }
@@ -122,6 +123,69 @@ const OpenAiCompatibleUsageSchema = z.object({
   }),
 });
 
+async function cancelResponseReader(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+  try {
+    await reader.cancel();
+  } catch {
+    // The response remains rejected even when a provider stream refuses cancellation.
+  }
+}
+
+async function readBoundedResponseBody(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<string> {
+  const declaredLength = response.headers.get('content-length');
+  if (declaredLength !== null && Number(declaredLength) > maxBytes) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // The byte limit remains authoritative even when cancellation fails.
+    }
+    throw new ValidationError(`Benchmark model response exceeded ${maxBytes} bytes`);
+  }
+  if (!response.body) return '';
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  let rejectAborted: ((reason: ValidationError) => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    rejectAborted = reject;
+  });
+  const abortRead = () => {
+    void cancelResponseReader(reader);
+    rejectAborted?.(new ValidationError('Benchmark model response read was aborted'));
+  };
+  if (signal.aborted) abortRead();
+  else signal.addEventListener('abort', abortRead, { once: true });
+
+  try {
+    while (true) {
+      const next = await Promise.race([reader.read(), aborted]);
+      if (next.done) break;
+      totalBytes += next.value.byteLength;
+      if (totalBytes > maxBytes) {
+        await cancelResponseReader(reader);
+        throw new ValidationError(`Benchmark model response exceeded ${maxBytes} bytes`);
+      }
+      chunks.push(next.value);
+    }
+  } finally {
+    signal.removeEventListener('abort', abortRead);
+    reader.releaseLock();
+  }
+
+  const body = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(body);
+}
+
 /**
  * Adapts one OpenAI-compatible chat completion to the metered observation
  * consumed by the bounded model runner. Provider bodies and credentials are
@@ -130,7 +194,15 @@ const OpenAiCompatibleUsageSchema = z.object({
 export function createOpenAiCompatibleBenchOperation(
   fetchImpl: typeof fetch = fetch,
 ): BenchModelOperation {
-  return async ({ task, model, baseUrl, maxOutputTokens, apiKey, signal }) => {
+  return async ({
+    task,
+    model,
+    baseUrl,
+    maxOutputTokens,
+    maxResponseBytesPerRequest,
+    apiKey,
+    signal,
+  }) => {
     const endpoint = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
     let response: Response;
     try {
@@ -155,9 +227,15 @@ export function createOpenAiCompatibleBenchOperation(
     }
 
     let responseText: string;
+    try {
+      responseText = await readBoundedResponseBody(response, maxResponseBytesPerRequest, signal);
+    } catch (error) {
+      if (error instanceof ValidationError) throw error;
+      throw new ValidationError('Benchmark model response stream failed');
+    }
+
     let payload: unknown;
     try {
-      responseText = await response.text();
       payload = JSON.parse(responseText) as unknown;
     } catch {
       throw new ValidationError('Benchmark model response was not valid JSON');
@@ -850,6 +928,7 @@ export async function executeBenchModelBatch(
                 model: model.model,
                 baseUrl: model.baseUrl,
                 maxOutputTokens: model.maxOutputTokens,
+                maxResponseBytesPerRequest: model.calibration.maxResponseBytesPerRequest,
                 apiKey,
                 signal,
               }));
