@@ -96,7 +96,7 @@ export interface ExecuteBenchBatchInput {
 }
 
 export interface BenchModelOperationInput {
-  readonly task: BenchTask;
+  readonly task: BenchModelRequestTask;
   readonly targetTools: readonly string[];
   readonly repeatIndex: number;
   readonly model: 'qwen3.7-plus';
@@ -106,6 +106,9 @@ export interface BenchModelOperationInput {
   readonly apiKey: string;
   readonly signal: AbortSignal;
 }
+
+/** The provider receives prompt and task identity only; local assertions stay in the runner. */
+export type BenchModelRequestTask = Omit<BenchTask, 'assertions'>;
 
 export interface BenchModelOperationResult {
   readonly inputTokens: number;
@@ -250,7 +253,10 @@ export function scoreStructuredBenchAnswer(
 
 const structuredCalibrationSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (exactly "success", "refusal", or "error"), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
 
-function verifiedTargetContextMessage(task: BenchTask, targetTools: readonly string[]): string {
+function verifiedTargetContextMessage(
+  task: Pick<BenchModelRequestTask, 'serverId'>,
+  targetTools: readonly string[],
+): string {
   const sortedTools = [...new Set(targetTools)].sort((left, right) => left.localeCompare(right, 'en'));
   return `Target: ${task.serverId}\nAllowed tools: ${sortedTools.join(', ')}\nEvery "tools" item must be selected exactly from the allowed tools list.`;
 }
@@ -1033,6 +1039,20 @@ function effectiveModelBudget(
   });
 }
 
+function validateHeldoutModelPreflight(
+  budget: BatchBudget,
+  model: BenchModelConfig,
+): void {
+  if (!isHeldoutBatch(budget.id)) return;
+  if (model.calibration.repeatCount !== 1) {
+    throw new ValidationError('Held-out model batches require calibration.repeatCount === 1');
+  }
+  const effectiveBudget = effectiveModelBudget(budget, model);
+  if (effectiveBudget.maxRequests < 30) {
+    throw new ValidationError('Held-out model batches require at least 30 effective requests');
+  }
+}
+
 function maximumModelOperationCost(model: BenchModelConfig): number {
   return (
     model.calibration.maxInputTokensPerRequest * model.pricing.inputUsdPerMillionTokens
@@ -1158,6 +1178,11 @@ function validateHeldoutExecutionInput(input: ExecuteBenchModelBatchInput): void
   }
 }
 
+function projectBenchModelRequestTask(task: BenchTask): BenchModelRequestTask {
+  const { assertions: _assertions, ...requestTask } = task;
+  return requestTask;
+}
+
 /**
  * Runs Qwen calls only inside the batch runner's metered operation capability.
  * AbortSignal requests cooperative cancellation; this does not claim to kill
@@ -1174,6 +1199,7 @@ export async function executeBenchModelBatch(
   }
   validateHeldoutExecutionInput(input);
   const budget = effectiveModelBudget(BatchBudgetSchema.parse(input.budget), model);
+  validateHeldoutModelPreflight(budget, model);
   const environment = input.environment ?? process.env;
   const runs: BenchModelRunRecord[] = [];
   const scores: BenchModelScoreRecord[] = [];
@@ -1211,7 +1237,7 @@ export async function executeBenchModelBatch(
               let rawResult: BenchModelOperationResult;
               try {
                 rawResult = await input.operation({
-                  task,
+                  task: projectBenchModelRequestTask(task),
                   targetTools: targetToolsByServer.get(task.serverId)!,
                   repeatIndex,
                   model: model.model,
@@ -1423,6 +1449,7 @@ export async function runBenchModel(
     throw new ValidationError(`Unknown benchmark batch ${JSON.stringify(options.batch)}`);
   }
   const model = await loadBenchModelConfig(options.modelPath);
+  validateHeldoutModelPreflight(budget, model);
   const heldoutSelection = isHeldoutBatch(budget.id)
     ? await (async () => {
       const { loadHeldoutSelection } = await import('./bench-heldout.js');

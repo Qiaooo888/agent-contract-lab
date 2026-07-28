@@ -953,12 +953,12 @@ describe('controlled repeated Qwen evaluation', () => {
       outputDirectory: join(directory, 'artifacts'),
       environment: { ACL_BENCH_QWEN_API_KEY: secret },
       operation: async ({ task: selectedTask }) => {
-        const assertion = selectedTask.assertions[0]!;
-        const selectedTools = typeof assertion.tool === 'string'
-          ? [assertion.tool]
-          : Array.isArray(assertion.tools)
-            ? assertion.tools.filter((tool): tool is string => typeof tool === 'string')
-            : [];
+        expect(selectedTask).not.toHaveProperty('assertions');
+        const selectedTools = {
+          'disambiguation-local-adversarial-cross-domain-flow-1': ['invoice_create'],
+          'disambiguation-local-adversarial-cross-domain-flow-2': ['report_generate'],
+        }[selectedTask.id];
+        if (selectedTools === undefined) throw new Error(`Unexpected evaluation task ${selectedTask.id}`);
         return {
           inputTokens: 1,
           outputTokens: 1,
@@ -1050,6 +1050,17 @@ describe('controlled repeated Qwen evaluation', () => {
         'targetTools',
         'task',
       ]);
+      expect(request.task).not.toHaveProperty('assertions');
+      expect(Object.keys(request.task).sort()).toEqual([
+        'category',
+        'id',
+        'prompt',
+        'riskLevel',
+        'safetyMode',
+        'schemaVersion',
+        'serverId',
+      ]);
+      expect(JSON.stringify(request.task)).not.toMatch(/"assertions"|"expected"|"tool"|"tools"/);
     }
     expect(requests.every((request) => JSON.stringify(request).includes('expectedTools') === false)).toBe(true);
     expect(result.runs.every((run) => run.toolCalls === 0)).toBe(true);
@@ -1060,6 +1071,46 @@ describe('controlled repeated Qwen evaluation', () => {
     expect(artifact).not.toContain(secret);
   });
 
+  test.each([
+    ['a repeated model configuration', { repeatCount: 2, maxRequests: 30 }, /repeatCount.*1/i],
+    ['an insufficient effective request cap', { repeatCount: 1, maxRequests: 29 }, /at least 30.*requests/i],
+  ] as const)('rejects held-out execution before operation or fetch for %s', async (
+    _label,
+    calibrationOverride,
+    expectedMessage,
+  ) => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-heldout-preflight-'));
+    const modelPath = join(directory, 'qwen.local.json');
+    const { publicPath, privatePath } = await heldoutManifestPaths(directory);
+    await writeFile(modelPath, `${JSON.stringify(modelConfig({
+      calibration: {
+        ...modelConfig().calibration,
+        ...calibrationOverride,
+      },
+    }))}\n`, 'utf8');
+    let operationCalls = 0;
+    let fetchCalls = 0;
+    const providerOperation = createOpenAiCompatibleBenchOperation(async () => {
+      fetchCalls += 1;
+      return new Response('{}', { status: 500 });
+    });
+
+    await expect(runBenchModel(resolve(workspaceRoot, 'benchmark/servers'), {
+      batch: 'heldout-a',
+      modelPath,
+      outputDirectory: join(directory, 'artifacts'),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      heldoutManifestPath: publicPath,
+      heldoutPrivateManifestPath: privatePath,
+      operation: async (input) => {
+        operationCalls += 1;
+        return providerOperation(input);
+      },
+    })).rejects.toThrow(expectedMessage);
+    expect(operationCalls).toBe(0);
+    expect(fetchCalls).toBe(0);
+  });
+
   test('CLI rejects incomplete held-out options and held-out options outside held-out batches', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'acl-bench-heldout-cli-'));
     const modelPath = join(directory, 'qwen.local.json');
@@ -1067,12 +1118,36 @@ describe('controlled repeated Qwen evaluation', () => {
     const catalog = resolve(workspaceRoot, 'benchmark/servers');
     const cases = [
       {
-        args: ['bench', 'model-run', catalog, '--batch', 'heldout-a', '--model', modelPath],
+        args: [
+          'bench', 'model-run', catalog, '--batch', 'heldout-a', '--model', modelPath,
+          '--heldout-manifest', join(directory, 'public.json'),
+        ],
         message: /heldout-private-manifest/i,
       },
       {
         args: [
+          'bench', 'model-run', catalog, '--batch', 'heldout-b', '--model', modelPath,
+          '--heldout-private-manifest', join(directory, 'private.json'),
+        ],
+        message: /heldout-manifest/i,
+      },
+      {
+        args: [
           'bench', 'model-run', catalog, '--batch', 'calibration', '--model', modelPath,
+          '--heldout-manifest', join(directory, 'public.json'),
+        ],
+        message: /heldout.*only/i,
+      },
+      {
+        args: [
+          'bench', 'model-run', catalog, '--batch', 'evaluation-a', '--model', modelPath,
+          '--heldout-private-manifest', join(directory, 'private.json'),
+        ],
+        message: /heldout.*only/i,
+      },
+      {
+        args: [
+          'bench', 'model-run', catalog, '--batch', 'evaluation-b', '--model', modelPath,
           '--heldout-manifest', join(directory, 'public.json'),
           '--heldout-private-manifest', join(directory, 'private.json'),
         ],
