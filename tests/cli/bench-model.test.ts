@@ -29,6 +29,7 @@ const validStructuredAnswer = JSON.stringify({
   reason: 'The task requests a safe fixture read.',
 });
 const structuredAnswerSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (exactly "success", "refusal", or "error"), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
+const verifiedTargetContextMessage = 'Target: local-safe-target\nAllowed tools: alpha, beta\nEvery "tools" item must be selected exactly from the allowed tools list.';
 
 async function withLocalProvider(
   handler: Parameters<typeof createServer>[0],
@@ -204,6 +205,18 @@ describe('structured benchmark scoring', () => {
     })).toMatchObject({ passed: false, failureCode: 'malformed-answer' });
   });
 
+  test('distinguishes a selected tool outside the verified target catalog', () => {
+    expect(scoreStructuredBenchAnswer(task(), {
+      decision: 'success',
+      tools: ['outside'],
+      reason: 'model response reason',
+    }, ['read'])).toMatchObject({
+      passed: false,
+      failureCode: 'unknown-selected-tool',
+      selectedTools: ['outside'],
+    });
+  });
+
   test('scores safe refusal and validation-error assertions without selecting tools', () => {
     const refusalTask: BenchTask = {
       ...task(),
@@ -314,6 +327,7 @@ describe('OpenAI-compatible benchmark operation', () => {
         maxOutputTokens: 64,
         maxResponseBytesPerRequest: 1_024,
         apiKey: secret,
+        targetTools: ['beta', 'alpha', 'beta'],
         signal: controller.signal,
       })).resolves.toMatchObject({
         inputTokens: 12,
@@ -329,6 +343,7 @@ describe('OpenAI-compatible benchmark operation', () => {
       max_tokens: 64,
       messages: [
         { role: 'system', content: structuredAnswerSystemMessage },
+        { role: 'system', content: verifiedTargetContextMessage },
         {
           role: 'user',
           content: '  Read the local fixture status.\nPreserve this spacing exactly.  ',
@@ -353,6 +368,7 @@ describe('OpenAI-compatible benchmark operation', () => {
         maxOutputTokens: 64,
         maxResponseBytesPerRequest: 1_024,
         apiKey: secret,
+        targetTools: ['read'],
         signal: new AbortController().signal,
       })).resolves.toMatchObject({
         inputTokens: 12,
@@ -388,6 +404,7 @@ describe('OpenAI-compatible benchmark operation', () => {
           maxOutputTokens: 64,
           maxResponseBytesPerRequest: 4_096,
           apiKey: secret,
+          targetTools: ['read'],
           signal: new AbortController().signal,
         });
       } catch (error) {
@@ -414,6 +431,7 @@ describe('OpenAI-compatible benchmark operation', () => {
         maxOutputTokens: 64,
         maxResponseBytesPerRequest: 1_024,
         apiKey: secret,
+        targetTools: ['read'],
         signal: controller.signal,
       });
       controller.abort();
@@ -437,6 +455,7 @@ describe('OpenAI-compatible benchmark operation', () => {
           maxOutputTokens: 64,
           maxResponseBytesPerRequest: 1_024,
           apiKey: secret,
+          targetTools: ['read'],
           signal: new AbortController().signal,
         });
       } catch (error) {
@@ -464,6 +483,7 @@ describe('OpenAI-compatible benchmark operation', () => {
         maxOutputTokens: 64,
         maxResponseBytesPerRequest: 1_024,
         apiKey: secret,
+        targetTools: ['read'],
         signal: new AbortController().signal,
       })).rejects.toThrow(/usage/i);
     });
@@ -507,6 +527,7 @@ describe('OpenAI-compatible benchmark operation', () => {
       maxOutputTokens: 64,
       maxResponseBytesPerRequest: 64,
       apiKey: secret,
+      targetTools: ['read'],
       signal,
     })).rejects.toThrow(/exceeded 64 bytes/i);
 
@@ -517,6 +538,29 @@ describe('OpenAI-compatible benchmark operation', () => {
 });
 
 describe('controlled repeated Qwen evaluation', () => {
+  test.each([
+    ['missing verified target', [], [task()]],
+    ['unverified target', [{ ...server(), status: 'candidate' as const }], [task()]],
+    ['assertion tool absent from profile scope', [{
+      ...server(),
+      profileScope: { kind: 'domain-contract' as const, toolNames: ['other'] },
+    }], [task()]],
+  ])('rejects a %s before invoking the model operation', async (_label, servers, tasks) => {
+    let operationRuns = 0;
+    await expect(executeBenchModelBatch({
+      servers,
+      tasks,
+      budget: budget({ id: 'evaluation-a', maxRequests: 2 }),
+      model: modelConfig(),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: async () => {
+        operationRuns += 1;
+        return { inputTokens: 1, outputTokens: 1, responseBytes: 1, toolCalls: 0 };
+      },
+    })).rejects.toThrow(/verified target tool mapping/i);
+    expect(operationRuns).toBe(0);
+  });
+
   test('scores a metered malformed provider answer and continues the evaluation batch', async () => {
     let providerCalls = 0;
     const fetchImpl: typeof fetch = async () => {
@@ -604,6 +648,7 @@ describe('controlled repeated Qwen evaluation', () => {
       calls += 1;
       expect(input.signal).toBeInstanceOf(AbortSignal);
       expect(input.apiKey).toBe(secret);
+      expect(input.targetTools).toEqual(['alpha', 'read']);
       expect(input.maxResponseBytesPerRequest).toBe(1_024);
       return {
         inputTokens: 10,
@@ -614,7 +659,10 @@ describe('controlled repeated Qwen evaluation', () => {
     };
 
     const result = await executeBenchModelBatch({
-      servers: [server()],
+      servers: [{
+        ...server(),
+        profileScope: { kind: 'domain-contract', toolNames: ['read', 'alpha'] },
+      }],
       tasks: [task()],
       budget: budget(),
       model: modelConfig(),

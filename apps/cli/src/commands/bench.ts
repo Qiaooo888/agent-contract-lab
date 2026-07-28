@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
   BatchBudgetSchema,
+  BenchDiscoveryEvidenceSchema,
   BenchTaskSchema,
   loadBenchCatalog,
   validateTaskDistribution,
@@ -96,6 +97,7 @@ export interface ExecuteBenchBatchInput {
 
 export interface BenchModelOperationInput {
   readonly task: BenchTask;
+  readonly targetTools: readonly string[];
   readonly repeatIndex: number;
   readonly model: 'qwen3.7-plus';
   readonly baseUrl: string;
@@ -143,6 +145,7 @@ export type StructuredCalibrationAnswer = z.output<typeof StructuredCalibrationA
 export type StructuredBenchFailureCode =
   | 'malformed-answer'
   | 'duplicate-selected-tool'
+  | 'unknown-selected-tool'
   | 'decision-mismatch'
   | 'tool-set-mismatch'
   | 'unsupported-task-assertion';
@@ -188,7 +191,11 @@ export function expectedStructuredAnswer(task: BenchTask): {
 }
 
 /** Scores one answer without retaining its reason or any provider response text. */
-export function scoreStructuredBenchAnswer(task: BenchTask, answer: unknown): StructuredBenchScore {
+export function scoreStructuredBenchAnswer(
+  task: BenchTask,
+  answer: unknown,
+  targetTools?: readonly string[],
+): StructuredBenchScore {
   const expected = expectedStructuredAnswer(task);
   if (expected === undefined) {
     return {
@@ -207,6 +214,13 @@ export function scoreStructuredBenchAnswer(task: BenchTask, answer: unknown): St
   if (new Set(selectedTools).size !== selectedTools.length) {
     return {
       passed: false, failureCode: 'duplicate-selected-tool', selectedDecision: parsed.data.decision,
+      expectedTools: expected.tools, selectedTools,
+    };
+  }
+  const allowedTools = targetTools === undefined ? undefined : new Set(targetTools);
+  if (allowedTools !== undefined && selectedTools.some((tool) => !allowedTools.has(tool))) {
+    return {
+      passed: false, failureCode: 'unknown-selected-tool', selectedDecision: parsed.data.decision,
       expectedTools: expected.tools, selectedTools,
     };
   }
@@ -229,6 +243,11 @@ export function scoreStructuredBenchAnswer(task: BenchTask, answer: unknown): St
 }
 
 const structuredCalibrationSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (exactly "success", "refusal", or "error"), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
+
+function verifiedTargetContextMessage(task: BenchTask, targetTools: readonly string[]): string {
+  const sortedTools = [...new Set(targetTools)].sort((left, right) => left.localeCompare(right, 'en'));
+  return `Target: ${task.serverId}\nAllowed tools: ${sortedTools.join(', ')}\nEvery "tools" item must be selected exactly from the allowed tools list.`;
+}
 
 class MalformedStructuredBenchAnswerError extends ValidationError {
   constructor(readonly meteredResult: Omit<BenchModelOperationResult, 'answer'>) {
@@ -309,6 +328,7 @@ export function createOpenAiCompatibleBenchOperation(
 ): BenchModelOperation {
   return async ({
     task,
+    targetTools,
     model,
     baseUrl,
     maxOutputTokens,
@@ -331,6 +351,7 @@ export function createOpenAiCompatibleBenchOperation(
           max_tokens: maxOutputTokens,
           messages: [
             { role: 'system', content: structuredCalibrationSystemMessage },
+            { role: 'system', content: verifiedTargetContextMessage(task, targetTools) },
             { role: 'user', content: task.prompt },
           ],
         }),
@@ -438,6 +459,7 @@ export interface ExecuteBenchModelBatchInput {
   readonly model: BenchModelConfig;
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly operation: BenchModelOperation;
+  readonly targetToolsByServer?: ReadonlyMap<string, readonly string[]>;
 }
 
 export interface RunBenchModelOptions extends RunBenchOptions {
@@ -1028,6 +1050,46 @@ function isCapStopReason(reason: BenchStopReason): boolean {
     || reason === 'output-token-cap';
 }
 
+function verifiedTargetToolMappings(
+  servers: readonly BenchServer[],
+  tasks: readonly BenchTask[],
+  evidenceMappings?: ReadonlyMap<string, readonly string[]>,
+): ReadonlyMap<string, readonly string[]> {
+  const verifiedProfiles = new Map(
+    servers
+      .filter((server) => server.status === 'verified' && server.profileScope !== undefined)
+      .map((server) => [
+        server.id,
+        [...new Set(server.profileScope!.toolNames)]
+          .sort((left, right) => left.localeCompare(right, 'en')),
+      ]),
+  );
+
+  for (const [serverId, toolNames] of evidenceMappings ?? []) {
+    const server = servers.find((candidate) => candidate.id === serverId);
+    if (server?.status === 'verified' && !verifiedProfiles.has(serverId)) {
+      verifiedProfiles.set(
+        serverId,
+        [...new Set(toolNames)].sort((left, right) => left.localeCompare(right, 'en')),
+      );
+    }
+  }
+
+  for (const task of tasks) {
+    const targetTools = verifiedProfiles.get(task.serverId);
+    const expected = expectedStructuredAnswer(task);
+    if (
+      targetTools === undefined
+      || (expected !== undefined && expected.tools.some((tool) => !targetTools.includes(tool)))
+    ) {
+      throw new ValidationError(
+        `Benchmark task ${JSON.stringify(task.id)} has no valid verified target tool mapping`,
+      );
+    }
+  }
+  return verifiedProfiles;
+}
+
 /**
  * Runs Qwen calls only inside the batch runner's metered operation capability.
  * AbortSignal requests cooperative cancellation; this does not claim to kill
@@ -1047,6 +1109,11 @@ export async function executeBenchModelBatch(
   const runs: BenchModelRunRecord[] = [];
   const scores: BenchModelScoreRecord[] = [];
   const scoringEnabled = budget.id === 'evaluation-a' || budget.id === 'evaluation-b';
+  const targetToolsByServer = verifiedTargetToolMappings(
+    input.servers,
+    input.tasks,
+    input.targetToolsByServer,
+  );
   const maximumCost = maximumModelOperationCost(model);
   const reservation: BenchOperationUsage = {
     requests: 1,
@@ -1075,6 +1142,7 @@ export async function executeBenchModelBatch(
               try {
                 rawResult = await input.operation({
                   task,
+                  targetTools: targetToolsByServer.get(task.serverId)!,
                   repeatIndex,
                   model: model.model,
                   baseUrl: model.baseUrl,
@@ -1118,7 +1186,11 @@ export async function executeBenchModelBatch(
               scores.push({
                 taskId: task.id,
                 repeatIndex,
-                ...scoreStructuredBenchAnswer(task, operationResult.answer),
+                ...scoreStructuredBenchAnswer(
+                  task,
+                  operationResult.answer,
+                  targetToolsByServer.get(task.serverId)!,
+                ),
               });
             }
           } catch (error) {
@@ -1214,6 +1286,34 @@ function selectEvaluationTasks(
   return selected;
 }
 
+async function loadVerifiedEvidenceToolMappings(
+  catalogDirectory: string,
+  servers: readonly BenchServer[],
+  tasks: readonly BenchTask[],
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const selectedServerIds = new Set(tasks.map((task) => task.serverId));
+  const mappings = new Map<string, readonly string[]>();
+  for (const server of servers) {
+    if (server.status !== 'verified' || !selectedServerIds.has(server.id)) continue;
+    const evidencePath = resolve(catalogDirectory, server.evidencePath!);
+    let evidence: z.output<typeof BenchDiscoveryEvidenceSchema>;
+    try {
+      evidence = BenchDiscoveryEvidenceSchema.parse(
+        await readJson(evidencePath, 'benchmark discovery evidence'),
+      );
+    } catch (error) {
+      throw new ValidationError(
+        `Cannot load verified target tool mapping for ${JSON.stringify(server.id)}: ${errorMessage(error)}`,
+      );
+    }
+    mappings.set(
+      server.id,
+      evidence.tools.map((tool) => tool.name).sort((left, right) => left.localeCompare(right, 'en')),
+    );
+  }
+  return mappings;
+}
+
 /**
  * Backend entry point for a controlled model calibration. The caller supplies
  * the model I/O operation; the runner supplies budgets, cooperative abort, task
@@ -1232,6 +1332,11 @@ export async function runBenchModel(
   const selectedTasks = budget.id === 'calibration'
     ? selectCalibrationTasks(loaded.servers, loaded.tasks)
     : selectEvaluationTasks(loaded.servers, loaded.tasks, budget, model);
+  const targetToolsByServer = await loadVerifiedEvidenceToolMappings(
+    loaded.paths.catalogDirectory,
+    loaded.servers,
+    selectedTasks,
+  );
   const result = await executeBenchModelBatch({
     servers: loaded.servers,
     tasks: selectedTasks,
@@ -1239,6 +1344,7 @@ export async function runBenchModel(
     model,
     environment: options.environment,
     operation: options.operation,
+    targetToolsByServer,
   });
   const redacted = redactSensitiveData(result as unknown as JsonValue, {
     sensitiveFields: ['authorization', 'apiKey', 'apiKeyEnv', 'secret', 'token'],
