@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Adjudication } from '@acl/bench-catalog';
@@ -8,6 +8,7 @@ import {
   calculateRuleQuality,
   runBenchReport,
 } from '../../apps/cli/src/commands/bench-report.js';
+import { runBenchModel } from '../../apps/cli/src/commands/bench.js';
 import { runCli } from '../cli/helpers.js';
 
 const workspaceRoot = resolve(import.meta.dirname, '../..');
@@ -341,6 +342,110 @@ async function rewriteInspectionEvidence(
 }
 
 describe('contract bench aggregate report', () => {
+  test('accepts runner scores that fall back from an empty tool and reject empty tool names', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-score-roundtrip-'));
+    try {
+      const copiedTaskDirectory = join(directory, 'tasks');
+      await cp(taskDirectory, copiedTaskDirectory, { recursive: true });
+      const disambiguationPath = join(copiedTaskDirectory, 'disambiguation.json');
+      const tasks = JSON.parse(await readFile(disambiguationPath, 'utf8')) as Array<{
+        id: string;
+        assertions: unknown[];
+      }>;
+      const fallbackTask = tasks.find((task) => task.id === evaluationTaskIds[0]);
+      const invalidTask = tasks.find((task) => task.id === evaluationTaskIds[1]);
+      if (fallbackTask === undefined || invalidTask === undefined) throw new Error('Evaluation task fixture is missing');
+      fallbackTask.assertions = [{ type: 'tool-selection', tool: '', tools: ['invoice_create'] }];
+      invalidTask.assertions = [{ type: 'tool-selection', tool: '', tools: [''] }];
+      await writeFile(disambiguationPath, `${JSON.stringify(tasks)}\n`, 'utf8');
+
+      const inputs = await writeReportInputs(directory);
+      const budgets = JSON.parse(await readFile(inputs.budgetPath, 'utf8')) as Array<{
+        id: string;
+        maxResponseBytes: number;
+      }>;
+      const evaluationBudget = budgets.find((entry) => entry.id === 'evaluation-a');
+      if (evaluationBudget === undefined) throw new Error('Evaluation budget fixture is missing');
+      evaluationBudget.maxResponseBytes = 2_048;
+      await writeFile(
+        inputs.budgetPath,
+        `${JSON.stringify([evaluationBudget])}\n`,
+        'utf8',
+      );
+      const modelPath = join(directory, 'qwen.local.json');
+      await writeFile(modelPath, `${JSON.stringify({
+        schemaVersion: 1,
+        provider: 'qwen',
+        model: 'qwen3.7-plus',
+        baseUrl: 'https://provider.example/v1',
+        apiKeyEnv: 'ACL_BENCH_QWEN_API_KEY',
+        exampleOnly: false,
+        maxOutputTokens: 1_024,
+        pricing: {
+          currency: 'USD',
+          inputUsdPerMillionTokens: 1,
+          outputUsdPerMillionTokens: 1,
+          source: 'Roundtrip test fixture rates.',
+        },
+        calibration: {
+          batchId: 'calibration', repeatCount: 1, maxRequests: 2, maxToolCalls: 4,
+          maxWallClockMs: 30_000, maxResponseBytes: 2_048, maxCostUsd: 1,
+          maxInputTokensPerRequest: 8_192, maxToolCallsPerRequest: 2,
+          maxResponseBytesPerRequest: 1_024,
+        },
+      })}\n`, 'utf8');
+
+      const modelBatch = await runBenchModel(catalogDirectory, {
+        batch: 'evaluation-a',
+        taskDirectory: copiedTaskDirectory,
+        budgetPath: inputs.budgetPath,
+        outputDirectory: directory,
+        modelPath,
+        environment: { ACL_BENCH_QWEN_API_KEY: 'roundtrip-test-secret' },
+        operation: async ({ task }) => ({
+          inputTokens: 1,
+          outputTokens: 1,
+          responseBytes: 1,
+          toolCalls: 0,
+          answer: {
+            decision: 'success',
+            tools: task.id === evaluationTaskIds[0] ? ['invoice_create'] : [],
+            reason: 'Roundtrip test answer.',
+          },
+        }),
+      });
+
+      expect(modelBatch.scores).toEqual([
+        expect.objectContaining({
+          taskId: evaluationTaskIds[0],
+          passed: true,
+          failureCode: null,
+          expectedTools: ['invoice_create'],
+        }),
+        expect.objectContaining({
+          taskId: evaluationTaskIds[1],
+          passed: false,
+          failureCode: 'unsupported-task-assertion',
+          expectedTools: [],
+        }),
+      ]);
+      await expect(runBenchReport(directory, {
+        catalogDirectory,
+        taskDirectory: copiedTaskDirectory,
+        ...inputs,
+      })).resolves.toMatchObject({
+        modelBatches: [
+          expect.objectContaining({
+            batchId: 'evaluation-a',
+            score: expect.objectContaining({ passed: 1, failed: 1, scoreRate: 0.5 }),
+          }),
+        ],
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   test.each([
     {
       name: 'unsupported-task-assertion on a supported task',

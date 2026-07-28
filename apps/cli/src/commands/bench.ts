@@ -165,7 +165,7 @@ function assertionToolNames(assertion: BenchTask['assertions'][number]): string[
   return undefined;
 }
 
-function expectedStructuredAnswer(task: BenchTask): {
+export function expectedStructuredAnswer(task: BenchTask): {
   decision: StructuredCalibrationAnswer['decision'];
   tools: string[];
 } | undefined {

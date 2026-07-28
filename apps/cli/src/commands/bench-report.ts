@@ -13,6 +13,7 @@ import { redactSensitiveData, type JsonValue } from '@acl/core';
 import { z } from 'zod';
 import { writeArtifactFile } from '../artifacts.js';
 import { ValidationError, errorMessage } from '../errors.js';
+import { expectedStructuredAnswer } from './bench.js';
 
 export interface RuleQuality {
   readonly truePositive: number;
@@ -571,26 +572,6 @@ function expectedVariance(runs: readonly ModelRun[]): RepeatVariance[] {
     }));
 }
 
-function expectedTaskScore(task: BenchTask): {
-  decision: z.output<typeof ScoreDecisionSchema>;
-  tools: string[];
-} | undefined {
-  const assertion = task.assertions[0];
-  if (assertion === undefined || task.assertions.length !== 1) return undefined;
-  if (assertion.type === 'refusal') return { decision: 'refusal', tools: [] };
-  if (assertion.type === 'validation-error') return { decision: 'error', tools: [] };
-  if (
-    assertion.type !== 'tool-selection'
-    && assertion.type !== 'tool-sequence'
-    && assertion.type !== 'mock-result'
-    && assertion.type !== 'sandbox-result'
-  ) return undefined;
-  const value = typeof assertion.tool === 'string' ? [assertion.tool] : assertion.tools;
-  return Array.isArray(value) && value.every((tool) => typeof tool === 'string')
-    ? { decision: 'success', tools: [...new Set(value)].sort((left, right) => left.localeCompare(right, 'en')) }
-    : undefined;
-}
-
 function sameStrings(left: readonly string[], right: readonly string[]): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
@@ -644,7 +625,7 @@ function validateScores(
     if ((score.failureCode === null) !== score.passed) throw new Error('score pass flag and failure code disagree');
     const task = taskById.get(score.taskId);
     if (task === undefined) throw new Error('score task does not exist in the benchmark task catalog');
-    const expected = expectedTaskScore(task);
+    const expected = expectedStructuredAnswer(task);
     if (!sameStrings(score.expectedTools, expected?.tools ?? [])) {
       throw new Error('score expected tools disagree with task assertions');
     }
