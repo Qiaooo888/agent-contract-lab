@@ -24,9 +24,9 @@ The post-PoC benchmark foundation now validates 30 targets and 300 independent
 tasks. The target count is precisely 11 verified public servers plus 19
 declared local mock/sandbox targets; it is not a claim of 30 public servers.
 Catalogue safety, task distribution, bounded batch definitions, and aggregate
-report generation pass locally. One bounded remote calibration request
-completed before the wall-clock cap; the aggregate report remains incomplete
-because repeated evaluation and regression artifacts are still absent.
+report generation pass locally. A 10-request bounded remote calibration batch
+completed under the configured caps; the aggregate report remains incomplete
+because evaluation-a, evaluation-b, and regression artifacts are still absent.
 
 Run the no-network validation and report paths with:
 

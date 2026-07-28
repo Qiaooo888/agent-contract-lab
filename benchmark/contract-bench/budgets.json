@@ -4,7 +4,7 @@
     "id": "calibration",
     "maxRequests": 12,
     "maxToolCalls": 24,
-    "maxWallClockMs": 30000,
+    "maxWallClockMs": 300000,
     "maxResponseBytes": 1048576,
     "maxCostUsd": 1
   },

@@ -21,7 +21,7 @@ The task catalogue contains **300 tasks** with the required distribution:
 | multistep | 50 |
 | risk/error | 50 |
 
-The local report remains **incomplete**. One remote calibration request completed before the wall-clock cap; its batch stopped after 30 seconds with one accepted run. Repeated evaluation and regression evidence are still missing. There is no completed model evaluation, and the cost attribution is a guardrail estimate rather than a provider invoice.
+The local report remains **incomplete**. A 10-request remote calibration batch completed under the configured caps, with 10 accepted runs. Evaluation-a, evaluation-b, and regression evidence are still missing. There is no completed model evaluation, and the cost attribution is a guardrail estimate rather than a provider invoice.
 
 ## Verified target inventory
 
@@ -89,7 +89,7 @@ The checked-in batch budgets are:
 
 | Batch | Requests | Tool calls | Wall clock | Response bytes | Cost cap |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| calibration | 12 | 24 | 30 s | 1,048,576 | USD 1 |
+| calibration | 12 | 24 | 300 s | 1,048,576 | USD 1 |
 | evaluation-a | 150 | 300 | 900 s | 8,388,608 | USD 10 |
 | evaluation-b | 150 | 300 | 900 s | 8,388,608 | USD 10 |
 

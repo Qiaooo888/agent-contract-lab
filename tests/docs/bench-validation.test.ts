@@ -40,13 +40,13 @@ describe('Contract Bench documentation', () => {
     }
   });
 
-  test('discloses the bounded stopped calibration and incomplete evaluation evidence where each document reports current status', async () => {
+  test('discloses the complete bounded calibration and incomplete evaluation evidence where each document reports current status', async () => {
     const expectedDisclosures = {
-      'README.md': ['aggregate report remains incomplete', 'one bounded remote calibration request completed before the wall-clock cap'],
-      'ROADMAP.md': ['acceptance report is intentionally incomplete', 'one bounded remote calibration request completed before the wall-clock cap'],
+      'README.md': ['aggregate report remains incomplete', '10-request bounded remote calibration batch completed'],
+      'ROADMAP.md': ['acceptance report is intentionally incomplete', '10-request bounded remote calibration batch completed'],
       'BENCH_VALIDATION.md': [
         'local report remains **incomplete**',
-        'one remote calibration request completed before the wall-clock cap',
+        '10-request remote calibration batch completed',
         'no completed model evaluation',
       ],
     } as const;
