@@ -10,8 +10,9 @@ Post-PoC work now provides a schema-validated 30-target catalogue, 300 tasks,
 bounded dry-run and controlled-model backend contracts, explicit adjudication
 metrics, and a redacted aggregate reporter. The 30 targets are exactly 11
 verified public servers plus 19 declared local mock/sandbox targets. The local
-acceptance report is intentionally incomplete because no remote-model batch or
-regression artifact has been recorded. See [BENCH_VALIDATION.md](BENCH_VALIDATION.md).
+acceptance report is intentionally incomplete: one bounded remote calibration
+request completed before the wall-clock cap, while repeated evaluation and
+regression artifacts remain absent. See [BENCH_VALIDATION.md](BENCH_VALIDATION.md).
 
 ## Deferred validation
 

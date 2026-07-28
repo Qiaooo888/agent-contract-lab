@@ -24,9 +24,9 @@ The post-PoC benchmark foundation now validates 30 targets and 300 independent
 tasks. The target count is precisely 11 verified public servers plus 19
 declared local mock/sandbox targets; it is not a claim of 30 public servers.
 Catalogue safety, task distribution, bounded batch definitions, and aggregate
-report generation pass locally. The aggregate report remains incomplete
-because there is no conforming remote-model calibration, repeated evaluation,
-or regression artifact.
+report generation pass locally. One bounded remote calibration request
+completed before the wall-clock cap; the aggregate report remains incomplete
+because repeated evaluation and regression artifacts are still absent.
 
 Run the no-network validation and report paths with:
 
@@ -238,8 +238,8 @@ zero-cost, but cannot measure how a real model responds to contract wording.
 
 The Contract Bench adds a controlled Qwen calibration backend with explicit
 pricing and request, tool-call, time, response-byte, token, and cost limits.
-The public `acl bench run` command remains a no-network bounded dry run; the
-model backend is invoked only by an explicitly integrated backend service. The
+The public `acl bench run` command remains a no-network bounded dry run. The
+explicit `acl bench model-run` command invokes the controlled model backend. The
 checked-in Qwen config is non-executable example data and stores only an
 environment-variable name, never a credential value. No remote-model artifact
 is part of the checked-in acceptance evidence.

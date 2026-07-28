@@ -21,9 +21,7 @@ The task catalogue contains **300 tasks** with the required distribution:
 | multistep | 50 |
 | risk/error | 50 |
 
-The local report remains **incomplete**. All three expected model batches are
-incomplete batches, and regression evidence is also missing. There is no remote model calibration artifact, no completed model evaluation, no measured
-model cost, and no model-variance result in the checked-in acceptance evidence.
+The local report remains **incomplete**. One remote calibration request completed before the wall-clock cap; its batch stopped after 30 seconds with one accepted run. Repeated evaluation and regression evidence are still missing. There is no completed model evaluation, and the cost attribution is a guardrail estimate rather than a provider invoice.
 
 ## Verified target inventory
 
@@ -85,8 +83,7 @@ rates. A real backend calibration requires a separate, untracked local config
 with `exampleOnly: false`, current positive USD input/output prices, positive
 request/tool/time/byte/cost caps, and the credential supplied through the named
 environment variable. The model backend fails closed on missing metering,
-credential, or cap evidence. No remote request was made for this acceptance
-record.
+credential, or cap evidence.
 
 The checked-in batch budgets are:
 
@@ -100,7 +97,7 @@ These are hard upper bounds, not evidence that any paid model run occurred.
 
 ## Observed local evidence
 
-On 2026-07-28 (Asia/Shanghai), the following no-network/no-model commands were
+On 2026-07-28 (Asia/Shanghai), the following local validation commands were
 run from the repository root:
 
 ```powershell
@@ -134,6 +131,15 @@ bytes, or cost. The aggregate report reported:
 artifact stopped at the request cap. It is not a model artifact, so the report
 correctly leaves calibration incomplete rather than treating planned requests
 as evaluated runs.
+
+On the same date, one explicit `acl bench model-run` calibration used the
+untracked local Qwen configuration and an environment-only credential. It sent
+one request, recorded 87 input tokens, 620 output tokens, 2,854 response bytes,
+zero tool calls, and USD 0.000707 equivalent attributed cost. The batch stopped
+at the 30-second wall-clock cap; the result is a partial observation, not a
+completed evaluation. The aggregate report retains that partial cost while
+marking calibration, evaluation-a, evaluation-b, and regression evidence
+incomplete.
 
 ## Limitations and next step
 

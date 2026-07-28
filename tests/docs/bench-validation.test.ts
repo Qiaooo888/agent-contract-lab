@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 const documentPaths = ['README.md', 'ROADMAP.md', 'BENCH_VALIDATION.md'] as const;
 
 function normalizeWhitespace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
+  return value.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 function currentStatusSection(path: (typeof documentPaths)[number], contents: string): string {
@@ -40,13 +40,13 @@ describe('Contract Bench documentation', () => {
     }
   });
 
-  test('discloses incomplete remote-model evidence where each document reports current status', async () => {
+  test('discloses the bounded stopped calibration and incomplete evaluation evidence where each document reports current status', async () => {
     const expectedDisclosures = {
-      'README.md': ['aggregate report remains incomplete', 'No remote-model artifact'],
-      'ROADMAP.md': ['acceptance report is intentionally incomplete', 'no remote-model batch'],
+      'README.md': ['aggregate report remains incomplete', 'one bounded remote calibration request completed before the wall-clock cap'],
+      'ROADMAP.md': ['acceptance report is intentionally incomplete', 'one bounded remote calibration request completed before the wall-clock cap'],
       'BENCH_VALIDATION.md': [
         'local report remains **incomplete**',
-        'no remote model calibration artifact',
+        'one remote calibration request completed before the wall-clock cap',
         'no completed model evaluation',
       ],
     } as const;
