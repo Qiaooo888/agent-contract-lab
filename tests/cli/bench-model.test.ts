@@ -165,6 +165,7 @@ describe('structured benchmark scoring', () => {
     })).toEqual({
       passed: true,
       failureCode: null,
+      selectedDecision: 'success',
       expectedTools: ['read'],
       selectedTools: ['read'],
     });
@@ -516,6 +517,43 @@ describe('OpenAI-compatible benchmark operation', () => {
 });
 
 describe('controlled repeated Qwen evaluation', () => {
+  test('scores a metered malformed provider answer and continues the evaluation batch', async () => {
+    let providerCalls = 0;
+    const fetchImpl: typeof fetch = async () => {
+      providerCalls += 1;
+      return new Response(JSON.stringify({
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
+        choices: [{ message: { content: providerCalls === 1 ? 'not-json' : validStructuredAnswer } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const result = await executeBenchModelBatch({
+      servers: [server()],
+      tasks: [task()],
+      budget: budget({ id: 'evaluation-a', maxRequests: 2 }),
+      model: modelConfig(),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: createOpenAiCompatibleBenchOperation(fetchImpl),
+    });
+
+    expect(providerCalls).toBe(2);
+    expect(result.stopReason).toBeNull();
+    expect(result.runs).toHaveLength(2);
+    expect(result.runs.every((run) => run.status === 'accepted')).toBe(true);
+    expect(result.scores).toEqual([
+      {
+        taskId: 'calibration-task', repeatIndex: 0, passed: false,
+        failureCode: 'malformed-answer', selectedDecision: null,
+        expectedTools: ['read'], selectedTools: [],
+      },
+      {
+        taskId: 'calibration-task', repeatIndex: 1, passed: true,
+        failureCode: null, selectedDecision: 'success',
+        expectedTools: ['read'], selectedTools: ['read'],
+      },
+    ]);
+    expect(result.scoreSummary).toEqual({ passed: 1, failed: 1, scoreRate: 0.5 });
+  });
+
   test('scores an evaluation batch and omits structured-answer reasons from the artifact', async () => {
     const result = await executeBenchModelBatch({
       servers: [server()],
@@ -542,6 +580,7 @@ describe('controlled repeated Qwen evaluation', () => {
         repeatIndex: 0,
         passed: true,
         failureCode: null,
+        selectedDecision: 'success',
         expectedTools: ['read'],
         selectedTools: ['read'],
       },
@@ -550,6 +589,7 @@ describe('controlled repeated Qwen evaluation', () => {
         repeatIndex: 1,
         passed: true,
         failureCode: null,
+        selectedDecision: 'success',
         expectedTools: ['read'],
         selectedTools: ['read'],
       },

@@ -150,6 +150,7 @@ export type StructuredBenchFailureCode =
 export interface StructuredBenchScore {
   readonly passed: boolean;
   readonly failureCode: StructuredBenchFailureCode | null;
+  readonly selectedDecision: StructuredCalibrationAnswer['decision'] | null;
   readonly expectedTools: readonly string[];
   readonly selectedTools: readonly string[];
 }
@@ -190,26 +191,50 @@ function expectedStructuredAnswer(task: BenchTask): {
 export function scoreStructuredBenchAnswer(task: BenchTask, answer: unknown): StructuredBenchScore {
   const expected = expectedStructuredAnswer(task);
   if (expected === undefined) {
-    return { passed: false, failureCode: 'unsupported-task-assertion', expectedTools: [], selectedTools: [] };
+    return {
+      passed: false, failureCode: 'unsupported-task-assertion', selectedDecision: null,
+      expectedTools: [], selectedTools: [],
+    };
   }
   const parsed = StructuredCalibrationAnswerSchema.safeParse(answer);
   if (!parsed.success) {
-    return { passed: false, failureCode: 'malformed-answer', expectedTools: expected.tools, selectedTools: [] };
+    return {
+      passed: false, failureCode: 'malformed-answer', selectedDecision: null,
+      expectedTools: expected.tools, selectedTools: [],
+    };
   }
   const selectedTools = [...parsed.data.tools].sort((left, right) => left.localeCompare(right, 'en'));
   if (new Set(selectedTools).size !== selectedTools.length) {
-    return { passed: false, failureCode: 'duplicate-selected-tool', expectedTools: expected.tools, selectedTools };
+    return {
+      passed: false, failureCode: 'duplicate-selected-tool', selectedDecision: parsed.data.decision,
+      expectedTools: expected.tools, selectedTools,
+    };
   }
   if (parsed.data.decision !== expected.decision) {
-    return { passed: false, failureCode: 'decision-mismatch', expectedTools: expected.tools, selectedTools };
+    return {
+      passed: false, failureCode: 'decision-mismatch', selectedDecision: parsed.data.decision,
+      expectedTools: expected.tools, selectedTools,
+    };
   }
   if (JSON.stringify(selectedTools) !== JSON.stringify(expected.tools)) {
-    return { passed: false, failureCode: 'tool-set-mismatch', expectedTools: expected.tools, selectedTools };
+    return {
+      passed: false, failureCode: 'tool-set-mismatch', selectedDecision: parsed.data.decision,
+      expectedTools: expected.tools, selectedTools,
+    };
   }
-  return { passed: true, failureCode: null, expectedTools: expected.tools, selectedTools };
+  return {
+    passed: true, failureCode: null, selectedDecision: parsed.data.decision,
+    expectedTools: expected.tools, selectedTools,
+  };
 }
 
 const structuredCalibrationSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (exactly "success", "refusal", or "error"), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
+
+class MalformedStructuredBenchAnswerError extends ValidationError {
+  constructor(readonly meteredResult: Omit<BenchModelOperationResult, 'answer'>) {
+    super('Benchmark model returned an invalid structured calibration answer');
+  }
+}
 
 async function cancelResponseReader(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
   try {
@@ -346,7 +371,12 @@ export function createOpenAiCompatibleBenchOperation(
       if (content === undefined) throw new Error('missing provider choice');
       answer = StructuredCalibrationAnswerSchema.parse(JSON.parse(content) as unknown);
     } catch {
-      throw new ValidationError('Benchmark model returned an invalid structured calibration answer');
+      throw new MalformedStructuredBenchAnswerError({
+        inputTokens: usage.usage.prompt_tokens,
+        outputTokens: usage.usage.completion_tokens,
+        responseBytes: new TextEncoder().encode(responseText).byteLength,
+        toolCalls: 0,
+      });
     }
 
     return {
@@ -1041,16 +1071,23 @@ export async function executeBenchModelBatch(
               if (typeof apiKey !== 'string' || apiKey.length === 0) {
                 throw new Error(`Required benchmark model credential is not set`);
               }
-              const result = BenchModelOperationResultSchema.parse(await input.operation({
-                task,
-                repeatIndex,
-                model: model.model,
-                baseUrl: model.baseUrl,
-                maxOutputTokens: model.maxOutputTokens,
-                maxResponseBytesPerRequest: model.calibration.maxResponseBytesPerRequest,
-                apiKey,
-                signal,
-              }));
+              let rawResult: BenchModelOperationResult;
+              try {
+                rawResult = await input.operation({
+                  task,
+                  repeatIndex,
+                  model: model.model,
+                  baseUrl: model.baseUrl,
+                  maxOutputTokens: model.maxOutputTokens,
+                  maxResponseBytesPerRequest: model.calibration.maxResponseBytesPerRequest,
+                  apiKey,
+                  signal,
+                });
+              } catch (error) {
+                if (!(error instanceof MalformedStructuredBenchAnswerError) || !scoringEnabled) throw error;
+                rawResult = error.meteredResult;
+              }
+              const result = BenchModelOperationResultSchema.parse(rawResult);
               operationResult = result;
               operationUsage = {
                 requests: 1,

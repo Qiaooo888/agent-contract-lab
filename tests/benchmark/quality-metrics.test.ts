@@ -218,6 +218,7 @@ function completeEvaluationBatch(
     repeatIndex: 0,
     passed: passed[index],
     failureCode: passed[index] ? null : 'tool-set-mismatch',
+    selectedDecision: 'success',
     expectedTools: expectedTools[index],
     selectedTools: passed[index] ? expectedTools[index] : ['wrong_tool'],
   }));
@@ -340,6 +341,75 @@ async function rewriteInspectionEvidence(
 }
 
 describe('contract bench aggregate report', () => {
+  test.each([
+    {
+      name: 'unsupported-task-assertion on a supported task',
+      mutate: (score: Record<string, unknown>) => {
+        score.passed = false;
+        score.failureCode = 'unsupported-task-assertion';
+        score.selectedDecision = null;
+        score.selectedTools = [];
+      },
+      error: /unsupported-task-assertion.*supported task/i,
+    },
+    {
+      name: 'decision-mismatch when the decisions agree',
+      mutate: (score: Record<string, unknown>) => {
+        score.passed = false;
+        score.failureCode = 'decision-mismatch';
+        score.selectedDecision = 'success';
+        score.selectedTools = [];
+      },
+      error: /decision-mismatch.*decisions agree/i,
+    },
+    {
+      name: 'tool-set-mismatch when the tool sets agree',
+      mutate: (score: Record<string, unknown>) => {
+        score.passed = false;
+        score.failureCode = 'tool-set-mismatch';
+        score.selectedDecision = 'success';
+        score.selectedTools = score.expectedTools;
+      },
+      error: /tool-set-mismatch.*tool sets agree/i,
+    },
+    {
+      name: 'malformed-answer with a structured decision',
+      mutate: (score: Record<string, unknown>) => {
+        score.passed = false;
+        score.failureCode = 'malformed-answer';
+        score.selectedDecision = 'success';
+        score.selectedTools = [];
+      },
+      error: /malformed-answer.*structured decision/i,
+    },
+    {
+      name: 'selected tools outside localeCompare en order',
+      mutate: (score: Record<string, unknown>) => {
+        score.passed = false;
+        score.failureCode = 'tool-set-mismatch';
+        score.selectedDecision = 'success';
+        score.selectedTools = ['z', 'ä'];
+      },
+      error: /selected tools are not sorted/i,
+    },
+  ])('rejects false score evidence: $name', async ({ mutate, error }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-score-evidence-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      await writeFile(join(directory, 'calibration-model.json'), `${JSON.stringify(completeModelBatch('redacted'))}\n`, 'utf8');
+      const evaluation = completeEvaluationBatch('evaluation-a', [true]) as {
+        scores: Array<Record<string, unknown>>;
+      };
+      mutate(evaluation.scores[0]!);
+      evaluation.scoreSummary = { passed: 0, failed: 1, scoreRate: 0 };
+      await writeFile(join(directory, 'evaluation-a-model.json'), `${JSON.stringify(evaluation)}\n`, 'utf8');
+
+      await expect(runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs })).rejects.toThrow(error);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   test('keeps score regression incomplete when validated evaluation task ids differ', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'acl-bench-score-mismatch-'));
     try {

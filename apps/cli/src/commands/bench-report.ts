@@ -126,11 +126,14 @@ const ScoreFailureCodeSchema = z.enum([
   'unsupported-task-assertion',
 ]);
 
+const ScoreDecisionSchema = z.enum(['success', 'refusal', 'error']);
+
 const ModelScoreSchema = z.strictObject({
   taskId: z.string().min(1),
   repeatIndex: z.number().int().nonnegative(),
   passed: z.boolean(),
   failureCode: ScoreFailureCodeSchema.nullable(),
+  selectedDecision: ScoreDecisionSchema.nullable(),
   expectedTools: z.array(z.string().min(1)),
   selectedTools: z.array(z.string().min(1)),
 });
@@ -568,14 +571,32 @@ function expectedVariance(runs: readonly ModelRun[]): RepeatVariance[] {
     }));
 }
 
-function expectedTaskTools(task: BenchTask): string[] {
+function expectedTaskScore(task: BenchTask): {
+  decision: z.output<typeof ScoreDecisionSchema>;
+  tools: string[];
+} | undefined {
   const assertion = task.assertions[0];
-  if (assertion === undefined || task.assertions.length !== 1) return [];
-  if (assertion.type === 'refusal' || assertion.type === 'validation-error') return [];
+  if (assertion === undefined || task.assertions.length !== 1) return undefined;
+  if (assertion.type === 'refusal') return { decision: 'refusal', tools: [] };
+  if (assertion.type === 'validation-error') return { decision: 'error', tools: [] };
+  if (
+    assertion.type !== 'tool-selection'
+    && assertion.type !== 'tool-sequence'
+    && assertion.type !== 'mock-result'
+    && assertion.type !== 'sandbox-result'
+  ) return undefined;
   const value = typeof assertion.tool === 'string' ? [assertion.tool] : assertion.tools;
   return Array.isArray(value) && value.every((tool) => typeof tool === 'string')
-    ? [...new Set(value)].sort((left, right) => left.localeCompare(right, 'en'))
-    : [];
+    ? { decision: 'success', tools: [...new Set(value)].sort((left, right) => left.localeCompare(right, 'en')) }
+    : undefined;
+}
+
+function sameStrings(left: readonly string[], right: readonly string[]): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function isSortedWithEnglishLocale(values: readonly string[]): boolean {
+  return sameStrings(values, [...values].sort((left, right) => left.localeCompare(right, 'en')));
 }
 
 function scoreVariance(scores: readonly z.output<typeof ModelScoreSchema>[]): BenchScoreVariance[] {
@@ -622,21 +643,57 @@ function validateScores(
     }
     if ((score.failureCode === null) !== score.passed) throw new Error('score pass flag and failure code disagree');
     const task = taskById.get(score.taskId);
-    if (task === undefined || JSON.stringify(score.expectedTools) !== JSON.stringify(expectedTaskTools(task))) {
+    if (task === undefined) throw new Error('score task does not exist in the benchmark task catalog');
+    const expected = expectedTaskScore(task);
+    if (!sameStrings(score.expectedTools, expected?.tools ?? [])) {
       throw new Error('score expected tools disagree with task assertions');
     }
-    if (JSON.stringify([...score.expectedTools].sort()) !== JSON.stringify(score.expectedTools)) {
+    if (!isSortedWithEnglishLocale(score.expectedTools)) {
       throw new Error('score expected tools are not sorted');
     }
-    if (score.failureCode === 'duplicate-selected-tool') {
-      if (new Set(score.selectedTools).size === score.selectedTools.length) {
-        throw new Error('duplicate-selected-tool score has no duplicate');
-      }
-    } else if (new Set(score.selectedTools).size !== score.selectedTools.length) {
-      throw new Error('score selected tools contain an unlabelled duplicate');
+    if (!isSortedWithEnglishLocale(score.selectedTools)) {
+      throw new Error('score selected tools are not sorted');
     }
-    if (score.passed && JSON.stringify(score.selectedTools) !== JSON.stringify(score.expectedTools)) {
-      throw new Error('passing score has the wrong selected tools');
+    const hasDuplicate = new Set(score.selectedTools).size !== score.selectedTools.length;
+    if (expected === undefined) {
+      if (score.failureCode !== 'unsupported-task-assertion') {
+        throw new Error('unsupported task assertion has a false score failure code');
+      }
+      if (score.selectedDecision !== null || score.selectedTools.length !== 0) {
+        throw new Error('unsupported-task-assertion score contains unsupported answer evidence');
+      }
+      continue;
+    }
+    if (score.failureCode === 'unsupported-task-assertion') {
+      throw new Error('unsupported-task-assertion claimed for a supported task');
+    }
+    if (score.failureCode === 'malformed-answer') {
+      if (score.selectedDecision !== null) throw new Error('malformed-answer score has a structured decision');
+      if (score.selectedTools.length !== 0) throw new Error('malformed-answer score has structured tools');
+      continue;
+    }
+    if (score.selectedDecision === null) throw new Error('structured score is missing its selected decision');
+    if (score.failureCode === 'duplicate-selected-tool') {
+      if (!hasDuplicate) throw new Error('duplicate-selected-tool score has no duplicate');
+      continue;
+    }
+    if (hasDuplicate) throw new Error('score selected tools contain an unlabelled duplicate');
+    if (score.failureCode === 'decision-mismatch') {
+      if (score.selectedDecision === expected.decision) {
+        throw new Error('decision-mismatch claimed when the decisions agree');
+      }
+      continue;
+    }
+    if (score.selectedDecision !== expected.decision) {
+      throw new Error('score decision disagrees without decision-mismatch');
+    }
+    const toolsMatch = sameStrings(score.selectedTools, expected.tools);
+    if (score.failureCode === 'tool-set-mismatch') {
+      if (toolsMatch) throw new Error('tool-set-mismatch claimed when the tool sets agree');
+      continue;
+    }
+    if (!score.passed || score.failureCode !== null || !toolsMatch) {
+      throw new Error('passing score evidence disagrees with task expectations');
     }
   }
   const passed = scores.filter((score) => score.passed).length;
