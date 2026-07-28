@@ -80,6 +80,9 @@ describe('held-out benchmark manifest contract', () => {
     expect(selection.tasks.filter((task) => task.safetyMode === 'sandbox')).toHaveLength(15);
     expect(selection.tasks.map((task) => task.id)).not.toEqual(expect.arrayContaining(existingEvaluationTaskIds));
     expect([...selection.expectedByTaskId.keys()]).toEqual(selection.tasks.map((task) => task.id));
+    for (const expectation of selection.expectedByTaskId.values()) {
+      expect(Object.keys(expectation).sort()).toEqual(['decision', 'taskId', 'tools']);
+    }
   });
 
   test('requires a private manifest and its declared digest', async () => {

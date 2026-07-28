@@ -158,6 +158,11 @@ export interface StructuredBenchScore {
   readonly selectedTools: readonly string[];
 }
 
+export interface BenchModelExpectedAnswer {
+  readonly decision: StructuredCalibrationAnswer['decision'];
+  readonly tools: readonly string[];
+}
+
 function assertionToolNames(assertion: BenchTask['assertions'][number]): string[] | undefined {
   const tool = assertion.tool;
   if (typeof tool === 'string' && tool.length > 0) return [tool];
@@ -195,8 +200,9 @@ export function scoreStructuredBenchAnswer(
   task: BenchTask,
   answer: unknown,
   targetTools?: readonly string[],
+  expectedAnswer?: BenchModelExpectedAnswer,
 ): StructuredBenchScore {
-  const expected = expectedStructuredAnswer(task);
+  const expected = expectedAnswer ?? expectedStructuredAnswer(task);
   if (expected === undefined) {
     return {
       passed: false, failureCode: 'unsupported-task-assertion', selectedDecision: null,
@@ -437,13 +443,20 @@ export interface BenchModelBatchResult {
   readonly variance: readonly BenchModelVarianceRecord[];
   readonly scores: readonly BenchModelScoreRecord[];
   readonly scoreSummary: BenchModelScoreSummary | null;
+  readonly heldout?: {
+    readonly taskSetSha256: string;
+    readonly privateManifestSha256: string;
+    readonly taskCount: 30;
+  };
   readonly redaction: 'credential-omitted';
   readonly cancellation: 'cooperative-abort-signal';
 }
 
-export interface BenchModelScoreRecord extends StructuredBenchScore {
+export interface BenchModelScoreRecord extends Omit<StructuredBenchScore, 'expectedTools'> {
   readonly taskId: string;
   readonly repeatIndex: number;
+  /** Omitted from held-out artifacts so private expectations cannot be recovered. */
+  readonly expectedTools?: readonly string[];
 }
 
 export interface BenchModelScoreSummary {
@@ -460,12 +473,45 @@ export interface ExecuteBenchModelBatchInput {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly operation: BenchModelOperation;
   readonly targetToolsByServer?: ReadonlyMap<string, readonly string[]>;
+  readonly expectedByTaskId?: ReadonlyMap<string, BenchModelExpectedAnswer>;
+  readonly heldout?: {
+    readonly taskSetSha256: string;
+    readonly privateManifestSha256: string;
+    readonly taskCount: 30;
+  };
 }
 
 export interface RunBenchModelOptions extends RunBenchOptions {
   readonly modelPath: string;
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly operation: BenchModelOperation;
+  readonly heldoutManifestPath?: string;
+  readonly heldoutPrivateManifestPath?: string;
+}
+
+function isHeldoutBatch(batch: string): boolean {
+  return batch === 'heldout-a' || batch === 'heldout-b';
+}
+
+/** Validates the conditional held-out options before model operation creation. */
+export function validateBenchModelRunOptions(
+  options: Pick<RunBenchModelOptions, 'batch' | 'heldoutManifestPath' | 'heldoutPrivateManifestPath'>,
+): void {
+  const hasManifest = options.heldoutManifestPath !== undefined;
+  const hasPrivateManifest = options.heldoutPrivateManifestPath !== undefined;
+  if (isHeldoutBatch(options.batch)) {
+    if (!hasManifest || !hasPrivateManifest) {
+      throw new ValidationError(
+        'Held-out model batches require --heldout-manifest and --heldout-private-manifest',
+      );
+    }
+    return;
+  }
+  if (hasManifest || hasPrivateManifest) {
+    throw new ValidationError(
+      'The --heldout-manifest and --heldout-private-manifest options are only valid for heldout-a and heldout-b',
+    );
+  }
 }
 
 const BenchModelOperationResultSchema = z.strictObject({
@@ -971,7 +1017,7 @@ function effectiveModelBudget(
   budget: BatchBudget,
   model: BenchModelConfig,
 ): BatchBudget {
-  if (!['calibration', 'evaluation-a', 'evaluation-b'].includes(budget.id)) {
+  if (!['calibration', 'evaluation-a', 'evaluation-b', 'heldout-a', 'heldout-b'].includes(budget.id)) {
     throw new ValidationError(
       `Benchmark model execution does not support batch ${JSON.stringify(budget.id)}`,
     );
@@ -1090,6 +1136,28 @@ function verifiedTargetToolMappings(
   return verifiedProfiles;
 }
 
+function validateHeldoutExecutionInput(input: ExecuteBenchModelBatchInput): void {
+  const heldoutBatch = isHeldoutBatch(input.budget.id);
+  if (!heldoutBatch) {
+    if (input.expectedByTaskId !== undefined || input.heldout !== undefined) {
+      throw new ValidationError('Private held-out expectations are only valid for heldout-a and heldout-b');
+    }
+    return;
+  }
+  if (input.expectedByTaskId === undefined || input.heldout === undefined) {
+    throw new ValidationError('Held-out model batches require validated private expectations and artifact metadata');
+  }
+  if (input.tasks.length !== 30 || input.heldout.taskCount !== 30) {
+    throw new ValidationError('Held-out model batches require exactly 30 selected tasks');
+  }
+  if (
+    input.expectedByTaskId.size !== input.tasks.length
+    || input.tasks.some((task) => input.expectedByTaskId!.get(task.id) === undefined)
+  ) {
+    throw new ValidationError('Held-out model batches require one private expectation for each selected task');
+  }
+}
+
 /**
  * Runs Qwen calls only inside the batch runner's metered operation capability.
  * AbortSignal requests cooperative cancellation; this does not claim to kill
@@ -1104,11 +1172,13 @@ export async function executeBenchModelBatch(
       'The checked-in benchmark model example cannot execute; copy it locally, set exampleOnly to false, and supply operator-approved pricing',
     );
   }
+  validateHeldoutExecutionInput(input);
   const budget = effectiveModelBudget(BatchBudgetSchema.parse(input.budget), model);
   const environment = input.environment ?? process.env;
   const runs: BenchModelRunRecord[] = [];
   const scores: BenchModelScoreRecord[] = [];
-  const scoringEnabled = budget.id === 'evaluation-a' || budget.id === 'evaluation-b';
+  const heldout = isHeldoutBatch(budget.id);
+  const scoringEnabled = heldout || budget.id === 'evaluation-a' || budget.id === 'evaluation-b';
   const targetToolsByServer = verifiedTargetToolMappings(
     input.servers,
     input.tasks,
@@ -1183,14 +1253,18 @@ export async function executeBenchModelBatch(
               stopReason: null,
             });
             if (scoringEnabled) {
+              const scored = scoreStructuredBenchAnswer(
+                task,
+                operationResult.answer,
+                targetToolsByServer.get(task.serverId)!,
+                input.expectedByTaskId?.get(task.id),
+              );
+              const { expectedTools, ...redactedScore } = scored;
               scores.push({
                 taskId: task.id,
                 repeatIndex,
-                ...scoreStructuredBenchAnswer(
-                  task,
-                  operationResult.answer,
-                  targetToolsByServer.get(task.serverId)!,
-                ),
+                ...redactedScore,
+                ...(heldout ? {} : { expectedTools }),
               });
             }
           } catch (error) {
@@ -1235,6 +1309,7 @@ export async function executeBenchModelBatch(
             : scores.filter((score) => score.passed).length / scores.length,
         }
       : null,
+    ...(input.heldout === undefined ? {} : { heldout: input.heldout }),
     redaction: 'credential-omitted',
     cancellation: 'cooperative-abort-signal',
   };
@@ -1286,6 +1361,24 @@ function selectEvaluationTasks(
   return selected;
 }
 
+function priorEvaluationTaskIds(
+  servers: readonly BenchServer[],
+  tasks: readonly BenchTask[],
+): readonly string[] {
+  const safeServerIds = new Set(
+    servers
+      .filter((server) => (
+        server.status === 'verified'
+        && (server.safetyMode === 'mock' || server.safetyMode === 'sandbox')
+      ))
+      .map((server) => server.id),
+  );
+  return tasks
+    .filter((task) => task.riskLevel === 'safe' && safeServerIds.has(task.serverId))
+    .slice(0, 10)
+    .map((task) => task.id);
+}
+
 async function loadVerifiedEvidenceToolMappings(
   catalogDirectory: string,
   servers: readonly BenchServer[],
@@ -1323,15 +1416,28 @@ export async function runBenchModel(
   catalogDirectory: string,
   options: RunBenchModelOptions,
 ): Promise<BenchModelBatchResult> {
+  validateBenchModelRunOptions(options);
   const loaded = await loadBench(catalogDirectory, options);
   const budget = loaded.budgets.find((candidate) => candidate.id === options.batch);
   if (budget === undefined) {
     throw new ValidationError(`Unknown benchmark batch ${JSON.stringify(options.batch)}`);
   }
   const model = await loadBenchModelConfig(options.modelPath);
+  const heldoutSelection = isHeldoutBatch(budget.id)
+    ? await (async () => {
+      const { loadHeldoutSelection } = await import('./bench-heldout.js');
+      return loadHeldoutSelection(
+        loaded.paths.taskDirectory,
+        options.heldoutManifestPath!,
+        options.heldoutPrivateManifestPath!,
+        priorEvaluationTaskIds(loaded.servers, loaded.tasks),
+      );
+    })()
+    : undefined;
   const selectedTasks = budget.id === 'calibration'
     ? selectCalibrationTasks(loaded.servers, loaded.tasks)
-    : selectEvaluationTasks(loaded.servers, loaded.tasks, budget, model);
+    : heldoutSelection?.tasks
+      ?? selectEvaluationTasks(loaded.servers, loaded.tasks, budget, model);
   const targetToolsByServer = await loadVerifiedEvidenceToolMappings(
     loaded.paths.catalogDirectory,
     loaded.servers,
@@ -1345,6 +1451,14 @@ export async function runBenchModel(
     environment: options.environment,
     operation: options.operation,
     targetToolsByServer,
+    expectedByTaskId: heldoutSelection?.expectedByTaskId,
+    heldout: heldoutSelection === undefined
+      ? undefined
+      : {
+        taskSetSha256: heldoutSelection.taskSetSha256,
+        privateManifestSha256: heldoutSelection.privateManifestSha256,
+        taskCount: 30,
+      },
   });
   const redacted = redactSensitiveData(result as unknown as JsonValue, {
     sensitiveFields: ['authorization', 'apiKey', 'apiKeyEnv', 'secret', 'token'],

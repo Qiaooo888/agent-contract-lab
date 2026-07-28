@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { BatchBudget, BenchServer, BenchTask } from '@acl/bench-catalog';
+import { BenchTaskSchema, type BatchBudget, type BenchServer, type BenchTask } from '@acl/bench-catalog';
 import { describe, expect, test } from 'vitest';
 import {
   BenchModelConfigSchema,
@@ -15,6 +16,7 @@ import {
 import {
   createOpenAiCompatibleBenchOperation,
   executeBenchModelBatch,
+  expectedStructuredAnswer,
   runBenchModel,
   scoreStructuredBenchAnswer,
   type BenchModelOperation,
@@ -30,6 +32,53 @@ const validStructuredAnswer = JSON.stringify({
 });
 const structuredAnswerSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (exactly "success", "refusal", or "error"), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
 const verifiedTargetContextMessage = 'Target: local-safe-target\nAllowed tools: alpha, beta\nEvery "tools" item must be selected exactly from the allowed tools list.';
+const heldoutPublicManifestPath = resolve(workspaceRoot, 'benchmark/contract-bench/heldout/public-manifest.json');
+
+async function heldoutManifestPaths(directory: string): Promise<{
+  publicPath: string;
+  privatePath: string;
+  taskSetSha256: string;
+  privateManifestSha256: string;
+}> {
+  const publicPath = join(directory, 'heldout-public.json');
+  const privatePath = join(directory, 'heldout-private.json');
+  const publicSource = await readFile(heldoutPublicManifestPath, 'utf8');
+  const publicManifest = JSON.parse(publicSource) as {
+    taskIds: string[];
+    taskSetSha256: string;
+    privateManifestSha256: string;
+  };
+  const sourceTasks = await Promise.all([
+    'simple.json',
+    'disambiguation.json',
+    'multistep.json',
+    'risk-error.json',
+  ].map(async (file) => {
+    const source = JSON.parse(await readFile(join(workspaceRoot, 'benchmark/contract-bench/tasks', file), 'utf8')) as unknown[];
+    return source.map((value) => BenchTaskSchema.parse(value));
+  }));
+  const taskById = new Map(sourceTasks.flat().map((sourceTask) => [sourceTask.id, sourceTask]));
+  const expectations = publicManifest.taskIds.map((taskId) => {
+    const sourceTask = taskById.get(taskId);
+    if (sourceTask === undefined) throw new Error(`Missing held-out source task ${taskId}`);
+    const expected = expectedStructuredAnswer(sourceTask);
+    if (expected === undefined) throw new Error(`Unsupported held-out source task ${taskId}`);
+    return { taskId, decision: expected.decision, tools: expected.tools };
+  });
+  const privateManifest = {
+    schemaVersion: 1,
+    kind: 'acl-heldout-private-expectations',
+    taskSetSha256: publicManifest.taskSetSha256,
+    expectations,
+  };
+  const privateManifestSha256 = `sha256:${createHash('sha256').update(JSON.stringify(privateManifest)).digest('hex')}`;
+  if (privateManifestSha256 !== publicManifest.privateManifestSha256) {
+    throw new Error('Held-out private fixture digest does not match the public manifest');
+  }
+  await writeFile(publicPath, publicSource, 'utf8');
+  await writeFile(privatePath, `${JSON.stringify(privateManifest)}\n`, 'utf8');
+  return { publicPath, privatePath, taskSetSha256: publicManifest.taskSetSha256, privateManifestSha256 };
+}
 
 async function withLocalProvider(
   handler: Parameters<typeof createServer>[0],
@@ -929,6 +978,116 @@ describe('controlled repeated Qwen evaluation', () => {
     expect(result.scores).toHaveLength(2);
     expect(artifact).not.toContain('model response reason');
     expect(artifact).not.toContain(secret);
+  });
+
+  test('requires both held-out manifests before credential access or model execution', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-heldout-missing-'));
+    const modelPath = join(directory, 'qwen.local.json');
+    await writeFile(modelPath, `${JSON.stringify(modelConfig())}\n`, 'utf8');
+    let operationRuns = 0;
+
+    await expect(runBenchModel(resolve(workspaceRoot, 'benchmark/servers'), {
+      batch: 'heldout-a',
+      modelPath,
+      outputDirectory: join(directory, 'artifacts'),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      operation: async () => {
+        operationRuns += 1;
+        return { inputTokens: 1, outputTokens: 1, responseBytes: 1, toolCalls: 0 };
+      },
+    })).rejects.toThrow(/heldout-private-manifest/i);
+    expect(operationRuns).toBe(0);
+  });
+
+  test('runs and scores the thirty selected held-out tasks without exposing private expectations', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-heldout-'));
+    const modelPath = join(directory, 'qwen.local.json');
+    const { publicPath, privatePath, taskSetSha256, privateManifestSha256 } = await heldoutManifestPaths(directory);
+    await writeFile(modelPath, `${JSON.stringify(modelConfig({
+      calibration: {
+        ...modelConfig().calibration,
+        repeatCount: 1,
+        maxRequests: 30,
+        maxToolCalls: 60,
+      },
+    }))}\n`, 'utf8');
+    const requests: Parameters<BenchModelOperation>[0][] = [];
+
+    const result = await runBenchModel(resolve(workspaceRoot, 'benchmark/servers'), {
+      batch: 'heldout-a',
+      modelPath,
+      outputDirectory: join(directory, 'artifacts'),
+      environment: { ACL_BENCH_QWEN_API_KEY: secret },
+      heldoutManifestPath: publicPath,
+      heldoutPrivateManifestPath: privatePath,
+      operation: async (input) => {
+        requests.push(input);
+        return {
+          inputTokens: 1,
+          outputTokens: 1,
+          responseBytes: 1,
+          toolCalls: 0,
+          answer: { decision: 'success', tools: [], reason: 'private expectation reason' },
+        };
+      },
+    });
+    const artifact = await readFile(join(directory, 'artifacts/heldout-a-model.json'), 'utf8');
+    const serialized = JSON.stringify(result);
+
+    expect(result.batch.taskIds).toHaveLength(30);
+    expect(result.heldout).toEqual({ taskSetSha256, privateManifestSha256, taskCount: 30 });
+    expect(requests).toHaveLength(30);
+    expect(requests.map((request) => request.task.id)).toEqual(result.batch.taskIds);
+    for (const request of requests) {
+      expect(Object.keys(request).sort()).toEqual([
+        'apiKey',
+        'baseUrl',
+        'maxOutputTokens',
+        'maxResponseBytesPerRequest',
+        'model',
+        'repeatIndex',
+        'signal',
+        'targetTools',
+        'task',
+      ]);
+    }
+    expect(requests.every((request) => JSON.stringify(request).includes('expectedTools') === false)).toBe(true);
+    expect(result.runs.every((run) => run.toolCalls === 0)).toBe(true);
+    expect(serialized).not.toContain('expectedTools');
+    expect(serialized).not.toContain('private expectation reason');
+    expect(artifact).not.toContain('expectedTools');
+    expect(artifact).not.toContain('private expectation reason');
+    expect(artifact).not.toContain(secret);
+  });
+
+  test('CLI rejects incomplete held-out options and held-out options outside held-out batches', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-heldout-cli-'));
+    const modelPath = join(directory, 'qwen.local.json');
+    await writeFile(modelPath, `${JSON.stringify(modelConfig())}\n`, 'utf8');
+    const catalog = resolve(workspaceRoot, 'benchmark/servers');
+    const cases = [
+      {
+        args: ['bench', 'model-run', catalog, '--batch', 'heldout-a', '--model', modelPath],
+        message: /heldout-private-manifest/i,
+      },
+      {
+        args: [
+          'bench', 'model-run', catalog, '--batch', 'calibration', '--model', modelPath,
+          '--heldout-manifest', join(directory, 'public.json'),
+          '--heldout-private-manifest', join(directory, 'private.json'),
+        ],
+        message: /heldout.*only/i,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const cliResult = await runCli(testCase.args, {
+        cwd: directory,
+        env: { ACL_BENCH_QWEN_API_KEY: secret },
+      });
+      expect(cliResult.exitCode).toBe(2);
+      expect(cliResult.stderr).toMatch(testCase.message);
+    }
   });
 
   test('wires bench model-run to the metered adapter without leaking its bearer credential', async () => {

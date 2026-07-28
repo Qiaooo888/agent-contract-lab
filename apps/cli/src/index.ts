@@ -5,6 +5,7 @@ import {
   createOpenAiCompatibleBenchOperation,
   runBench,
   runBenchModel,
+  validateBenchModelRunOptions,
   verifyBench,
 } from './commands/bench.js';
 import { runBenchReport } from './commands/bench-report.js';
@@ -207,14 +208,28 @@ Local fixture examples:
     });
 
   bench.command('model-run')
-    .description('Run an explicitly configured, bounded model calibration or evaluation and write a redacted artifact.')
+    .description('Run an explicitly configured, bounded model calibration, evaluation, or held-out batch and write a redacted artifact.')
     .argument('<catalog>', 'path to the benchmark server catalogue directory')
-    .requiredOption('--batch <id>', 'validated calibration, evaluation-a, or evaluation-b budget id')
+    .requiredOption('--batch <id>', 'validated calibration, evaluation-a, evaluation-b, heldout-a, or heldout-b budget id')
     .requiredOption('--model <path>', 'non-secret local model configuration path')
-    .action(async (catalog: string, options: { batch: string; model: string }) => {
+    .option('--heldout-manifest <path>', 'public held-out task selection manifest (required for heldout-a and heldout-b)')
+    .option('--heldout-private-manifest <path>', 'private held-out expectation manifest (required for heldout-a and heldout-b)')
+    .action(async (catalog: string, options: {
+      batch: string;
+      model: string;
+      heldoutManifest?: string;
+      heldoutPrivateManifest?: string;
+    }) => {
+      validateBenchModelRunOptions({
+        batch: options.batch,
+        heldoutManifestPath: options.heldoutManifest,
+        heldoutPrivateManifestPath: options.heldoutPrivateManifest,
+      });
       const result = await runBenchModel(catalog, {
         batch: options.batch,
         modelPath: options.model,
+        heldoutManifestPath: options.heldoutManifest,
+        heldoutPrivateManifestPath: options.heldoutPrivateManifest,
         operation: createOpenAiCompatibleBenchOperation(),
       });
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
