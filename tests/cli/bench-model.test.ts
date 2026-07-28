@@ -1,6 +1,9 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { BatchBudget, BenchServer, BenchTask } from '@acl/bench-catalog';
 import { describe, expect, test } from 'vitest';
 import {
@@ -10,13 +13,55 @@ import {
   type BenchModelConfig,
 } from '../../apps/cli/src/config.js';
 import {
+  createOpenAiCompatibleBenchOperation,
   executeBenchModelBatch,
   runBenchModel,
   type BenchModelOperation,
 } from '../../apps/cli/src/commands/bench.js';
-import { workspaceRoot } from './helpers.js';
+import { runCli, workspaceRoot } from './helpers.js';
 
 const secret = 'test-only-secret-value';
+
+async function withLocalProvider(
+  handler: Parameters<typeof createServer>[0],
+  operation: (baseUrl: string) => Promise<void>,
+): Promise<void> {
+  const server = createServer(handler);
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(0, '127.0.0.1', resolveListen);
+  });
+  const address = server.address() as AddressInfo;
+  try {
+    await operation(`http://127.0.0.1:${address.port}/v1`);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolveClose, rejectClose) => {
+      server.close((error) => error ? rejectClose(error) : resolveClose());
+    });
+  }
+}
+
+async function modelFetchPreload(directory: string): Promise<string> {
+  const path = join(directory, 'fetch-preload.mjs');
+  await writeFile(path, `
+import { writeFileSync } from 'node:fs';
+globalThis.fetch = async (url, init = {}) => {
+  const receipt = {
+    url: String(url),
+    authorization: new Headers(init.headers).get('authorization'),
+    body: JSON.parse(String(init.body)),
+    signalIsAbortSignal: init.signal instanceof AbortSignal,
+  };
+  writeFileSync(process.env.ACL_BENCH_TEST_RECEIPT, JSON.stringify(receipt));
+  return new Response(JSON.stringify({
+    usage: { prompt_tokens: 12, completion_tokens: 8 },
+    choices: [{ message: { content: 'ok' } }],
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+};
+`, 'utf8');
+  return path;
+}
 
 function modelConfig(overrides: Record<string, unknown> = {}): BenchModelConfig {
   return BenchModelConfigSchema.parse({
@@ -153,6 +198,115 @@ describe('controlled Qwen benchmark model configuration', () => {
       if (previous === undefined) delete process.env.ACL_BENCH_QWEN_API_KEY;
       else process.env.ACL_BENCH_QWEN_API_KEY = previous;
     }
+  });
+});
+
+describe('OpenAI-compatible benchmark operation', () => {
+  test('maps the provider path, request body, signal, and usage into a metered observation', async () => {
+    let receivedPath = '';
+    let receivedAuthorization = '';
+    let receivedBody: unknown;
+    await withLocalProvider((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        receivedPath = request.url ?? '';
+        receivedAuthorization = request.headers.authorization ?? '';
+        receivedBody = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({
+          usage: { prompt_tokens: 12, completion_tokens: 8 },
+          choices: [{ message: { content: 'ok' } }],
+        }));
+      });
+    }, async (baseUrl) => {
+      const controller = new AbortController();
+      const operation = createOpenAiCompatibleBenchOperation();
+      await expect(operation({
+        task: task(),
+        repeatIndex: 0,
+        model: 'qwen3.7-plus',
+        baseUrl,
+        maxOutputTokens: 64,
+        apiKey: secret,
+        signal: controller.signal,
+      })).resolves.toMatchObject({
+        inputTokens: 12,
+        outputTokens: 8,
+        toolCalls: 0,
+      });
+    });
+
+    expect(receivedPath).toBe('/v1/chat/completions');
+    expect(receivedAuthorization).toBe(`Bearer ${secret}`);
+    expect(receivedBody).toEqual({
+      model: 'qwen3.7-plus',
+      max_tokens: 64,
+      messages: [{ role: 'user', content: 'Read the local fixture status.' }],
+    });
+  });
+
+  test('passes cooperative abort to the provider request', async () => {
+    await withLocalProvider((_request, _response) => undefined, async (baseUrl) => {
+      const controller = new AbortController();
+      const pending = createOpenAiCompatibleBenchOperation()({
+        task: task(),
+        repeatIndex: 0,
+        model: 'qwen3.7-plus',
+        baseUrl,
+        maxOutputTokens: 64,
+        apiKey: secret,
+        signal: controller.signal,
+      });
+      controller.abort();
+      await expect(pending).rejects.toThrow(/request failed/i);
+    });
+  });
+
+  test('rejects a non-OK response without exposing its body or bearer credential', async () => {
+    await withLocalProvider((_request, response) => {
+      response.writeHead(401, { 'content-type': 'text/plain' });
+      response.end(`provider echoed ${secret}`);
+    }, async (baseUrl) => {
+      const operation = createOpenAiCompatibleBenchOperation();
+      let message = '';
+      try {
+        await operation({
+          task: task(),
+          repeatIndex: 0,
+          model: 'qwen3.7-plus',
+          baseUrl,
+          maxOutputTokens: 64,
+          apiKey: secret,
+          signal: new AbortController().signal,
+        });
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toMatch(/HTTP 401/i);
+      expect(message).not.toContain(secret);
+      expect(message).not.toMatch(/provider echoed/i);
+    });
+  });
+
+  test('rejects malformed provider usage instead of inventing metering data', async () => {
+    await withLocalProvider((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({
+        usage: { prompt_tokens: 12 },
+        choices: [{ message: { content: 'ok' } }],
+      }));
+    }, async (baseUrl) => {
+      await expect(createOpenAiCompatibleBenchOperation()({
+        task: task(),
+        repeatIndex: 0,
+        model: 'qwen3.7-plus',
+        baseUrl,
+        maxOutputTokens: 64,
+        apiKey: secret,
+        signal: new AbortController().signal,
+      })).rejects.toThrow(/usage/i);
+    });
   });
 });
 
@@ -395,5 +549,84 @@ describe('controlled repeated Qwen evaluation', () => {
     expect(JSON.parse(artifact)).toEqual(result);
     expect(artifact).not.toContain(secret);
     expect(artifact).not.toContain('ACL_BENCH_QWEN_API_KEY');
+  });
+
+  test('wires bench model-run to the metered adapter without leaking its bearer credential', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-model-cli-'));
+    const modelPath = join(directory, 'qwen.local.json');
+    const receiptPath = join(directory, 'provider-receipt.json');
+    const preloadPath = await modelFetchPreload(directory);
+    await writeFile(modelPath, `${JSON.stringify(modelConfig({
+      baseUrl: 'https://provider.example/v1',
+      calibration: {
+        ...modelConfig().calibration,
+        repeatCount: 1,
+        maxRequests: 10,
+      },
+    }))}\n`, 'utf8');
+
+    const result = await runCli([
+      'bench',
+      'model-run',
+      resolve(workspaceRoot, 'benchmark/servers'),
+      '--batch',
+      'calibration',
+      '--model',
+      modelPath,
+    ], {
+      cwd: directory,
+      env: {
+        ACL_BENCH_QWEN_API_KEY: secret,
+        ACL_BENCH_TEST_RECEIPT: receiptPath,
+        NODE_OPTIONS: `--import=${pathToFileURL(preloadPath).href}`,
+      },
+    });
+    const artifact = await readFile(join(directory, 'artifacts/contract-bench/calibration-model.json'), 'utf8');
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8')) as {
+      url: string;
+      authorization: string;
+      body: unknown;
+      signalIsAbortSignal: boolean;
+    };
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      kind: 'contract-bench-model-batch',
+      stopReason: null,
+      redaction: 'credential-omitted',
+    });
+    expect(receipt).toMatchObject({
+      url: 'https://provider.example/v1/chat/completions',
+      authorization: `Bearer ${secret}`,
+      signalIsAbortSignal: true,
+    });
+    expect(result.stdout).not.toContain(secret);
+    expect(result.stderr).not.toContain(secret);
+    expect(artifact).not.toContain(secret);
+    expect(artifact).not.toContain('ACL_BENCH_QWEN_API_KEY');
+  });
+
+  test('keeps bench run offline even when model credentials and a fetch preload are present', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-dry-regression-'));
+    const receiptPath = join(directory, 'provider-receipt.json');
+    const preloadPath = await modelFetchPreload(directory);
+    const result = await runCli([
+      'bench',
+      'run',
+      resolve(workspaceRoot, 'benchmark/servers'),
+      '--batch',
+      'calibration',
+    ], {
+      cwd: directory,
+      env: {
+        ACL_BENCH_QWEN_API_KEY: secret,
+        ACL_BENCH_TEST_RECEIPT: receiptPath,
+        NODE_OPTIONS: `--import=${pathToFileURL(preloadPath).href}`,
+      },
+    });
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ mode: 'dry-run', usageKind: 'planned' });
+    await expect(stat(receiptPath)).rejects.toThrow();
   });
 });

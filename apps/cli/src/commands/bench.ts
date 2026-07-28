@@ -115,6 +115,69 @@ export type BenchModelOperation = (
   input: BenchModelOperationInput,
 ) => Promise<BenchModelOperationResult>;
 
+const OpenAiCompatibleUsageSchema = z.object({
+  usage: z.object({
+    prompt_tokens: z.number().int().nonnegative(),
+    completion_tokens: z.number().int().nonnegative(),
+  }),
+});
+
+/**
+ * Adapts one OpenAI-compatible chat completion to the metered observation
+ * consumed by the bounded model runner. Provider bodies and credentials are
+ * deliberately excluded from every error.
+ */
+export function createOpenAiCompatibleBenchOperation(
+  fetchImpl: typeof fetch = fetch,
+): BenchModelOperation {
+  return async ({ task, model, baseUrl, maxOutputTokens, apiKey, signal }) => {
+    const endpoint = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
+    let response: Response;
+    try {
+      response = await fetchImpl(endpoint, {
+        method: 'POST',
+        signal,
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: maxOutputTokens,
+          messages: [{ role: 'user', content: task.prompt }],
+        }),
+      });
+    } catch {
+      throw new ValidationError('Benchmark model request failed before receiving a response');
+    }
+    if (!response.ok) {
+      throw new ValidationError(`Benchmark model request failed with HTTP ${response.status}`);
+    }
+
+    let responseText: string;
+    let payload: unknown;
+    try {
+      responseText = await response.text();
+      payload = JSON.parse(responseText) as unknown;
+    } catch {
+      throw new ValidationError('Benchmark model response was not valid JSON');
+    }
+
+    let usage: z.output<typeof OpenAiCompatibleUsageSchema>;
+    try {
+      usage = OpenAiCompatibleUsageSchema.parse(payload);
+    } catch {
+      throw new ValidationError('Benchmark model response contained malformed usage');
+    }
+    return {
+      inputTokens: usage.usage.prompt_tokens,
+      outputTokens: usage.usage.completion_tokens,
+      responseBytes: new TextEncoder().encode(responseText).byteLength,
+      toolCalls: 0,
+    };
+  };
+}
+
 export interface BenchModelRunRecord extends BenchModelOperationResult {
   readonly taskId: string;
   readonly repeatIndex: number;

@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import { runBaseline } from './commands/baseline.js';
-import { runBench, verifyBench } from './commands/bench.js';
+import {
+  createOpenAiCompatibleBenchOperation,
+  runBench,
+  runBenchModel,
+  verifyBench,
+} from './commands/bench.js';
 import { runBenchReport } from './commands/bench-report.js';
 import { runCompare, type CompareFormat } from './commands/compare.js';
 import {
@@ -24,7 +29,7 @@ const examples = {
   baseline: 'Examples:\n  acl baseline artifacts/latest-run.json --config acl.config.json --output artifacts/baselines/local.json',
   compare: 'Examples:\n  acl compare benchmark/baselines/adversarial.json benchmark/baselines/good.json',
   report: 'Examples:\n  acl report artifacts/latest-run.json --format json\n  acl report artifacts/latest-run.json --format markdown',
-  bench: 'Examples:\n  acl bench verify benchmark/servers\n  acl bench run benchmark/servers --batch calibration\n  acl bench report artifacts/contract-bench',
+  bench: 'Examples:\n  acl bench verify benchmark/servers\n  acl bench run benchmark/servers --batch calibration\n  acl bench model-run benchmark/servers --batch calibration --model benchmark/contract-bench/model/qwen.local.json\n  acl bench report artifacts/contract-bench',
 };
 
 function reportFormat(value: string): ReportFormat {
@@ -81,6 +86,7 @@ Command syntax:
   acl compare <baseline> <current>
   acl report <run-result> --format <json|markdown>
   acl bench verify <catalog>\n  acl bench run <catalog> --batch <id>\n  acl bench report <artifact-directory>
+  acl bench model-run <catalog> --batch <id> --model <path>
 
 Exit codes: 0 success, 1 threshold breach, 2 invalid input, 3 runtime failure
 
@@ -196,6 +202,21 @@ Local fixture examples:
     .requiredOption('--batch <id>', 'validated batch budget id')
     .action(async (catalog: string, options: { batch: string }) => {
       const result = await runBench(catalog, { batch: options.batch });
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      setExitCode(0);
+    });
+
+  bench.command('model-run')
+    .description('Run an explicitly configured, bounded model calibration and write a redacted artifact.')
+    .argument('<catalog>', 'path to the benchmark server catalogue directory')
+    .requiredOption('--batch <id>', 'validated calibration batch budget id')
+    .requiredOption('--model <path>', 'non-secret local model configuration path')
+    .action(async (catalog: string, options: { batch: string; model: string }) => {
+      const result = await runBenchModel(catalog, {
+        batch: options.batch,
+        modelPath: options.model,
+        operation: createOpenAiCompatibleBenchOperation(),
+      });
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
       setExitCode(0);
     });
