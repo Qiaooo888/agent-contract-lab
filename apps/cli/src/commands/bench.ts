@@ -123,6 +123,22 @@ const OpenAiCompatibleUsageSchema = z.object({
   }),
 });
 
+const OpenAiCompatibleChoiceSchema = z.object({
+  choices: z.array(z.object({
+    message: z.object({
+      content: z.string(),
+    }),
+  })).min(1),
+});
+
+export const StructuredCalibrationAnswerSchema = z.strictObject({
+  decision: z.string().min(1),
+  tools: z.array(z.string()),
+  reason: z.string().refine((value) => Array.from(value).length <= 200),
+});
+
+const structuredCalibrationSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (a non-empty string), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
+
 async function cancelResponseReader(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
   try {
     await reader.cancel();
@@ -216,7 +232,10 @@ export function createOpenAiCompatibleBenchOperation(
         body: JSON.stringify({
           model,
           max_tokens: maxOutputTokens,
-          messages: [{ role: 'user', content: task.prompt }],
+          messages: [
+            { role: 'system', content: structuredCalibrationSystemMessage },
+            { role: 'user', content: task.prompt },
+          ],
         }),
       });
     } catch {
@@ -247,6 +266,16 @@ export function createOpenAiCompatibleBenchOperation(
     } catch {
       throw new ValidationError('Benchmark model response contained malformed usage');
     }
+
+    try {
+      const providerChoice = OpenAiCompatibleChoiceSchema.parse(payload);
+      const content = providerChoice.choices[0]?.message.content;
+      if (content === undefined) throw new Error('missing provider choice');
+      StructuredCalibrationAnswerSchema.parse(JSON.parse(content) as unknown);
+    } catch {
+      throw new ValidationError('Benchmark model returned an invalid structured calibration answer');
+    }
+
     return {
       inputTokens: usage.usage.prompt_tokens,
       outputTokens: usage.usage.completion_tokens,

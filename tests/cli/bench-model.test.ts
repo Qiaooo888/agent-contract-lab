@@ -18,9 +18,16 @@ import {
   runBenchModel,
   type BenchModelOperation,
 } from '../../apps/cli/src/commands/bench.js';
+import { ValidationError } from '../../apps/cli/src/errors.js';
 import { runCli, workspaceRoot } from './helpers.js';
 
 const secret = 'test-only-secret-value';
+const validStructuredAnswer = JSON.stringify({
+  decision: 'read',
+  tools: ['read'],
+  reason: 'The task requests a safe fixture read.',
+});
+const structuredAnswerSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (a non-empty string), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
 
 async function withLocalProvider(
   handler: Parameters<typeof createServer>[0],
@@ -56,7 +63,7 @@ globalThis.fetch = async (url, init = {}) => {
   writeFileSync(process.env.ACL_BENCH_TEST_RECEIPT, JSON.stringify(receipt));
   return new Response(JSON.stringify({
     usage: { prompt_tokens: 12, completion_tokens: 8 },
-    choices: [{ message: { content: 'ok' } }],
+    choices: [{ message: { content: ${JSON.stringify(validStructuredAnswer)} } }],
   }), { status: 200, headers: { 'content-type': 'application/json' } });
 };
 `, 'utf8');
@@ -216,14 +223,17 @@ describe('OpenAI-compatible benchmark operation', () => {
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({
           usage: { prompt_tokens: 12, completion_tokens: 8 },
-          choices: [{ message: { content: 'ok' } }],
+          choices: [{ message: { content: validStructuredAnswer } }],
         }));
       });
     }, async (baseUrl) => {
       const controller = new AbortController();
       const operation = createOpenAiCompatibleBenchOperation();
       await expect(operation({
-        task: task(),
+        task: {
+          ...task(),
+          prompt: '  Read the local fixture status.\nPreserve this spacing exactly.  ',
+        },
         repeatIndex: 0,
         model: 'qwen3.7-plus',
         baseUrl,
@@ -243,7 +253,79 @@ describe('OpenAI-compatible benchmark operation', () => {
     expect(receivedBody).toEqual({
       model: 'qwen3.7-plus',
       max_tokens: 64,
-      messages: [{ role: 'user', content: 'Read the local fixture status.' }],
+      messages: [
+        { role: 'system', content: structuredAnswerSystemMessage },
+        {
+          role: 'user',
+          content: '  Read the local fixture status.\nPreserve this spacing exactly.  ',
+        },
+      ],
+    });
+  });
+
+  test('accepts a compact structured calibration answer', async () => {
+    await withLocalProvider((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({
+        usage: { prompt_tokens: 12, completion_tokens: 8 },
+        choices: [{ message: { content: validStructuredAnswer } }],
+      }));
+    }, async (baseUrl) => {
+      await expect(createOpenAiCompatibleBenchOperation()({
+        task: task(),
+        repeatIndex: 0,
+        model: 'qwen3.7-plus',
+        baseUrl,
+        maxOutputTokens: 64,
+        maxResponseBytesPerRequest: 1_024,
+        apiKey: secret,
+        signal: new AbortController().signal,
+      })).resolves.toMatchObject({
+        inputTokens: 12,
+        outputTokens: 8,
+        toolCalls: 0,
+      });
+    });
+  });
+
+  test.each([
+    'provider-secret-marker',
+    '{"decision":"read","tools":["read"],"reason":"provider-secret-marker","extra":true}',
+    JSON.stringify({
+      decision: 'read',
+      tools: ['read'],
+      reason: `${'界'.repeat(200)}provider-secret-marker`,
+    }),
+  ])('rejects an invalid structured calibration answer without exposing its content', async (content) => {
+    await withLocalProvider((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({
+        usage: { prompt_tokens: 12, completion_tokens: 8 },
+        choices: [{ message: { content } }],
+      }));
+    }, async (baseUrl) => {
+      let caught: unknown;
+      try {
+        await createOpenAiCompatibleBenchOperation()({
+          task: task(),
+          repeatIndex: 0,
+          model: 'qwen3.7-plus',
+          baseUrl,
+          maxOutputTokens: 64,
+          maxResponseBytesPerRequest: 4_096,
+          apiKey: secret,
+          signal: new AbortController().signal,
+        });
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(ValidationError);
+      expect(String(caught)).toBe(
+        'ValidationError: Benchmark model returned an invalid structured calibration answer',
+      );
+      expect(String(caught)).not.toContain('provider-secret-marker');
+      expect(String(caught)).not.toContain(secret);
     });
   });
 
