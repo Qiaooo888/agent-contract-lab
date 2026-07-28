@@ -662,6 +662,23 @@ function expectedVariance(runs: readonly ModelRun[]): RepeatVariance[] {
     }));
 }
 
+function heldoutTaskEvidenceMatchesManifest(
+  modelBatch: ModelBatch,
+  manifest: PublicHeldoutManifest,
+): boolean {
+  if (modelBatch.runs.length > manifest.taskIds.length) return false;
+  const runOrderMatches = modelBatch.runs.every((run, index) => (
+    run.taskId === manifest.taskIds[index] && run.repeatIndex === 0
+  ));
+  if (!runOrderMatches) return false;
+  const completedTaskIds = modelBatch.runs
+    .filter((run) => run.status === 'accepted')
+    .map((run) => run.taskId);
+  if (!sameStrings(modelBatch.batch.taskIds, completedTaskIds)) return false;
+  return modelBatch.batch.status !== 'complete'
+    || sameStrings(modelBatch.batch.taskIds, manifest.taskIds);
+}
+
 function sameStrings(left: readonly string[], right: readonly string[]): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
@@ -977,17 +994,7 @@ async function loadModelBatch(
     ) {
       throw new ValidationError(`Held-out manifest commitments do not match benchmark model batch ${batchId}`);
     }
-  }
-  try {
-    validateModelBatchCoherence(modelBatch, budget, tasks, servers, heldoutManifest?.taskIds);
-  } catch (error) {
-    if (
-      heldout
-      && heldoutManifest !== undefined
-      && modelBatch.batch.status === 'complete'
-      && !sameStrings(modelBatch.batch.taskIds, heldoutManifest.taskIds)
-      && errorMessage(error) === 'batch task ids do not match completed runs'
-    ) {
+    if (!heldoutTaskEvidenceMatchesManifest(modelBatch, heldoutManifest)) {
       return {
         batchId,
         state: 'incomplete',
@@ -998,6 +1005,10 @@ async function loadModelBatch(
         score: null,
       };
     }
+  }
+  try {
+    validateModelBatchCoherence(modelBatch, budget, tasks, servers, heldoutManifest?.taskIds);
+  } catch (error) {
     throw new ValidationError(`Invalid benchmark model batch ${batchId}: ${validationMessage(error)}`);
   }
   const stopped = modelBatch.batch.status !== 'complete'

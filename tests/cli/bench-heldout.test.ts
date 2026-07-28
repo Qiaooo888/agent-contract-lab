@@ -418,6 +418,42 @@ describe('held-out benchmark report', () => {
     }
   });
 
+  test('marks held-out run task ids outside the public manifest incomplete', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-heldout-report-run-task-mismatch-'));
+    try {
+      const mismatched = await heldoutBatch('heldout-b') as {
+        batch: { taskIds: string[] };
+        runs: Array<{ taskId: string }>;
+        variance: Array<{ taskId: string }>;
+        scores: Array<{ taskId: string }>;
+      };
+      const knownNonHeldoutTaskId = existingEvaluationTaskIds[0]!;
+      mismatched.batch.taskIds[0] = knownNonHeldoutTaskId;
+      mismatched.runs[0]!.taskId = knownNonHeldoutTaskId;
+      mismatched.variance[0]!.taskId = knownNonHeldoutTaskId;
+      mismatched.scores[0]!.taskId = knownNonHeldoutTaskId;
+      await writeHeldoutArtifacts(
+        directory,
+        await heldoutBatch('heldout-a'),
+        mismatched as unknown as Record<string, unknown>,
+      );
+
+      const report = await runBenchReport(directory, reportOptions);
+      const markdown = await readFile(join(directory, 'contract-bench-report.md'), 'utf8');
+
+      expect(report.heldout).toMatchObject({
+        state: 'incomplete',
+        reason: 'task-id-mismatch',
+        byCategory: null,
+        bySafetyMode: null,
+        comparison: { state: 'incomplete', reason: 'task-id-mismatch' },
+      });
+      expect(markdown).toContain('- State: incomplete (task id mismatch)');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   test.each([
     ['task-set commitment', (artifact: Record<string, unknown>) => {
       const metadata = artifact.heldout as { taskSetSha256: string };
