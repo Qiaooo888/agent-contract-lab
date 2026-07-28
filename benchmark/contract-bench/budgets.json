@@ -25,5 +25,23 @@
     "maxWallClockMs": 900000,
     "maxResponseBytes": 8388608,
     "maxCostUsd": 10
+  },
+  {
+    "schemaVersion": 1,
+    "id": "heldout-a",
+    "maxRequests": 30,
+    "maxToolCalls": 60,
+    "maxWallClockMs": 900000,
+    "maxResponseBytes": 8388608,
+    "maxCostUsd": 10
+  },
+  {
+    "schemaVersion": 1,
+    "id": "heldout-b",
+    "maxRequests": 30,
+    "maxToolCalls": 60,
+    "maxWallClockMs": 900000,
+    "maxResponseBytes": 8388608,
+    "maxCostUsd": 10
   }
 ]
