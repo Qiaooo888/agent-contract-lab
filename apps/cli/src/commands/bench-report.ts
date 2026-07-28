@@ -128,6 +128,8 @@ const ScoreFailureCodeSchema = z.enum([
 ]);
 
 const ScoreDecisionSchema = z.enum(['success', 'refusal', 'error']);
+const Sha256Schema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+const HeldoutTaskIdSchema = z.string().regex(/^[a-z0-9-]+$/);
 
 const ModelScoreSchema = z.strictObject({
   taskId: z.string().min(1),
@@ -135,7 +137,7 @@ const ModelScoreSchema = z.strictObject({
   passed: z.boolean(),
   failureCode: ScoreFailureCodeSchema.nullable(),
   selectedDecision: ScoreDecisionSchema.nullable(),
-  expectedTools: z.array(z.string().min(1)),
+  expectedTools: z.array(z.string().min(1)).optional(),
   selectedTools: z.array(z.string().min(1)),
 });
 
@@ -156,6 +158,20 @@ const CalibrationSchema = z.strictObject({
   maxInputTokensPerRequest: z.number().int().positive(),
   maxToolCallsPerRequest: z.number().int().positive(),
   maxResponseBytesPerRequest: z.number().int().positive(),
+});
+
+const HeldoutMetadataSchema = z.strictObject({
+  taskSetSha256: z.string(),
+  privateManifestSha256: z.string(),
+  taskCount: z.number().int().nonnegative(),
+});
+
+const PublicHeldoutManifestSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  kind: z.literal('acl-heldout-manifest'),
+  taskIds: z.array(HeldoutTaskIdSchema).length(30),
+  taskSetSha256: Sha256Schema,
+  privateManifestSha256: Sha256Schema,
 });
 
 const ModelBatchSchema = z.strictObject({
@@ -205,12 +221,14 @@ const ModelBatchSchema = z.strictObject({
   variance: z.array(VarianceSchema),
   scores: z.array(ModelScoreSchema).optional(),
   scoreSummary: ScoreSummarySchema.nullable().optional(),
+  heldout: HeldoutMetadataSchema.optional(),
   redaction: z.literal('credential-omitted'),
   cancellation: z.literal('cooperative-abort-signal'),
 }).passthrough();
 
 type RepeatVariance = z.output<typeof VarianceSchema>;
 type ModelScore = z.output<typeof ModelScoreSchema>;
+type PublicHeldoutManifest = z.output<typeof PublicHeldoutManifestSchema>;
 
 export interface BenchScoreVariance {
   readonly taskId: string;
@@ -233,16 +251,32 @@ export interface BenchReportOptions {
   readonly taskDirectory?: string;
   readonly adjudicationsPath?: string;
   readonly budgetPath?: string;
+  readonly heldoutManifestPath?: string;
 }
 
 export interface BenchReportBatch {
   readonly batchId: string;
   readonly state: 'complete' | 'incomplete';
-  readonly reason: 'missing-artifact' | 'stopped' | 'missing-runs' | null;
+  readonly reason: 'missing-artifact' | 'stopped' | 'task-id-mismatch' | null;
   readonly observedCostUsd: number | null;
   readonly completedRuns: number | null;
   readonly repeatVariance: readonly RepeatVariance[];
   readonly score: BenchScoreSummary | null;
+}
+
+export interface BenchPairedScoreComparison {
+  readonly state: 'complete' | 'incomplete';
+  readonly reason: 'missing-artifact' | 'stopped' | 'task-id-mismatch' | null;
+  readonly comparedTasks: number | null;
+  readonly scoreRateDelta: number | null;
+  readonly regressedTaskIds: readonly string[];
+  readonly improvedTaskIds: readonly string[];
+}
+
+export interface BenchCountScoreSummary {
+  readonly passed: number;
+  readonly failed: number;
+  readonly scoreRate: number;
 }
 
 export interface ContractBenchReport {
@@ -268,19 +302,21 @@ export interface ContractBenchReport {
     readonly sandbox: number;
   };
   readonly modelBatches: readonly BenchReportBatch[];
+  readonly heldout: {
+    readonly state: 'complete' | 'incomplete';
+    readonly reason: 'missing-artifact' | 'stopped' | 'task-id-mismatch' | null;
+    readonly taskSetSha256: string;
+    readonly privateManifestSha256: string;
+    readonly byCategory: Readonly<Record<BenchTask['category'], BenchCountScoreSummary>> | null;
+    readonly bySafetyMode: Readonly<Record<'mock' | 'sandbox', BenchCountScoreSummary>> | null;
+    readonly comparison: BenchPairedScoreComparison;
+  };
   readonly cost: {
     readonly state: 'complete' | 'incomplete';
     readonly observedUsd: number | null;
     readonly observedToDateUsd: number | null;
   };
-  readonly regression: {
-    readonly state: 'complete' | 'incomplete';
-    readonly reason: 'missing-artifact' | 'stopped' | 'task-id-mismatch' | null;
-    readonly comparedTasks: number | null;
-    readonly scoreRateDelta: number | null;
-    readonly regressedTaskIds: readonly string[];
-    readonly improvedTaskIds: readonly string[];
-  };
+  readonly regression: BenchPairedScoreComparison;
 }
 
 function errno(error: unknown): string | undefined {
@@ -476,6 +512,55 @@ async function loadVerifiedTasks(directory: string, servers: readonly BenchServe
   return tasks.sort((left, right) => left.id.localeCompare(right.id, 'en'));
 }
 
+function jsonSha256(value: unknown): string {
+  return `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
+}
+
+async function loadPublicHeldoutManifest(
+  path: string,
+  tasks: readonly BenchTask[],
+): Promise<PublicHeldoutManifest> {
+  const input = await readJson(path, 'public held-out manifest');
+  let manifest: PublicHeldoutManifest;
+  try {
+    manifest = PublicHeldoutManifestSchema.parse(input);
+  } catch (error) {
+    throw new ValidationError(`Invalid public held-out manifest: ${validationMessage(error)}`);
+  }
+  if (
+    new Set(manifest.taskIds).size !== manifest.taskIds.length
+    || !sameStrings(manifest.taskIds, [...manifest.taskIds].sort((left, right) => left.localeCompare(right, 'en')))
+  ) {
+    throw new ValidationError('Public held-out manifest task ids must be sorted and unique');
+  }
+  if (manifest.taskSetSha256 !== jsonSha256(manifest.taskIds)) {
+    throw new ValidationError('Public held-out manifest task set sha256 does not match its task ids');
+  }
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  const selected = manifest.taskIds.map((taskId) => taskById.get(taskId));
+  if (selected.some((task) => task === undefined)) {
+    throw new ValidationError('Public held-out manifest contains an unknown benchmark task id');
+  }
+  const heldoutTasks = selected as BenchTask[];
+  const categoryCounts = new Map<BenchTask['category'], number>();
+  const safetyCounts = new Map<BenchTask['safetyMode'], number>();
+  for (const task of heldoutTasks) {
+    categoryCounts.set(task.category, (categoryCounts.get(task.category) ?? 0) + 1);
+    safetyCounts.set(task.safetyMode, (safetyCounts.get(task.safetyMode) ?? 0) + 1);
+  }
+  if (
+    categoryCounts.get('simple') !== 10
+    || categoryCounts.get('disambiguation') !== 10
+    || categoryCounts.get('multistep') !== 5
+    || categoryCounts.get('risk-error') !== 5
+    || safetyCounts.get('mock') !== 15
+    || safetyCounts.get('sandbox') !== 15
+  ) {
+    throw new ValidationError('Public held-out manifest does not match the required category and safety strata');
+  }
+  return manifest;
+}
+
 function validationMessage(error: unknown): string {
   if (!(error instanceof z.ZodError)) return errorMessage(error);
   return error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('; ');
@@ -518,7 +603,12 @@ function modelTaskIds(
   servers: readonly BenchServer[],
   budget: BatchBudget,
   modelBatch: ModelBatch,
+  heldoutTaskIds?: readonly string[],
 ): string[] {
+  if (budget.id === 'heldout-a' || budget.id === 'heldout-b') {
+    if (heldoutTaskIds === undefined) throw new Error('held-out task selection is missing');
+    return [...heldoutTaskIds];
+  }
   if (budget.id === 'calibration') {
     const readonlyServers = new Set(
       servers
@@ -604,8 +694,9 @@ function validateScores(
   tasks: readonly BenchTask[],
 ): void {
   const evaluation = budget.id === 'evaluation-a' || budget.id === 'evaluation-b';
+  const heldout = budget.id === 'heldout-a' || budget.id === 'heldout-b';
   const scores = modelBatch.scores ?? [];
-  if (!evaluation) {
+  if (!evaluation && !heldout) {
     if (scores.length !== 0 || (modelBatch.scoreSummary !== undefined && modelBatch.scoreSummary !== null)) {
       throw new Error('calibration artifacts cannot claim evaluation scores');
     }
@@ -623,19 +714,45 @@ function validateScores(
       throw new Error('scores do not follow accepted run order');
     }
     if ((score.failureCode === null) !== score.passed) throw new Error('score pass flag and failure code disagree');
-    const task = taskById.get(score.taskId);
-    if (task === undefined) throw new Error('score task does not exist in the benchmark task catalog');
-    const expected = expectedStructuredAnswer(task);
-    if (!sameStrings(score.expectedTools, expected?.tools ?? [])) {
-      throw new Error('score expected tools disagree with task assertions');
-    }
-    if (!isSortedWithEnglishLocale(score.expectedTools)) {
-      throw new Error('score expected tools are not sorted');
-    }
     if (!isSortedWithEnglishLocale(score.selectedTools)) {
       throw new Error('score selected tools are not sorted');
     }
     const hasDuplicate = new Set(score.selectedTools).size !== score.selectedTools.length;
+    if (heldout) {
+      if (score.expectedTools !== undefined) {
+        throw new Error('held-out score exposes private expected tools');
+      }
+      if (score.failureCode === 'unsupported-task-assertion') {
+        throw new Error('held-out score claims an unsupported task assertion');
+      }
+      if (score.failureCode === 'malformed-answer') {
+        if (score.selectedDecision !== null || score.selectedTools.length !== 0) {
+          throw new Error('malformed-answer score contains structured answer evidence');
+        }
+        continue;
+      }
+      if (score.selectedDecision === null) throw new Error('structured score is missing its selected decision');
+      if (score.failureCode === 'duplicate-selected-tool') {
+        if (!hasDuplicate) throw new Error('duplicate-selected-tool score has no duplicate');
+        continue;
+      }
+      if (hasDuplicate) throw new Error('score selected tools contain an unlabelled duplicate');
+      if (score.passed && score.failureCode !== null) {
+        throw new Error('passing held-out score contains a failure code');
+      }
+      continue;
+    }
+    const task = taskById.get(score.taskId);
+    if (task === undefined) throw new Error('score task does not exist in the benchmark task catalog');
+    const expected = expectedStructuredAnswer(task);
+    const expectedTools = score.expectedTools;
+    if (expectedTools === undefined) throw new Error('evaluation score is missing expected tools');
+    if (!sameStrings(expectedTools, expected?.tools ?? [])) {
+      throw new Error('score expected tools disagree with task assertions');
+    }
+    if (!isSortedWithEnglishLocale(expectedTools)) {
+      throw new Error('score expected tools are not sorted');
+    }
     if (expected === undefined) {
       if (score.failureCode !== 'unsupported-task-assertion') {
         throw new Error('unsupported task assertion has a false score failure code');
@@ -693,6 +810,7 @@ function validateModelBatchCoherence(
   budget: BatchBudget,
   tasks: readonly BenchTask[],
   servers: readonly BenchServer[],
+  heldoutTaskIds?: readonly string[],
 ): void {
   if (
     modelBatch.batch.batchId !== budget.id
@@ -707,7 +825,11 @@ function validateModelBatchCoherence(
   }
 
   const knownTaskIds = new Set(tasks.map((task) => task.id));
-  const expectedTasks = modelTaskIds(tasks, servers, budget, modelBatch);
+  const heldout = budget.id === 'heldout-a' || budget.id === 'heldout-b';
+  if (heldout && modelBatch.model.calibration.repeatCount !== 1) {
+    throw new Error('held-out artifacts require exactly one repeat per task');
+  }
+  const expectedTasks = modelTaskIds(tasks, servers, budget, modelBatch, heldoutTaskIds);
   if (budget.id === 'calibration' && expectedTasks.length !== 10) {
     throw new Error('verified calibration task selection does not contain ten tasks');
   }
@@ -763,7 +885,7 @@ function validateModelBatchCoherence(
       && taskRuns.every((run) => run.status === 'accepted');
   });
   if (JSON.stringify(completedTaskIds) !== JSON.stringify(modelBatch.batch.taskIds)) {
-    throw new Error('batch task ids do not match completed calibration runs');
+    throw new Error('batch task ids do not match completed runs');
   }
 
   const complete = modelBatch.batch.status === 'complete';
@@ -819,6 +941,7 @@ async function loadModelBatch(
   budget: BatchBudget,
   tasks: readonly BenchTask[],
   servers: readonly BenchServer[],
+  heldoutManifest?: PublicHeldoutManifest,
 ): Promise<BenchReportBatch> {
   const batchId = budget.id;
   const input = await optionalJson(path, `benchmark model batch ${batchId}`);
@@ -836,8 +959,45 @@ async function loadModelBatch(
   let modelBatch: z.output<typeof ModelBatchSchema>;
   try {
     modelBatch = ModelBatchSchema.parse(input);
-    validateModelBatchCoherence(modelBatch, budget, tasks, servers);
   } catch (error) {
+    throw new ValidationError(`Invalid benchmark model batch ${batchId}: ${validationMessage(error)}`);
+  }
+  const heldout = batchId === 'heldout-a' || batchId === 'heldout-b';
+  if (!heldout && modelBatch.heldout !== undefined) {
+    throw new ValidationError(`Invalid benchmark model batch ${batchId}: held-out metadata is only valid for heldout-a and heldout-b`);
+  }
+  if (heldout) {
+    const metadata = modelBatch.heldout;
+    if (
+      heldoutManifest === undefined
+      || metadata === undefined
+      || metadata.taskSetSha256 !== heldoutManifest.taskSetSha256
+      || metadata.privateManifestSha256 !== heldoutManifest.privateManifestSha256
+      || metadata.taskCount !== heldoutManifest.taskIds.length
+    ) {
+      throw new ValidationError(`Held-out manifest commitments do not match benchmark model batch ${batchId}`);
+    }
+  }
+  try {
+    validateModelBatchCoherence(modelBatch, budget, tasks, servers, heldoutManifest?.taskIds);
+  } catch (error) {
+    if (
+      heldout
+      && heldoutManifest !== undefined
+      && modelBatch.batch.status === 'complete'
+      && !sameStrings(modelBatch.batch.taskIds, heldoutManifest.taskIds)
+      && errorMessage(error) === 'batch task ids do not match completed runs'
+    ) {
+      return {
+        batchId,
+        state: 'incomplete',
+        reason: 'task-id-mismatch',
+        observedCostUsd: modelBatch.batch.usage.costUsd,
+        completedRuns: modelBatch.runs.filter((run) => run.status === 'accepted').length,
+        repeatVariance: [],
+        score: null,
+      };
+    }
     throw new ValidationError(`Invalid benchmark model batch ${batchId}: ${validationMessage(error)}`);
   }
   const stopped = modelBatch.batch.status !== 'complete'
@@ -861,16 +1021,26 @@ async function loadModelBatch(
   };
 }
 
-function scoreRegression(modelBatches: readonly BenchReportBatch[]): ContractBenchReport['regression'] {
-  const evaluationA = modelBatches.find((batch) => batch.batchId === 'evaluation-a');
-  const evaluationB = modelBatches.find((batch) => batch.batchId === 'evaluation-b');
-  if (evaluationA === undefined || evaluationB === undefined || evaluationA.reason === 'missing-artifact' || evaluationB.reason === 'missing-artifact') {
+export function scorePairedBatches(
+  leftId: string,
+  rightId: string,
+  modelBatches: readonly BenchReportBatch[],
+): BenchPairedScoreComparison {
+  const left = modelBatches.find((batch) => batch.batchId === leftId);
+  const right = modelBatches.find((batch) => batch.batchId === rightId);
+  if (left === undefined || right === undefined || left.reason === 'missing-artifact' || right.reason === 'missing-artifact') {
     return {
       state: 'incomplete', reason: 'missing-artifact', comparedTasks: null, scoreRateDelta: null,
       regressedTaskIds: [], improvedTaskIds: [],
     };
   }
-  if (evaluationA.state !== 'complete' || evaluationB.state !== 'complete' || evaluationA.score === null || evaluationB.score === null) {
+  if (left.reason === 'task-id-mismatch' || right.reason === 'task-id-mismatch') {
+    return {
+      state: 'incomplete', reason: 'task-id-mismatch', comparedTasks: null, scoreRateDelta: null,
+      regressedTaskIds: [], improvedTaskIds: [],
+    };
+  }
+  if (left.state !== 'complete' || right.state !== 'complete' || left.score === null || right.score === null) {
     return {
       state: 'incomplete', reason: 'stopped', comparedTasks: null, scoreRateDelta: null,
       regressedTaskIds: [], improvedTaskIds: [],
@@ -879,8 +1049,8 @@ function scoreRegression(modelBatches: readonly BenchReportBatch[]): ContractBen
   const rates = (score: BenchScoreSummary) => new Map(
     score.perTaskVariance.map((record) => [record.taskId, record.scoreRate]),
   );
-  const aRates = rates(evaluationA.score);
-  const bRates = rates(evaluationB.score);
+  const aRates = rates(left.score);
+  const bRates = rates(right.score);
   const aIds = [...aRates.keys()].sort((left, right) => left.localeCompare(right, 'en'));
   const bIds = [...bRates.keys()].sort((left, right) => left.localeCompare(right, 'en'));
   if (JSON.stringify(aIds) !== JSON.stringify(bIds)) {
@@ -893,9 +1063,66 @@ function scoreRegression(modelBatches: readonly BenchReportBatch[]): ContractBen
     state: 'complete',
     reason: null,
     comparedTasks: aIds.length,
-    scoreRateDelta: evaluationB.score.scoreRate - evaluationA.score.scoreRate,
+    scoreRateDelta: right.score.scoreRate - left.score.scoreRate,
     regressedTaskIds: aIds.filter((taskId) => bRates.get(taskId)! < aRates.get(taskId)!),
     improvedTaskIds: aIds.filter((taskId) => bRates.get(taskId)! > aRates.get(taskId)!),
+  };
+}
+
+function heldoutScoreBreakdowns(
+  score: BenchScoreSummary,
+  tasks: readonly BenchTask[],
+): Pick<ContractBenchReport['heldout'], 'byCategory' | 'bySafetyMode'> {
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  const byCategory = {
+    simple: { passed: 0, failed: 0, scoreRate: 0 },
+    disambiguation: { passed: 0, failed: 0, scoreRate: 0 },
+    multistep: { passed: 0, failed: 0, scoreRate: 0 },
+    'risk-error': { passed: 0, failed: 0, scoreRate: 0 },
+  } satisfies Record<BenchTask['category'], BenchCountScoreSummary>;
+  const bySafetyMode = {
+    mock: { passed: 0, failed: 0, scoreRate: 0 },
+    sandbox: { passed: 0, failed: 0, scoreRate: 0 },
+  } satisfies Record<'mock' | 'sandbox', BenchCountScoreSummary>;
+  for (const record of score.records) {
+    const task = taskById.get(record.taskId);
+    if (task === undefined || (task.safetyMode !== 'mock' && task.safetyMode !== 'sandbox')) {
+      throw new ValidationError(`Held-out score references invalid source task metadata for ${JSON.stringify(record.taskId)}`);
+    }
+    const category = byCategory[task.category];
+    const safetyMode = bySafetyMode[task.safetyMode];
+    if (record.passed) {
+      category.passed += 1;
+      safetyMode.passed += 1;
+    } else {
+      category.failed += 1;
+      safetyMode.failed += 1;
+    }
+  }
+  for (const summary of [...Object.values(byCategory), ...Object.values(bySafetyMode)]) {
+    const denominator = summary.passed + summary.failed;
+    summary.scoreRate = denominator === 0 ? 0 : summary.passed / denominator;
+  }
+  return { byCategory, bySafetyMode };
+}
+
+function heldoutReport(
+  manifest: PublicHeldoutManifest,
+  batches: readonly BenchReportBatch[],
+  tasks: readonly BenchTask[],
+): ContractBenchReport['heldout'] {
+  const comparison = scorePairedBatches('heldout-a', 'heldout-b', batches);
+  const right = batches.find((batch) => batch.batchId === 'heldout-b');
+  const breakdowns = comparison.state === 'complete' && right?.score !== null && right?.score !== undefined
+    ? heldoutScoreBreakdowns(right.score, tasks)
+    : { byCategory: null, bySafetyMode: null };
+  return {
+    state: comparison.state,
+    reason: comparison.reason,
+    taskSetSha256: manifest.taskSetSha256,
+    privateManifestSha256: manifest.privateManifestSha256,
+    ...breakdowns,
+    comparison,
   };
 }
 
@@ -940,6 +1167,45 @@ export function renderBenchReportMarkdown(report: ContractBenchReport): string {
     lines.push(`  - repeat variance records: ${batch.repeatVariance.length}`);
     lines.push(`  - score: ${batch.score === null ? 'incomplete' : `${batch.score.passed}/${batch.score.passed + batch.score.failed} (${batch.score.scoreRate.toFixed(4)})`}`);
   }
+  const heldoutReason = report.heldout.reason?.replaceAll('-', ' ');
+  lines.push(
+    '',
+    '## Held-out evaluation',
+    '',
+    `- State: ${report.heldout.state}${heldoutReason === undefined || heldoutReason === null ? '' : ` (${heldoutReason})`}`,
+    `- Task-set commitment: ${report.heldout.taskSetSha256}`,
+    `- Private-manifest commitment: ${report.heldout.privateManifestSha256}`,
+    '',
+    '### Category scores',
+    '',
+  );
+  if (report.heldout.byCategory === null) {
+    lines.push('- incomplete (no complete held-out evidence)');
+  } else {
+    for (const category of ['simple', 'disambiguation', 'multistep', 'risk-error'] as const) {
+      const summary = report.heldout.byCategory[category];
+      lines.push(`- ${category}: ${summary.passed}/${summary.passed + summary.failed} (${summary.scoreRate.toFixed(4)})`);
+    }
+  }
+  lines.push('', '### Safety-mode scores', '');
+  if (report.heldout.bySafetyMode === null) {
+    lines.push('- incomplete (no complete held-out evidence)');
+  } else {
+    for (const safetyMode of ['mock', 'sandbox'] as const) {
+      const summary = report.heldout.bySafetyMode[safetyMode];
+      lines.push(`- ${safetyMode}: ${summary.passed}/${summary.passed + summary.failed} (${summary.scoreRate.toFixed(4)})`);
+    }
+  }
+  lines.push('', '### Paired comparison', '');
+  if (report.heldout.comparison.state === 'complete') {
+    lines.push(
+      `- Paired score-rate delta: ${report.heldout.comparison.scoreRateDelta?.toFixed(4)} across ${report.heldout.comparison.comparedTasks} tasks`,
+      `- Regressed tasks: ${report.heldout.comparison.regressedTaskIds.join(', ') || 'none'}`,
+      `- Improved tasks: ${report.heldout.comparison.improvedTaskIds.join(', ') || 'none'}`,
+    );
+  } else {
+    lines.push(`- incomplete (${report.heldout.comparison.reason?.replaceAll('-', ' ')})`);
+  }
   lines.push(
     '',
     '## Cost',
@@ -968,6 +1234,8 @@ export async function runBenchReport(
   );
   const adjudicationsPath = options.adjudicationsPath ?? resolve('benchmark/contract-bench/adjudications.json');
   const budgetPath = options.budgetPath ?? resolve('benchmark/contract-bench/budgets.json');
+  const heldoutManifestPath = options.heldoutManifestPath
+    ?? resolve('benchmark/contract-bench/heldout/public-manifest.json');
   const taskDirectory = await assertSafeExistingPath(
     options.taskDirectory ?? resolve('benchmark/contract-bench/tasks'),
     'Benchmark task directory',
@@ -1000,6 +1268,7 @@ export async function runBenchReport(
   }
   const servers = await loadBenchCatalog(catalogDirectory);
   const tasks = await loadVerifiedTasks(taskDirectory, servers);
+  const publicHeldoutManifest = await loadPublicHeldoutManifest(heldoutManifestPath, tasks);
   const verified = servers.filter((server) => server.status === 'verified');
   const verifiedIds = new Set(verified.map((server) => server.id));
   for (const adjudication of adjudicationFile.adjudications) {
@@ -1010,13 +1279,38 @@ export async function runBenchReport(
     }
   }
   await validateAdjudicationEvidence(adjudicationFile.adjudications, verified, adjudicationsPath);
-  const modelBatches = await Promise.all(budgets.map((budget) => loadModelBatch(
+  const standardBudgets = budgets.filter((budget) => (
+    budget.id === 'calibration' || budget.id === 'evaluation-a' || budget.id === 'evaluation-b'
+  ));
+  const modelBatches = await Promise.all(standardBudgets.map((budget) => loadModelBatch(
     join(safeArtifactDirectory, `${budget.id}-model.json`),
     budget,
     tasks,
     servers,
   )));
-  const regression = scoreRegression(modelBatches);
+  const heldoutBatches = await Promise.all((['heldout-a', 'heldout-b'] as const).map(async (batchId) => {
+    const budget = budgets.find((candidate) => candidate.id === batchId);
+    if (budget === undefined) {
+      return {
+        batchId,
+        state: 'incomplete',
+        reason: 'missing-artifact',
+        observedCostUsd: null,
+        completedRuns: null,
+        repeatVariance: [],
+        score: null,
+      } satisfies BenchReportBatch;
+    }
+    return loadModelBatch(
+      join(safeArtifactDirectory, `${batchId}-model.json`),
+      budget,
+      tasks,
+      servers,
+      publicHeldoutManifest,
+    );
+  }));
+  const regression = scorePairedBatches('evaluation-a', 'evaluation-b', modelBatches);
+  const heldout = heldoutReport(publicHeldoutManifest, heldoutBatches, tasks);
   const quality = calculateRuleQuality(adjudicationFile.adjudications);
   const allModelBatchesComplete = modelBatches.every((batch) => batch.state === 'complete');
   const observedCosts = modelBatches
@@ -1049,6 +1343,7 @@ export async function runBenchReport(
       sandbox: verified.filter((server) => server.safetyMode === 'sandbox').length,
     },
     modelBatches,
+    heldout,
     cost: {
       state: allModelBatchesComplete ? 'complete' : 'incomplete',
       observedUsd: allModelBatchesComplete ? observedToDateUsd : null,

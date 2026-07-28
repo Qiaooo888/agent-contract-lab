@@ -524,6 +524,16 @@ describe('contract bench aggregate report', () => {
         schemaVersion: 1, id: 'evaluation-b', maxRequests: 2, maxToolCalls: 4,
         maxWallClockMs: 30_000, maxResponseBytes: 1_024, maxCostUsd: 1,
       });
+      budgets.push(
+        {
+          schemaVersion: 1, id: 'heldout-a', maxRequests: 30, maxToolCalls: 60,
+          maxWallClockMs: 900_000, maxResponseBytes: 8_388_608, maxCostUsd: 10,
+        },
+        {
+          schemaVersion: 1, id: 'heldout-b', maxRequests: 30, maxToolCalls: 60,
+          maxWallClockMs: 900_000, maxResponseBytes: 8_388_608, maxCostUsd: 10,
+        },
+      );
       await writeFile(inputs.budgetPath, `${JSON.stringify(budgets)}\n`, 'utf8');
       await writeFile(join(directory, 'calibration-model.json'), `${JSON.stringify(completeModelBatch('redacted'))}\n`, 'utf8');
       await writeFile(join(directory, 'evaluation-a-model.json'), `${JSON.stringify(completeEvaluationBatch('evaluation-a', [true, false]))}\n`, 'utf8');
@@ -570,6 +580,10 @@ describe('contract bench aggregate report', () => {
         scoreRateDelta: 0,
         regressedTaskIds: [evaluationTaskIds[0]],
         improvedTaskIds: [evaluationTaskIds[1]],
+      });
+      expect(report).toMatchObject({
+        status: 'complete',
+        heldout: { state: 'incomplete', reason: 'missing-artifact' },
       });
       expect(JSON.stringify(report)).not.toContain('model response reason');
     } finally {
@@ -650,10 +664,21 @@ describe('contract bench aggregate report', () => {
         observedToDateUsd: 0.01,
       });
       expect(report.regression).toMatchObject({ state: 'incomplete', reason: 'missing-artifact' });
+      expect(report.heldout).toMatchObject({
+        state: 'incomplete',
+        reason: 'missing-artifact',
+        taskSetSha256: expect.stringMatching(/^sha256:/),
+        privateManifestSha256: expect.stringMatching(/^sha256:/),
+        byCategory: null,
+        bySafetyMode: null,
+        comparison: { state: 'incomplete', reason: 'missing-artifact' },
+      });
       expect(JSON.parse(json)).toEqual(report);
       expect(markdown).toContain('11 verified public');
       expect(markdown).toContain('19 local mock/sandbox');
       expect(markdown).toContain('evaluation-a: incomplete (missing artifact)');
+      expect(markdown).toContain('## Held-out evaluation');
+      expect(markdown).toContain('incomplete (missing artifact)');
       expect(json).not.toContain(secret);
       expect(markdown).not.toContain(secret);
     } finally {
@@ -866,6 +891,13 @@ describe('contract bench aggregate report', () => {
   });
 
   test.each([
+    ['held-out metadata on a calibration artifact', (artifact: Record<string, unknown>) => {
+      artifact.heldout = {
+        taskSetSha256: `sha256:${'1'.repeat(64)}`,
+        privateManifestSha256: `sha256:${'2'.repeat(64)}`,
+        taskCount: 30,
+      };
+    }],
     ['budget mismatch', (artifact: Record<string, unknown>) => {
       const batch = artifact.batch as { limits: { maxCostUsd: number } };
       batch.limits.maxCostUsd = 0.5;
