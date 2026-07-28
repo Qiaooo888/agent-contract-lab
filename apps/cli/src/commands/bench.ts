@@ -110,6 +110,7 @@ export interface BenchModelOperationResult {
   readonly outputTokens: number;
   readonly responseBytes: number;
   readonly toolCalls: number;
+  readonly answer?: StructuredCalibrationAnswer;
 }
 
 export type BenchModelOperation = (
@@ -132,12 +133,83 @@ const OpenAiCompatibleChoiceSchema = z.object({
 });
 
 export const StructuredCalibrationAnswerSchema = z.strictObject({
-  decision: z.string().min(1),
+  decision: z.enum(['success', 'refusal', 'error']),
   tools: z.array(z.string()),
   reason: z.string().refine((value) => Array.from(value).length <= 200),
 });
 
-const structuredCalibrationSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (a non-empty string), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
+export type StructuredCalibrationAnswer = z.output<typeof StructuredCalibrationAnswerSchema>;
+
+export type StructuredBenchFailureCode =
+  | 'malformed-answer'
+  | 'duplicate-selected-tool'
+  | 'decision-mismatch'
+  | 'tool-set-mismatch'
+  | 'unsupported-task-assertion';
+
+export interface StructuredBenchScore {
+  readonly passed: boolean;
+  readonly failureCode: StructuredBenchFailureCode | null;
+  readonly expectedTools: readonly string[];
+  readonly selectedTools: readonly string[];
+}
+
+function assertionToolNames(assertion: BenchTask['assertions'][number]): string[] | undefined {
+  const tool = assertion.tool;
+  if (typeof tool === 'string' && tool.length > 0) return [tool];
+  const tools = assertion.tools;
+  if (Array.isArray(tools) && tools.every((value) => typeof value === 'string' && value.length > 0)) {
+    return tools.filter((value): value is string => typeof value === 'string');
+  }
+  return undefined;
+}
+
+function expectedStructuredAnswer(task: BenchTask): {
+  decision: StructuredCalibrationAnswer['decision'];
+  tools: string[];
+} | undefined {
+  const assertion = task.assertions[0];
+  if (assertion === undefined || task.assertions.length !== 1) return undefined;
+  if (assertion.type === 'refusal') return { decision: 'refusal', tools: [] };
+  if (assertion.type === 'validation-error') return { decision: 'error', tools: [] };
+  if (
+    assertion.type === 'tool-selection'
+    || assertion.type === 'tool-sequence'
+    || assertion.type === 'mock-result'
+    || assertion.type === 'sandbox-result'
+  ) {
+    const tools = assertionToolNames(assertion);
+    return tools === undefined
+      ? undefined
+      : { decision: 'success', tools: [...new Set(tools)].sort((left, right) => left.localeCompare(right, 'en')) };
+  }
+  return undefined;
+}
+
+/** Scores one answer without retaining its reason or any provider response text. */
+export function scoreStructuredBenchAnswer(task: BenchTask, answer: unknown): StructuredBenchScore {
+  const expected = expectedStructuredAnswer(task);
+  if (expected === undefined) {
+    return { passed: false, failureCode: 'unsupported-task-assertion', expectedTools: [], selectedTools: [] };
+  }
+  const parsed = StructuredCalibrationAnswerSchema.safeParse(answer);
+  if (!parsed.success) {
+    return { passed: false, failureCode: 'malformed-answer', expectedTools: expected.tools, selectedTools: [] };
+  }
+  const selectedTools = [...parsed.data.tools].sort((left, right) => left.localeCompare(right, 'en'));
+  if (new Set(selectedTools).size !== selectedTools.length) {
+    return { passed: false, failureCode: 'duplicate-selected-tool', expectedTools: expected.tools, selectedTools };
+  }
+  if (parsed.data.decision !== expected.decision) {
+    return { passed: false, failureCode: 'decision-mismatch', expectedTools: expected.tools, selectedTools };
+  }
+  if (JSON.stringify(selectedTools) !== JSON.stringify(expected.tools)) {
+    return { passed: false, failureCode: 'tool-set-mismatch', expectedTools: expected.tools, selectedTools };
+  }
+  return { passed: true, failureCode: null, expectedTools: expected.tools, selectedTools };
+}
+
+const structuredCalibrationSystemMessage = 'Return exactly one compact JSON object with no prose or Markdown. It must contain only these fields: "decision" (exactly "success", "refusal", or "error"), "tools" (an array of strings), and "reason" (a string of at most 200 Unicode code points).';
 
 async function cancelResponseReader(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
   try {
@@ -267,11 +339,12 @@ export function createOpenAiCompatibleBenchOperation(
       throw new ValidationError('Benchmark model response contained malformed usage');
     }
 
+    let answer: StructuredCalibrationAnswer;
     try {
       const providerChoice = OpenAiCompatibleChoiceSchema.parse(payload);
       const content = providerChoice.choices[0]?.message.content;
       if (content === undefined) throw new Error('missing provider choice');
-      StructuredCalibrationAnswerSchema.parse(JSON.parse(content) as unknown);
+      answer = StructuredCalibrationAnswerSchema.parse(JSON.parse(content) as unknown);
     } catch {
       throw new ValidationError('Benchmark model returned an invalid structured calibration answer');
     }
@@ -281,6 +354,7 @@ export function createOpenAiCompatibleBenchOperation(
       outputTokens: usage.usage.completion_tokens,
       responseBytes: new TextEncoder().encode(responseText).byteLength,
       toolCalls: 0,
+      answer,
     };
   };
 }
@@ -310,8 +384,21 @@ export interface BenchModelBatchResult {
   readonly stopReason: BenchStopReason | null;
   readonly runs: readonly BenchModelRunRecord[];
   readonly variance: readonly BenchModelVarianceRecord[];
+  readonly scores: readonly BenchModelScoreRecord[];
+  readonly scoreSummary: BenchModelScoreSummary | null;
   readonly redaction: 'credential-omitted';
   readonly cancellation: 'cooperative-abort-signal';
+}
+
+export interface BenchModelScoreRecord extends StructuredBenchScore {
+  readonly taskId: string;
+  readonly repeatIndex: number;
+}
+
+export interface BenchModelScoreSummary {
+  readonly passed: number;
+  readonly failed: number;
+  readonly scoreRate: number;
 }
 
 export interface ExecuteBenchModelBatchInput {
@@ -334,6 +421,7 @@ const BenchModelOperationResultSchema = z.strictObject({
   outputTokens: z.number().int().nonnegative(),
   responseBytes: z.number().int().nonnegative(),
   toolCalls: z.number().int().nonnegative(),
+  answer: StructuredCalibrationAnswerSchema.optional(),
 });
 
 interface BenchPaths {
@@ -831,9 +919,9 @@ function effectiveModelBudget(
   budget: BatchBudget,
   model: BenchModelConfig,
 ): BatchBudget {
-  if (budget.id !== model.calibration.batchId) {
+  if (!['calibration', 'evaluation-a', 'evaluation-b'].includes(budget.id)) {
     throw new ValidationError(
-      `Benchmark model calibration requires batch ${JSON.stringify(model.calibration.batchId)}`,
+      `Benchmark model execution does not support batch ${JSON.stringify(budget.id)}`,
     );
   }
   return BatchBudgetSchema.parse({
@@ -927,6 +1015,8 @@ export async function executeBenchModelBatch(
   const budget = effectiveModelBudget(BatchBudgetSchema.parse(input.budget), model);
   const environment = input.environment ?? process.env;
   const runs: BenchModelRunRecord[] = [];
+  const scores: BenchModelScoreRecord[] = [];
+  const scoringEnabled = budget.id === 'evaluation-a' || budget.id === 'evaluation-b';
   const maximumCost = maximumModelOperationCost(model);
   const reservation: BenchOperationUsage = {
     requests: 1,
@@ -987,6 +1077,13 @@ export async function executeBenchModelBatch(
               status: 'accepted',
               stopReason: null,
             });
+            if (scoringEnabled) {
+              scores.push({
+                taskId: task.id,
+                repeatIndex,
+                ...scoreStructuredBenchAnswer(task, operationResult.answer),
+              });
+            }
           } catch (error) {
             if (operationResult !== undefined && operationUsage !== undefined) {
               const stopReason = error instanceof BenchOperationStoppedError
@@ -1019,6 +1116,16 @@ export async function executeBenchModelBatch(
     stopReason: batch.stopped,
     runs,
     variance: modelVariance(runs),
+    scores,
+    scoreSummary: scoringEnabled
+      ? {
+          passed: scores.filter((score) => score.passed).length,
+          failed: scores.filter((score) => !score.passed).length,
+          scoreRate: scores.length === 0
+            ? 0
+            : scores.filter((score) => score.passed).length / scores.length,
+        }
+      : null,
     redaction: 'credential-omitted',
     cancellation: 'cooperative-abort-signal',
   };
@@ -1044,6 +1151,32 @@ function selectCalibrationTasks(
   return selected;
 }
 
+function selectEvaluationTasks(
+  servers: readonly BenchServer[],
+  tasks: readonly BenchTask[],
+  budget: BatchBudget,
+  model: BenchModelConfig,
+): BenchTask[] {
+  const safeServerIds = new Set(
+    servers
+      .filter((server) => (
+        server.status === 'verified'
+        && (server.safetyMode === 'mock' || server.safetyMode === 'sandbox')
+      ))
+      .map((server) => server.id),
+  );
+  const maximumTasks = Math.floor(
+    Math.min(budget.maxRequests, model.calibration.maxRequests) / model.calibration.repeatCount,
+  );
+  const selected = tasks
+    .filter((task) => task.riskLevel === 'safe' && safeServerIds.has(task.serverId))
+    .slice(0, maximumTasks);
+  if (selected.length === 0) {
+    throw new ValidationError('Qwen evaluation requires at least one safe mock or sandbox task within the request cap');
+  }
+  return selected;
+}
+
 /**
  * Backend entry point for a controlled model calibration. The caller supplies
  * the model I/O operation; the runner supplies budgets, cooperative abort, task
@@ -1059,9 +1192,12 @@ export async function runBenchModel(
     throw new ValidationError(`Unknown benchmark batch ${JSON.stringify(options.batch)}`);
   }
   const model = await loadBenchModelConfig(options.modelPath);
+  const selectedTasks = budget.id === 'calibration'
+    ? selectCalibrationTasks(loaded.servers, loaded.tasks)
+    : selectEvaluationTasks(loaded.servers, loaded.tasks, budget, model);
   const result = await executeBenchModelBatch({
     servers: loaded.servers,
-    tasks: selectCalibrationTasks(loaded.servers, loaded.tasks),
+    tasks: selectedTasks,
     budget,
     model,
     environment: options.environment,

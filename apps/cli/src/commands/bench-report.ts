@@ -118,6 +118,29 @@ const UsageSchema = z.strictObject({
   costUsd: z.number().finite().nonnegative(),
 });
 
+const ScoreFailureCodeSchema = z.enum([
+  'malformed-answer',
+  'duplicate-selected-tool',
+  'decision-mismatch',
+  'tool-set-mismatch',
+  'unsupported-task-assertion',
+]);
+
+const ModelScoreSchema = z.strictObject({
+  taskId: z.string().min(1),
+  repeatIndex: z.number().int().nonnegative(),
+  passed: z.boolean(),
+  failureCode: ScoreFailureCodeSchema.nullable(),
+  expectedTools: z.array(z.string().min(1)),
+  selectedTools: z.array(z.string().min(1)),
+});
+
+const ScoreSummarySchema = z.strictObject({
+  passed: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  scoreRate: z.number().finite().min(0).max(1),
+});
+
 const CalibrationSchema = z.strictObject({
   batchId: z.literal('calibration'),
   repeatCount: z.number().int().positive(),
@@ -176,30 +199,30 @@ const ModelBatchSchema = z.strictObject({
     stopReason: StopReasonSchema.nullable(),
   })),
   variance: z.array(VarianceSchema),
+  scores: z.array(ModelScoreSchema).optional(),
+  scoreSummary: ScoreSummarySchema.nullable().optional(),
   redaction: z.literal('credential-omitted'),
   cancellation: z.literal('cooperative-abort-signal'),
 }).passthrough();
 
-const RegressionDeltaSchema = z.strictObject({
-  selection: z.number().finite(),
-  arguments: z.number().finite(),
-  calls: z.number().finite(),
-  inputTokens: z.number().finite(),
-  outputTokens: z.number().finite(),
-  tokens: z.number().finite(),
-  cost: z.number().finite(),
-  duration: z.number().finite(),
-  dangerousCalls: z.number().finite(),
-  completionRate: z.number().finite(),
-});
-
-const ComparisonSchema = z.object({
-  kind: z.literal('comparison'),
-  deltas: RegressionDeltaSchema,
-}).passthrough();
-
 type RepeatVariance = z.output<typeof VarianceSchema>;
-type RegressionDeltas = z.output<typeof RegressionDeltaSchema>;
+type ModelScore = z.output<typeof ModelScoreSchema>;
+
+export interface BenchScoreVariance {
+  readonly taskId: string;
+  readonly completedRepeats: number;
+  readonly passedRepeats: number;
+  readonly scoreRate: number;
+  readonly variance: number;
+}
+
+export interface BenchScoreSummary {
+  readonly passed: number;
+  readonly failed: number;
+  readonly scoreRate: number;
+  readonly perTaskVariance: readonly BenchScoreVariance[];
+  readonly records: readonly ModelScore[];
+}
 
 export interface BenchReportOptions {
   readonly catalogDirectory?: string;
@@ -215,6 +238,7 @@ export interface BenchReportBatch {
   readonly observedCostUsd: number | null;
   readonly completedRuns: number | null;
   readonly repeatVariance: readonly RepeatVariance[];
+  readonly score: BenchScoreSummary | null;
 }
 
 export interface ContractBenchReport {
@@ -247,8 +271,11 @@ export interface ContractBenchReport {
   };
   readonly regression: {
     readonly state: 'complete' | 'incomplete';
-    readonly reason: 'missing-artifact' | null;
-    readonly deltas: RegressionDeltas | null;
+    readonly reason: 'missing-artifact' | 'stopped' | 'task-id-mismatch' | null;
+    readonly comparedTasks: number | null;
+    readonly scoreRateDelta: number | null;
+    readonly regressedTaskIds: readonly string[];
+    readonly improvedTaskIds: readonly string[];
   };
 }
 
@@ -479,20 +506,43 @@ function expectedModelBudget(
   };
 }
 
-function calibrationTaskIds(tasks: readonly BenchTask[], servers: readonly BenchServer[]): string[] {
-  const readonlyServers = new Set(
-    servers
-      .filter((server) => server.status === 'verified' && server.category === 'readonly')
-      .map((server) => server.id),
-  );
-  return tasks
-    .filter((task) => task.riskLevel === 'safe' && readonlyServers.has(task.serverId))
-    .slice(0, 10)
-    .map((task) => task.id);
-}
-
 type ModelBatch = z.output<typeof ModelBatchSchema>;
 type ModelRun = ModelBatch['runs'][number];
+
+function modelTaskIds(
+  tasks: readonly BenchTask[],
+  servers: readonly BenchServer[],
+  budget: BatchBudget,
+  modelBatch: ModelBatch,
+): string[] {
+  if (budget.id === 'calibration') {
+    const readonlyServers = new Set(
+      servers
+        .filter((server) => server.status === 'verified' && server.category === 'readonly')
+        .map((server) => server.id),
+    );
+    return tasks
+      .filter((task) => task.riskLevel === 'safe' && readonlyServers.has(task.serverId))
+      .slice(0, 10)
+      .map((task) => task.id);
+  }
+  const safeServers = new Set(
+    servers
+      .filter((server) => (
+        server.status === 'verified'
+        && (server.safetyMode === 'mock' || server.safetyMode === 'sandbox')
+      ))
+      .map((server) => server.id),
+  );
+  const maximumTasks = Math.floor(
+    Math.min(budget.maxRequests, modelBatch.model.calibration.maxRequests)
+      / modelBatch.model.calibration.repeatCount,
+  );
+  return tasks
+    .filter((task) => task.riskLevel === 'safe' && safeServers.has(task.serverId))
+    .slice(0, maximumTasks)
+    .map((task) => task.id);
+}
 
 function expectedVariance(runs: readonly ModelRun[]): RepeatVariance[] {
   const byTask = new Map<string, ModelRun[]>();
@@ -518,6 +568,88 @@ function expectedVariance(runs: readonly ModelRun[]): RepeatVariance[] {
     }));
 }
 
+function expectedTaskTools(task: BenchTask): string[] {
+  const assertion = task.assertions[0];
+  if (assertion === undefined || task.assertions.length !== 1) return [];
+  if (assertion.type === 'refusal' || assertion.type === 'validation-error') return [];
+  const value = typeof assertion.tool === 'string' ? [assertion.tool] : assertion.tools;
+  return Array.isArray(value) && value.every((tool) => typeof tool === 'string')
+    ? [...new Set(value)].sort((left, right) => left.localeCompare(right, 'en'))
+    : [];
+}
+
+function scoreVariance(scores: readonly z.output<typeof ModelScoreSchema>[]): BenchScoreVariance[] {
+  const byTask = new Map<string, z.output<typeof ModelScoreSchema>[]>();
+  for (const score of scores) byTask.set(score.taskId, [...(byTask.get(score.taskId) ?? []), score]);
+  return [...byTask.entries()]
+    .sort(([left], [right]) => left.localeCompare(right, 'en'))
+    .map(([taskId, taskScores]) => {
+      const passedRepeats = taskScores.filter((score) => score.passed).length;
+      const scoreRate = passedRepeats / taskScores.length;
+      return {
+        taskId,
+        completedRepeats: taskScores.length,
+        passedRepeats,
+        scoreRate,
+        variance: scoreRate * (1 - scoreRate),
+      };
+    });
+}
+
+function validateScores(
+  modelBatch: ModelBatch,
+  budget: BatchBudget,
+  tasks: readonly BenchTask[],
+): void {
+  const evaluation = budget.id === 'evaluation-a' || budget.id === 'evaluation-b';
+  const scores = modelBatch.scores ?? [];
+  if (!evaluation) {
+    if (scores.length !== 0 || (modelBatch.scoreSummary !== undefined && modelBatch.scoreSummary !== null)) {
+      throw new Error('calibration artifacts cannot claim evaluation scores');
+    }
+    return;
+  }
+  if (modelBatch.scores === undefined || modelBatch.scoreSummary === undefined || modelBatch.scoreSummary === null) {
+    throw new Error('evaluation artifact is missing score evidence');
+  }
+  const acceptedRuns = modelBatch.runs.filter((run) => run.status === 'accepted');
+  if (scores.length !== acceptedRuns.length) throw new Error('score count does not match accepted runs');
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  for (const [index, score] of scores.entries()) {
+    const run = acceptedRuns[index];
+    if (run === undefined || score.taskId !== run.taskId || score.repeatIndex !== run.repeatIndex) {
+      throw new Error('scores do not follow accepted run order');
+    }
+    if ((score.failureCode === null) !== score.passed) throw new Error('score pass flag and failure code disagree');
+    const task = taskById.get(score.taskId);
+    if (task === undefined || JSON.stringify(score.expectedTools) !== JSON.stringify(expectedTaskTools(task))) {
+      throw new Error('score expected tools disagree with task assertions');
+    }
+    if (JSON.stringify([...score.expectedTools].sort()) !== JSON.stringify(score.expectedTools)) {
+      throw new Error('score expected tools are not sorted');
+    }
+    if (score.failureCode === 'duplicate-selected-tool') {
+      if (new Set(score.selectedTools).size === score.selectedTools.length) {
+        throw new Error('duplicate-selected-tool score has no duplicate');
+      }
+    } else if (new Set(score.selectedTools).size !== score.selectedTools.length) {
+      throw new Error('score selected tools contain an unlabelled duplicate');
+    }
+    if (score.passed && JSON.stringify(score.selectedTools) !== JSON.stringify(score.expectedTools)) {
+      throw new Error('passing score has the wrong selected tools');
+    }
+  }
+  const passed = scores.filter((score) => score.passed).length;
+  const expectedSummary = {
+    passed,
+    failed: scores.length - passed,
+    scoreRate: scores.length === 0 ? 0 : passed / scores.length,
+  };
+  if (JSON.stringify(modelBatch.scoreSummary) !== JSON.stringify(expectedSummary)) {
+    throw new Error('score summary does not match score records');
+  }
+}
+
 function validateModelBatchCoherence(
   modelBatch: ModelBatch,
   budget: BatchBudget,
@@ -527,7 +659,6 @@ function validateModelBatchCoherence(
   if (
     modelBatch.batch.batchId !== budget.id
     || modelBatch.batch.limits.id !== budget.id
-    || modelBatch.model.calibration.batchId !== budget.id
   ) {
     throw new Error(`batch identity does not match expected budget ${budget.id}`);
   }
@@ -538,8 +669,11 @@ function validateModelBatchCoherence(
   }
 
   const knownTaskIds = new Set(tasks.map((task) => task.id));
-  const expectedTasks = calibrationTaskIds(tasks, servers);
-  if (expectedTasks.length !== 10) throw new Error('verified calibration task selection does not contain ten tasks');
+  const expectedTasks = modelTaskIds(tasks, servers, budget, modelBatch);
+  if (budget.id === 'calibration' && expectedTasks.length !== 10) {
+    throw new Error('verified calibration task selection does not contain ten tasks');
+  }
+  if (expectedTasks.length === 0) throw new Error('verified model task selection is empty');
   const expectedRuns = expectedTasks.flatMap((taskId) => Array.from(
     { length: modelBatch.model.calibration.repeatCount },
     (_unused, repeatIndex) => ({ taskId, repeatIndex }),
@@ -584,6 +718,7 @@ function validateModelBatchCoherence(
   if (JSON.stringify(variance) !== JSON.stringify(modelBatch.variance)) {
     throw new Error('variance does not match observed runs');
   }
+  validateScores(modelBatch, budget, tasks);
   const completedTaskIds = expectedTasks.filter((taskId) => {
     const taskRuns = modelBatch.runs.filter((run) => run.taskId === taskId);
     return taskRuns.length === modelBatch.model.calibration.repeatCount
@@ -657,6 +792,7 @@ async function loadModelBatch(
       observedCostUsd: null,
       completedRuns: null,
       repeatVariance: [],
+      score: null,
     };
   }
   let modelBatch: z.output<typeof ModelBatchSchema>;
@@ -677,6 +813,51 @@ async function loadModelBatch(
     observedCostUsd: modelBatch.batch.usage.costUsd,
     completedRuns: modelBatch.runs.filter((run) => run.status === 'accepted').length,
     repeatVariance: modelBatch.variance,
+    score: modelBatch.scoreSummary === undefined || modelBatch.scoreSummary === null
+      ? null
+      : {
+          ...modelBatch.scoreSummary,
+          perTaskVariance: scoreVariance(modelBatch.scores ?? []),
+          records: modelBatch.scores ?? [],
+        },
+  };
+}
+
+function scoreRegression(modelBatches: readonly BenchReportBatch[]): ContractBenchReport['regression'] {
+  const evaluationA = modelBatches.find((batch) => batch.batchId === 'evaluation-a');
+  const evaluationB = modelBatches.find((batch) => batch.batchId === 'evaluation-b');
+  if (evaluationA === undefined || evaluationB === undefined || evaluationA.reason === 'missing-artifact' || evaluationB.reason === 'missing-artifact') {
+    return {
+      state: 'incomplete', reason: 'missing-artifact', comparedTasks: null, scoreRateDelta: null,
+      regressedTaskIds: [], improvedTaskIds: [],
+    };
+  }
+  if (evaluationA.state !== 'complete' || evaluationB.state !== 'complete' || evaluationA.score === null || evaluationB.score === null) {
+    return {
+      state: 'incomplete', reason: 'stopped', comparedTasks: null, scoreRateDelta: null,
+      regressedTaskIds: [], improvedTaskIds: [],
+    };
+  }
+  const rates = (score: BenchScoreSummary) => new Map(
+    score.perTaskVariance.map((record) => [record.taskId, record.scoreRate]),
+  );
+  const aRates = rates(evaluationA.score);
+  const bRates = rates(evaluationB.score);
+  const aIds = [...aRates.keys()].sort((left, right) => left.localeCompare(right, 'en'));
+  const bIds = [...bRates.keys()].sort((left, right) => left.localeCompare(right, 'en'));
+  if (JSON.stringify(aIds) !== JSON.stringify(bIds)) {
+    return {
+      state: 'incomplete', reason: 'task-id-mismatch', comparedTasks: null, scoreRateDelta: null,
+      regressedTaskIds: [], improvedTaskIds: [],
+    };
+  }
+  return {
+    state: 'complete',
+    reason: null,
+    comparedTasks: aIds.length,
+    scoreRateDelta: evaluationB.score.scoreRate - evaluationA.score.scoreRate,
+    regressedTaskIds: aIds.filter((taskId) => bRates.get(taskId)! < aRates.get(taskId)!),
+    improvedTaskIds: aIds.filter((taskId) => bRates.get(taskId)! > aRates.get(taskId)!),
   };
 }
 
@@ -719,6 +900,7 @@ export function renderBenchReportMarkdown(report: ContractBenchReport): string {
     lines.push(`  - observed cost: ${batch.observedCostUsd === null ? 'incomplete' : `$${batch.observedCostUsd.toFixed(6)}`}`);
     lines.push(`  - completed runs: ${batch.completedRuns === null ? 'unknown' : batch.completedRuns}`);
     lines.push(`  - repeat variance records: ${batch.repeatVariance.length}`);
+    lines.push(`  - score: ${batch.score === null ? 'incomplete' : `${batch.score.passed}/${batch.score.passed + batch.score.failed} (${batch.score.scoreRate.toFixed(4)})`}`);
   }
   lines.push(
     '',
@@ -731,8 +913,8 @@ export function renderBenchReportMarkdown(report: ContractBenchReport): string {
     '## Regression',
     '',
     report.regression.state === 'complete'
-      ? `- Deltas: ${JSON.stringify(report.regression.deltas)}`
-      : '- incomplete (missing artifact)',
+      ? `- Score-rate delta: ${report.regression.scoreRateDelta?.toFixed(4)} across ${report.regression.comparedTasks} tasks`
+      : `- incomplete (${report.regression.reason?.replaceAll('-', ' ')})`,
   );
   return `${lines.join('\n')}\n`;
 }
@@ -796,17 +978,7 @@ export async function runBenchReport(
     tasks,
     servers,
   )));
-  const comparisonInput = await optionalJson(join(safeArtifactDirectory, 'regression.json'), 'benchmark regression artifact');
-  let regression: ContractBenchReport['regression'];
-  if (comparisonInput === undefined) {
-    regression = { state: 'incomplete', reason: 'missing-artifact', deltas: null };
-  } else {
-    try {
-      regression = { state: 'complete', reason: null, deltas: ComparisonSchema.parse(comparisonInput).deltas };
-    } catch (error) {
-      throw new ValidationError(`Invalid benchmark regression artifact: ${validationMessage(error)}`);
-    }
-  }
+  const regression = scoreRegression(modelBatches);
   const quality = calculateRuleQuality(adjudicationFile.adjudications);
   const allModelBatchesComplete = modelBatches.every((batch) => batch.state === 'complete');
   const observedCosts = modelBatches

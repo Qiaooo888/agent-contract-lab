@@ -25,6 +25,10 @@ const calibrationTaskIds = [
   'disambiguation-mukunda-agentguard-3',
   'disambiguation-mukunda-agentsnap-1',
 ] as const;
+const evaluationTaskIds = [
+  'disambiguation-local-adversarial-cross-domain-flow-1',
+  'disambiguation-local-adversarial-cross-domain-flow-2',
+] as const;
 
 type EvidenceReference =
   | {
@@ -167,6 +171,61 @@ function completeModelBatch(secret: string): Record<string, unknown> {
   };
 }
 
+function completeEvaluationBatch(
+  batchId: 'evaluation-a' | 'evaluation-b',
+  passed: readonly boolean[],
+): Record<string, unknown> {
+  const artifact = completeModelBatch('redacted') as {
+    model: { calibration: { maxRequests: number } };
+    batch: {
+      batchId: string;
+      limits: Record<string, unknown>;
+      usage: Record<string, unknown>;
+      taskIds: string[];
+    };
+    runs: Array<Record<string, unknown>>;
+    variance: Array<Record<string, unknown>>;
+    scores?: Array<Record<string, unknown>>;
+    scoreSummary?: Record<string, unknown>;
+  };
+  const taskIds = [...evaluationTaskIds.slice(0, passed.length)];
+  artifact.model.calibration.maxRequests = passed.length;
+  artifact.batch.batchId = batchId;
+  artifact.batch.limits = {
+    schemaVersion: 1,
+    id: batchId,
+    maxRequests: passed.length,
+    maxToolCalls: 4,
+    maxWallClockMs: 30_000,
+    maxResponseBytes: 1_024,
+    maxCostUsd: 1,
+  };
+  artifact.batch.usage = {
+    requests: passed.length,
+    toolCalls: passed.length,
+    responseBytes: passed.length * 100,
+    costUsd: passed.length * 0.001,
+  };
+  artifact.batch.taskIds = taskIds;
+  artifact.runs = artifact.runs.slice(0, passed.length).map((run, index) => ({ ...run, taskId: taskIds[index] }));
+  artifact.variance = artifact.variance.slice(0, passed.length).map((variance, index) => ({
+    ...variance,
+    taskId: taskIds[index],
+  }));
+  const expectedTools = [['invoice_create'], ['report_generate']] as const;
+  artifact.scores = taskIds.map((taskId, index) => ({
+    taskId,
+    repeatIndex: 0,
+    passed: passed[index],
+    failureCode: passed[index] ? null : 'tool-set-mismatch',
+    expectedTools: expectedTools[index],
+    selectedTools: passed[index] ? expectedTools[index] : ['wrong_tool'],
+  }));
+  const passedCount = passed.filter(Boolean).length;
+  artifact.scoreSummary = { passed: passedCount, failed: passed.length - passedCount, scoreRate: passedCount / passed.length };
+  return artifact;
+}
+
 async function writeReportInputs(directory: string): Promise<{
   adjudicationsPath: string;
   budgetPath: string;
@@ -281,6 +340,68 @@ async function rewriteInspectionEvidence(
 }
 
 describe('contract bench aggregate report', () => {
+  test('keeps score regression incomplete when validated evaluation task ids differ', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-score-mismatch-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      const budgets = JSON.parse(await readFile(inputs.budgetPath, 'utf8')) as Array<Record<string, unknown>>;
+      budgets.push({
+        schemaVersion: 1, id: 'evaluation-b', maxRequests: 2, maxToolCalls: 4,
+        maxWallClockMs: 30_000, maxResponseBytes: 1_024, maxCostUsd: 1,
+      });
+      await writeFile(inputs.budgetPath, `${JSON.stringify(budgets)}\n`, 'utf8');
+      await writeFile(join(directory, 'calibration-model.json'), `${JSON.stringify(completeModelBatch('redacted'))}\n`, 'utf8');
+      await writeFile(join(directory, 'evaluation-a-model.json'), `${JSON.stringify(completeEvaluationBatch('evaluation-a', [true, false]))}\n`, 'utf8');
+      await writeFile(join(directory, 'evaluation-b-model.json'), `${JSON.stringify(completeEvaluationBatch('evaluation-b', [true]))}\n`, 'utf8');
+
+      const report = await runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs });
+
+      expect(report.regression).toMatchObject({
+        state: 'incomplete',
+        reason: 'task-id-mismatch',
+        comparedTasks: null,
+        scoreRateDelta: null,
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('computes score regression only from two complete evaluation artifacts with matching task ids', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'acl-bench-score-report-'));
+    try {
+      const inputs = await writeReportInputs(directory);
+      const budgets = JSON.parse(await readFile(inputs.budgetPath, 'utf8')) as Array<Record<string, unknown>>;
+      budgets.push({
+        schemaVersion: 1, id: 'evaluation-b', maxRequests: 2, maxToolCalls: 4,
+        maxWallClockMs: 30_000, maxResponseBytes: 1_024, maxCostUsd: 1,
+      });
+      await writeFile(inputs.budgetPath, `${JSON.stringify(budgets)}\n`, 'utf8');
+      await writeFile(join(directory, 'calibration-model.json'), `${JSON.stringify(completeModelBatch('redacted'))}\n`, 'utf8');
+      await writeFile(join(directory, 'evaluation-a-model.json'), `${JSON.stringify(completeEvaluationBatch('evaluation-a', [true, false]))}\n`, 'utf8');
+      await writeFile(join(directory, 'evaluation-b-model.json'), `${JSON.stringify(completeEvaluationBatch('evaluation-b', [false, true]))}\n`, 'utf8');
+
+      const report = await runBenchReport(directory, { catalogDirectory, taskDirectory, ...inputs });
+
+      expect(report.modelBatches[1]).toMatchObject({
+        batchId: 'evaluation-a',
+        state: 'complete',
+        score: { passed: 1, failed: 1, scoreRate: 0.5 },
+      });
+      expect(report.regression).toEqual({
+        state: 'complete',
+        reason: null,
+        comparedTasks: 2,
+        scoreRateDelta: 0,
+        regressedTaskIds: [evaluationTaskIds[0]],
+        improvedTaskIds: [evaluationTaskIds[1]],
+      });
+      expect(JSON.stringify(report)).not.toContain('model response reason');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   test('writes JSON and Markdown with honest denominators, composition, variance, cost, and regression delta', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'acl-bench-report-'));
     const secret = 'must-not-survive-report-rendering';
@@ -353,10 +474,7 @@ describe('contract bench aggregate report', () => {
         observedUsd: null,
         observedToDateUsd: 0.01,
       });
-      expect(report.regression).toMatchObject({
-        state: 'complete',
-        deltas: { selection: -0.1, cost: 0.25, completionRate: 0.05 },
-      });
+      expect(report.regression).toMatchObject({ state: 'incomplete', reason: 'missing-artifact' });
       expect(JSON.parse(json)).toEqual(report);
       expect(markdown).toContain('11 verified public');
       expect(markdown).toContain('19 local mock/sandbox');
@@ -378,7 +496,14 @@ describe('contract bench aggregate report', () => {
       expect(report.modelBatches.every((batch) => batch.observedCostUsd === null)).toBe(true);
       expect(report.modelBatches.every((batch) => batch.completedRuns === null)).toBe(true);
       expect(report.cost).toEqual({ state: 'incomplete', observedUsd: null, observedToDateUsd: null });
-      expect(report.regression).toEqual({ state: 'incomplete', reason: 'missing-artifact', deltas: null });
+      expect(report.regression).toEqual({
+        state: 'incomplete',
+        reason: 'missing-artifact',
+        comparedTasks: null,
+        scoreRateDelta: null,
+        regressedTaskIds: [],
+        improvedTaskIds: [],
+      });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

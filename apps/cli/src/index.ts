@@ -207,9 +207,9 @@ Local fixture examples:
     });
 
   bench.command('model-run')
-    .description('Run an explicitly configured, bounded model calibration and write a redacted artifact.')
+    .description('Run an explicitly configured, bounded model calibration or evaluation and write a redacted artifact.')
     .argument('<catalog>', 'path to the benchmark server catalogue directory')
-    .requiredOption('--batch <id>', 'validated calibration batch budget id')
+    .requiredOption('--batch <id>', 'validated calibration, evaluation-a, or evaluation-b budget id')
     .requiredOption('--model <path>', 'non-secret local model configuration path')
     .action(async (catalog: string, options: { batch: string; model: string }) => {
       const result = await runBenchModel(catalog, {
