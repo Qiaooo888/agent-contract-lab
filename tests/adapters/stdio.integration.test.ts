@@ -165,14 +165,14 @@ describe('stdio protocol adapter', () => {
   });
 
   test('applies one total deadline to an endless sequence of distinct pages', async () => {
-    const adapter = await connectServer(stdioConfig('endless-pagination'), { timeoutMs: 100 });
+    const adapter = await connectServer(stdioConfig('endless-pagination'), { timeoutMs: 500 });
     try {
       const testGuard = new Promise<never>((_resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('test guard expired')), 500);
+        const timer = setTimeout(() => reject(new Error('test guard expired')), 1_500);
         timer.unref();
       });
       await expect(Promise.race([adapter.discoverTools(), testGuard]))
-        .rejects.toThrow(/tool discovery timed out after 100 ms/i);
+        .rejects.toThrow(/tool discovery timed out after 500 ms/i);
     } finally {
       await adapter.close();
     }

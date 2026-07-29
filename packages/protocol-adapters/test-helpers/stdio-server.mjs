@@ -38,6 +38,9 @@ if (mode === 'hang') {
   'legacy-hang',
   'legacy-abnormal',
 ].includes(mode)) {
+  if (mode === 'legacy-hang') {
+    installTerminationMarker();
+  }
   let page = 0;
   const input = createInterface({ input: process.stdin });
   input.on('line', async (line) => {
@@ -75,7 +78,6 @@ if (mode === 'hang') {
     }
     if (message.method === 'initialize') {
       if (mode === 'legacy-hang') {
-        installTerminationMarker();
         return;
       }
       if (mode === 'legacy-flood') {

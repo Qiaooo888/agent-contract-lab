@@ -391,6 +391,20 @@ export async function startHttpsFixture(style: FixtureStyle): Promise<{ url: str
       response.writeHead(405).end();
       return;
     }
+    if (request.headers['mcp-method'] === 'server/discover') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const message = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({
+        jsonrpc: '2.0',
+        id: message.id,
+        error: { code: -32601, message: 'Method not found' },
+      }));
+      return;
+    }
     const mcpServer = createFixtureServer(style, state);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     response.once('close', () => {
