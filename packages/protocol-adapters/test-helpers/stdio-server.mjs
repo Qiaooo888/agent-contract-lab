@@ -24,11 +24,44 @@ if (mode === 'hang') {
   setInterval(() => undefined, 1_000);
 } else if (mode === 'abnormal-exit') {
   process.stderr.write('fixture exploded\n', () => process.exit(23));
-} else if (['repeat-pagination', 'endless-pagination', 'older-protocol', 'create-target-on-list'].includes(mode)) {
+} else if ([
+  'repeat-pagination',
+  'endless-pagination',
+  'older-protocol',
+  'create-target-on-list',
+  'modern-discovery',
+  'modern-unsupported',
+  'modern-malformed',
+  'modern-timeout',
+  'modern-exit',
+].includes(mode)) {
   let page = 0;
   const input = createInterface({ input: process.stdin });
   input.on('line', async (line) => {
     const message = JSON.parse(line);
+    if (message.method === 'server/discover') {
+      if (mode === 'modern-discovery') {
+        process.stdout.write(JSON.stringify({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            supportedVersions: ['2026-07-28'],
+            capabilities: { tools: {} },
+          },
+        }) + '\n');
+      } else if (mode === 'modern-unsupported') {
+        process.stdout.write(JSON.stringify({
+          jsonrpc: '2.0',
+          id: message.id,
+          error: { code: -32601, message: 'Method not found' },
+        }) + '\n');
+      } else if (mode === 'modern-malformed') {
+        process.stdout.write('not-json\n');
+      } else if (mode === 'modern-exit') {
+        process.exit(23);
+      }
+      return;
+    }
     if (message.method === 'initialize') {
       process.stdout.write(`${JSON.stringify({
         jsonrpc: '2.0',
