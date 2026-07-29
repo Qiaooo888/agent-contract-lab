@@ -16,6 +16,14 @@ import { normalizeCallToolResult } from './tool-result.js';
 
 export { ServerConfigSchema } from './config.js';
 export type { ServerConfig } from './config.js';
+export {
+  classifyModernDiscoveryResponse,
+  createProtocolNegotiationEvidence,
+} from './negotiation.js';
+export type {
+  ConnectionMode,
+  ProtocolNegotiationEvidence,
+} from './negotiation.js';
 export { normalizeCallToolResult } from './tool-result.js';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
