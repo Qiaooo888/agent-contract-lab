@@ -40,6 +40,20 @@ async function expectRecordedProcessStopped(path: string): Promise<void> {
 }
 
 describe('stdio protocol adapter', () => {
+  test('uses strict modern discovery before connecting to a modern stdio server', async () => {
+    const adapter = await connectServer(stdioConfig('modern-discovery'), { timeoutMs: 2_000 });
+    try {
+      const tools = await adapter.discoverTools();
+      expect(tools).toHaveLength(0);
+      expect(adapter.negotiation).toEqual({
+        protocolVersion: '2026-07-28',
+        connectionMode: 'modern-discovery',
+      });
+    } finally {
+      await adapter.close();
+    }
+  });
+
   test('discovers tools with normalized serializable metadata', async () => {
     const adapter = await connectServer(stdioConfig('good'), { timeoutMs: 2_000 });
     try {
@@ -70,6 +84,10 @@ describe('stdio protocol adapter', () => {
         serverIdentifier: 'good-server',
       });
       expect(tools[0]?.contractHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(adapter.negotiation).toEqual({
+        protocolVersion: '2025-11-25',
+        connectionMode: 'legacy-fallback',
+      });
       expect(JSON.parse(JSON.stringify(tools[0]))).toEqual(tools[0]);
     } finally {
       await adapter.close();
@@ -102,7 +120,7 @@ describe('stdio protocol adapter', () => {
     const marker = join(tmpdir(), `acl-timeout-${process.pid}-${Date.now()}.txt`);
     await rm(marker, { force: true });
 
-    await expect(connectServer(stdioConfig('hang', marker), {
+    await expect(connectServer(stdioConfig('legacy-hang', marker), {
       timeoutMs: 100,
     })).rejects.toThrow(/timed out.*100 ms/i);
 
@@ -124,7 +142,7 @@ describe('stdio protocol adapter', () => {
     });
 
     try {
-      await expect(connectServer(stdioConfig('flood-stdout', marker), {
+    await expect(connectServer(stdioConfig('legacy-flood', marker), {
         timeoutMs: 2_000,
         maxOutputBytes: 128,
       })).rejects.toThrow(/output.*128 bytes/i);
@@ -171,7 +189,7 @@ describe('stdio protocol adapter', () => {
   });
 
   test('preserves stderr diagnostics and exit status from an abnormal child exit', async () => {
-    await expect(connectServer(stdioConfig('abnormal-exit'), {
+    await expect(connectServer(stdioConfig('legacy-abnormal'), {
       timeoutMs: 2_000,
       maxOutputBytes: 1_024,
     })).rejects.toThrow(/exit code 23.*fixture exploded/i);

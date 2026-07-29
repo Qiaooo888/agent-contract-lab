@@ -12,10 +12,6 @@ function createFixtureServer(toolError?: string): McpServer {
     inputSchema: {
       id: z.string().describe('Stable customer identifier.'),
     },
-    outputSchema: {
-      id: z.string(),
-      name: z.string(),
-    },
     annotations: { readOnlyHint: true },
   }, async ({ id }) => {
     if (toolError !== undefined) throw new Error(toolError);

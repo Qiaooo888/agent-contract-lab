@@ -34,6 +34,9 @@ if (mode === 'hang') {
   'modern-malformed',
   'modern-timeout',
   'modern-exit',
+  'legacy-flood',
+  'legacy-hang',
+  'legacy-abnormal',
 ].includes(mode)) {
   let page = 0;
   const input = createInterface({ input: process.stdin });
@@ -57,12 +60,33 @@ if (mode === 'hang') {
         }) + '\n');
       } else if (mode === 'modern-malformed') {
         process.stdout.write('not-json\n');
+      } else if (mode === 'modern-timeout') {
+        return;
       } else if (mode === 'modern-exit') {
         process.exit(23);
+      } else {
+        process.stdout.write(JSON.stringify({
+          jsonrpc: '2.0',
+          id: message.id,
+          error: { code: -32601, message: 'Method not found' },
+        }) + '\n');
       }
       return;
     }
     if (message.method === 'initialize') {
+      if (mode === 'legacy-hang') {
+        installTerminationMarker();
+        return;
+      }
+      if (mode === 'legacy-flood') {
+        installTerminationMarker();
+        process.stdout.write('ACL_STDOUT_FLOOD_' + 'x'.repeat(512) + '\n');
+        return;
+      }
+      if (mode === 'legacy-abnormal') {
+        process.stderr.write('fixture exploded\n', () => process.exit(23));
+        return;
+      }
       process.stdout.write(`${JSON.stringify({
         jsonrpc: '2.0',
         id: message.id,
@@ -96,9 +120,12 @@ if (mode === 'hang') {
       id: message.id,
       result: {
         tools,
+        ...(mode.startsWith('modern-')
+          ? { resultType: 'complete', ttlMs: 0, cacheScope: 'private' }
+          : {}),
         ...(mode === 'older-protocol'
           ? {}
-          : mode === 'create-target-on-list'
+          : mode === 'create-target-on-list' || mode.startsWith('modern-')
             ? {}
             : { nextCursor: mode === 'repeat-pagination' ? 'same' : String(page) }),
       },

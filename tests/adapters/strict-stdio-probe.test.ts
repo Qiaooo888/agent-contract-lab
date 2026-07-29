@@ -16,6 +16,10 @@ function config(mode: string) {
 }
 
 describe('strict stdio modern discovery probe', () => {
+  test('classifies the existing legacy SDK fixture without inferring from silence', async () => {
+    await expect(probeStdioServer(config('good'), 1_000)).resolves.toEqual({ kind: 'legacy' });
+  });
+
   test('accepts a valid modern discovery result', async () => {
     await expect(probeStdioServer(config('modern-discovery'), 1_000)).resolves.toMatchObject({
       kind: 'modern',

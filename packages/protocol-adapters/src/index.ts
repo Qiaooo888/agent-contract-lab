@@ -5,7 +5,8 @@ import {
   type JsonValue,
   type NormalizedTool,
 } from '@acl/core';
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Client } from '@modelcontextprotocol/client';
+import type { ProtocolNegotiationEvidence } from './negotiation.js';
 import {
   ServerConfigSchema,
   type ServerConfig,
@@ -42,6 +43,7 @@ export interface DiscoveryOptions {
 }
 
 export interface ProtocolAdapter {
+  readonly negotiation: ProtocolNegotiationEvidence;
   discoverTools(): Promise<NormalizedTool[]>;
   callTool(
     name: string,
@@ -65,6 +67,7 @@ export interface DiscoveryResult {
 interface InternalConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
+  readonly negotiation: ProtocolNegotiationEvidence;
   readonly timeoutMs: number;
   run<T>(
     operation: Promise<T>,
@@ -108,15 +111,18 @@ async function listAllTools(
   const seenCursors = new Set<string>();
   const timeoutMessage = `MCP tool discovery timed out after ${connection.timeoutMs} ms`;
   const deadline = Date.now() + connection.timeoutMs;
-  let cursor: string | undefined;
+  // v2 aggregates the no-cursor call internally. Supplying an explicit
+  // empty first cursor keeps pagination, deadlines, and repeated-cursor
+  // protection at this adapter boundary.
+  let cursor: string | undefined = '';
 
   do {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) {
       throw new Error(timeoutMessage);
     }
-    const page = await connection.run(
-      connection.client.listTools(cursor === undefined ? undefined : { cursor }),
+    const page: Awaited<ReturnType<Client['listTools']>> = await connection.run(
+      connection.client.listTools({ cursor: cursor ?? '' }),
       'MCP tool discovery',
       { durationMs: remainingMs, message: timeoutMessage },
     );
@@ -183,6 +189,7 @@ export async function connectServer(
   };
 
   return {
+    negotiation: connection.negotiation,
     async discoverTools() {
       ensureOpen();
       return listAllTools(connection, config.transport, serverIdentifier);
@@ -193,7 +200,6 @@ export async function connectServer(
       const result = await connection.run(
         connection.client.callTool(
           { name, arguments: safeArgs },
-          undefined,
           callOptions.signal === undefined ? undefined : { signal: callOptions.signal },
         ),
         `MCP tool call ${name}`,

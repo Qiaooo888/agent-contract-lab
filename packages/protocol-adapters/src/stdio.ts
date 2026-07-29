@@ -1,7 +1,9 @@
 import type { ChildProcess } from 'node:child_process';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client, type DiscoverResult } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import type { StdioServerConfig } from './config.js';
+import { createProtocolNegotiationEvidence, type ProtocolNegotiationEvidence } from './negotiation.js';
+import { probeStdioServer } from './strict-stdio-probe.js';
 
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
 
@@ -16,7 +18,6 @@ class ManagedStdioTransport extends StdioClientTransport {
   private intentionalClose = false;
   private outputBytes = 0;
   private readonly diagnostics: Buffer[] = [];
-  private negotiatedProtocolVersion?: string;
 
   constructor(
     config: StdioServerConfig,
@@ -104,14 +105,6 @@ class ManagedStdioTransport extends StdioClientTransport {
     await this.terminate();
   }
 
-  setProtocolVersion(version: string): void {
-    this.negotiatedProtocolVersion = version;
-  }
-
-  get protocolVersion(): string | undefined {
-    return this.negotiatedProtocolVersion;
-  }
-
   private recordOutput(chunk: Buffer, diagnostic: boolean): boolean {
     if (diagnostic) {
       const retainedBytes = this.diagnostics.reduce((total, part) => total + part.byteLength, 0);
@@ -136,6 +129,7 @@ class ManagedStdioTransport extends StdioClientTransport {
 export interface StdioConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
+  readonly negotiation: ProtocolNegotiationEvidence;
   readonly timeoutMs: number;
   run<T>(
     operation: Promise<T>,
@@ -150,6 +144,7 @@ export async function connectStdio(
   timeoutMs: number,
   maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
 ): Promise<StdioConnection> {
+  const verdict = await probeStdioServer(config, timeoutMs);
   const transport = new ManagedStdioTransport(config, maxOutputBytes);
   const client = new Client({ name: 'agent-contract-lab', version: '0.1.0' });
 
@@ -178,8 +173,14 @@ export async function connectStdio(
     }
   };
 
-  await run(client.connect(transport), 'MCP stdio connection');
-  const sourceProtocolVersion = transport.protocolVersion;
+  const prior = verdict.kind === 'legacy'
+    ? { kind: 'legacy' as const }
+    : {
+        kind: 'modern' as const,
+        discover: verdict.discover as unknown as DiscoverResult,
+      };
+  await run(client.connect(transport, { prior }), 'MCP stdio connection');
+  const sourceProtocolVersion = client.getNegotiatedProtocolVersion();
   if (sourceProtocolVersion === undefined) {
     await client.close();
     throw new Error('MCP stdio server did not negotiate a protocol version');
@@ -188,6 +189,10 @@ export async function connectStdio(
   return {
     client,
     sourceProtocolVersion,
+    negotiation: createProtocolNegotiationEvidence(
+      sourceProtocolVersion,
+      verdict.kind === 'legacy' ? 'legacy-fallback' : 'modern-discovery',
+    ),
     timeoutMs,
     run,
     async close() {

@@ -1,7 +1,7 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { Agent, fetch as undiciFetch } from 'undici';
 import type { StreamableHttpServerConfig } from './config.js';
+import { createProtocolNegotiationEvidence, type ProtocolNegotiationEvidence } from './negotiation.js';
 
 function errorDetails(error: unknown): string {
   const messages: string[] = [];
@@ -17,6 +17,7 @@ function errorDetails(error: unknown): string {
 export interface HttpConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
+  readonly negotiation: ProtocolNegotiationEvidence;
   readonly timeoutMs: number;
   run<T>(
     operation: Promise<T>,
@@ -81,7 +82,7 @@ export async function connectHttp(
     await agent?.close();
     throw error;
   }
-  const sourceProtocolVersion = transport.protocolVersion;
+  const sourceProtocolVersion = client.getNegotiatedProtocolVersion();
   if (sourceProtocolVersion === undefined) {
     await client.close();
     await agent?.close();
@@ -91,6 +92,7 @@ export async function connectHttp(
   return {
     client,
     sourceProtocolVersion,
+    negotiation: createProtocolNegotiationEvidence(sourceProtocolVersion, 'legacy-initialize'),
     timeoutMs,
     run,
     async close() {
