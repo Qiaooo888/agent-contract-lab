@@ -90,6 +90,22 @@ test('accepts any provider-neutral model adapter that implements plan', async ()
   expect(result).toMatchObject({ model: 'test-model', selectedTools: ['customer_get'], finalResponse: 'done' });
 });
 
+test('records live protocol negotiation evidence in the run artifact', async () => {
+  const result = await runTask(task(), {
+    tools: [tool()],
+    modelAdapter: new DeterministicModelAdapter({
+      'task-1': { toolCalls: [], finalResponse: 'done' },
+    }),
+    toolAdapter: { async callTool() { return {}; } },
+    protocolNegotiation: () => ({ protocolVersion: '2026-07-28', connectionMode: 'modern-discovery' }),
+  });
+
+  expect(result).toMatchObject({
+    protocolVersion: '2026-07-28',
+    protocolConnectionMode: 'modern-discovery',
+  });
+});
+
 test('fails closed before planning when an adapter does not declare its cost policy', async () => {
   let plans = 0;
   const adapter: ModelAdapter = {

@@ -51,6 +51,18 @@ export interface ThresholdBreach {
   message: string;
 }
 
+export interface ProtocolIdentity {
+  readonly protocolVersion: string;
+  readonly protocolConnectionMode: 'modern-discovery' | 'legacy-initialize' | 'legacy-fallback' | 'unknown';
+}
+
+export interface ProtocolComparison {
+  readonly comparable: boolean;
+  readonly baseline: readonly ProtocolIdentity[];
+  readonly current: readonly ProtocolIdentity[];
+  readonly reason?: string;
+}
+
 export interface Comparison {
   readonly kind: 'comparison';
   readonly baseline: RunTotals;
@@ -64,6 +76,8 @@ export interface Comparison {
   readonly missingTasks: string[];
   /** Current failed runs retained as reproduction evidence for report rendering. */
   readonly currentFailures: RunResult[];
+  /** Whether threshold evaluation can safely compare the protocol evidence of both run sets. */
+  readonly protocolComparison: ProtocolComparison;
   readonly thresholds: RegressionThresholds;
   readonly breaches: ThresholdBreach[];
   readonly exitCode: 0 | 1;
@@ -123,6 +137,41 @@ function taskStates(runs: readonly RunResult[]): Map<string, TaskState> {
   }));
 }
 
+function protocolIdentities(runs: readonly RunResult[]): ProtocolIdentity[] {
+  const identities = new Map<string, ProtocolIdentity>();
+  for (const run of runs) {
+    const protocolConnectionMode = run.protocolConnectionMode ?? 'unknown';
+    const identity = { protocolVersion: run.protocolVersion, protocolConnectionMode } as const;
+    identities.set(`${identity.protocolVersion}\u0000${identity.protocolConnectionMode}`, identity);
+  }
+  return [...identities.values()].sort((left, right) => (
+    left.protocolVersion.localeCompare(right.protocolVersion)
+    || left.protocolConnectionMode.localeCompare(right.protocolConnectionMode)
+  ));
+}
+
+function protocolComparison(
+  baselineRuns: readonly RunResult[],
+  currentRuns: readonly RunResult[],
+): ProtocolComparison {
+  const baseline = protocolIdentities(baselineRuns);
+  const current = protocolIdentities(currentRuns);
+  if (baseline.length === 0 || current.length === 0) {
+    return { comparable: true, baseline, current };
+  }
+  const sameIdentity = baseline.length === 1
+    && current.length === 1
+    && baseline[0]!.protocolVersion === current[0]!.protocolVersion
+    && baseline[0]!.protocolConnectionMode === current[0]!.protocolConnectionMode;
+  if (sameIdentity) return { comparable: true, baseline, current };
+  return {
+    comparable: false,
+    baseline,
+    current,
+    reason: 'Protocol connection evidence differs between baseline and current runs',
+  };
+}
+
 const COST_SCALE = 1_000_000;
 
 function fixedDecimal(value: number): number {
@@ -173,6 +222,7 @@ export function compareRuns(
   currentRuns: readonly RunResult[],
   thresholds: RegressionThresholds = {},
 ): Comparison {
+  const protocolEvidence = protocolComparison(baselineRuns, currentRuns);
   const baseline = totals(baselineRuns);
   const current = totals(currentRuns);
   const deltas: RunDeltas = {
@@ -211,7 +261,7 @@ export function compareRuns(
     if (before?.failed && after.passed) fixed.push(taskId);
     if (before?.failed && after.failed) persistentFailures.push(taskId);
   }
-  const breaches = thresholdBreaches(thresholds, {
+  const thresholdValues = {
     maxNewFailures: newFailures.length,
     maxNewDangerousCalls: deltas.dangerousCalls,
     maxSelectionIncrease: -deltas.selection,
@@ -223,10 +273,13 @@ export function compareRuns(
     maxCostIncrease: deltas.cost,
     maxDurationIncrease: deltas.duration,
     maxUnstableTasks: unstable.length,
-  });
+  };
+  const breaches = protocolEvidence.comparable
+    ? thresholdBreaches(thresholds, thresholdValues)
+    : [];
   return {
     kind: 'comparison', baseline, current, deltas, newFailures, fixed, persistentFailures, unstable, missingTasks,
-    currentFailures: currentRuns.filter((run) => !run.success),
+    currentFailures: currentRuns.filter((run) => !run.success), protocolComparison: protocolEvidence,
     thresholds: { ...thresholds }, breaches, exitCode: breaches.length === 0 ? 0 : 1,
   };
 }

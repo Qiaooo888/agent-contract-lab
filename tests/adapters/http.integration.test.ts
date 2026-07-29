@@ -40,7 +40,7 @@ describe('Streamable HTTP protocol adapter', () => {
   });
 
   test('does not silently disable TLS certificate verification', async () => {
-    const server = await startHttpsMcpServer();
+    const server = await startHttpsMcpServer({ strictLegacyDiscovery: false });
     try {
       await expect(connectServer({
         transport: 'streamable-http',
@@ -54,7 +54,7 @@ describe('Streamable HTTP protocol adapter', () => {
   });
 
   test('fails closed when a legacy HTTP endpoint does not explicitly reject modern discovery', async () => {
-    const server = await startHttpsMcpServer();
+    const server = await startHttpsMcpServer({ strictLegacyDiscovery: false });
     try {
       await expect(connectServer({
         transport: 'streamable-http',

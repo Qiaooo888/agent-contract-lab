@@ -47,7 +47,9 @@ export async function runCompare(
     });
   }
   process.stdout.write(`${format === 'json' ? renderJson(comparison) : renderMarkdown(comparison)}\n`);
-  if (comparison.breaches.length > 0) {
+  if (!comparison.protocolComparison.comparable) {
+    process.stderr.write(`protocol comparison skipped: ${comparison.protocolComparison.reason}\n`);
+  } else if (comparison.breaches.length > 0) {
     for (const breach of comparison.breaches) {
       process.stderr.write(`threshold ${breach.threshold}: ${breach.message}\n`);
     }

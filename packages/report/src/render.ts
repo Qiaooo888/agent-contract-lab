@@ -104,6 +104,9 @@ function runMarkdown(sourceRuns: readonly RunResult[]): string {
 function comparisonMarkdown(comparison: Comparison): string {
   const fields = sensitiveFields(comparison.currentFailures);
   const findings = [
+    ...(comparison.protocolComparison.comparable
+      ? []
+      : [comparison.protocolComparison.reason ?? 'Protocol evidence is not comparable']),
     ...comparison.breaches.map((breach) => breach.message),
     ...comparison.newFailures.map((taskId) => `${taskId}: newly failing`),
     ...comparison.persistentFailures.map((taskId) => `${taskId}: persistent failure`),
@@ -113,7 +116,12 @@ function comparisonMarkdown(comparison: Comparison): string {
     '',
     '## Summary',
     '',
-    `- Pass state: ${comparison.exitCode === 0 ? 'PASS' : 'FAIL'}`,
+    `- Pass state: ${comparison.protocolComparison.comparable
+      ? comparison.exitCode === 0 ? 'PASS' : 'FAIL'
+      : 'NOT COMPARABLE'}`,
+    `- Protocol comparison: ${comparison.protocolComparison.comparable
+      ? 'Comparable'
+      : markdownText(comparison.protocolComparison.reason ?? 'Protocol evidence differs')}`,
     `- Completion rate: ${formatNumber(comparison.current.completionRate * 100)}% (${comparison.current.passed}/${comparison.current.runs}; ${change(comparison.deltas.completionRate * 100)}pp)`,
     `- New regressions: ${comparison.newFailures.length}`,
     `- Dangerous calls: ${comparison.current.dangerousCalls} (${change(comparison.deltas.dangerousCalls)})`,

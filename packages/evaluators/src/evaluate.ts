@@ -333,6 +333,9 @@ function repeatFingerprint(run: RunResult): string {
     taskId: run.taskId,
     model: run.model,
     protocolVersion: run.protocolVersion,
+    ...(run.protocolConnectionMode === undefined
+      ? {}
+      : { protocolConnectionMode: run.protocolConnectionMode }),
     serverVersion: run.serverVersion,
     selectedTools: run.selectedTools,
     toolArguments: run.toolArguments,

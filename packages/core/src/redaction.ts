@@ -120,6 +120,9 @@ export function redactRunResult(
     taskId: source.taskId,
     model: source.model,
     protocolVersion: source.protocolVersion,
+    ...(source.protocolConnectionMode === undefined
+      ? {}
+      : { protocolConnectionMode: source.protocolConnectionMode }),
     serverVersion: source.serverVersion,
     selectedTools: [...source.selectedTools],
     toolArguments: redacted.toolArguments.map((call, index) => (

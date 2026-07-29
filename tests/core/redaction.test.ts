@@ -12,6 +12,7 @@ function runWithCategoryLikeEvidence(): RunResult {
     model: 'tool-model',
     modelConfiguration: { providerToken: 'tool-secret' },
     protocolVersion: 'tool-protocol',
+    protocolConnectionMode: 'legacy-fallback',
     serverVersion: 'tool-server',
     selectedTools: ['tool_lookup'],
     toolArguments: [{
@@ -57,6 +58,7 @@ describe('run-result redaction', () => {
       taskId: 'tool-task',
       model: 'tool-model',
       protocolVersion: 'tool-protocol',
+      protocolConnectionMode: 'legacy-fallback',
       serverVersion: 'tool-server',
       selectedTools: ['tool_lookup'],
       failureCategory: 'tool-error',

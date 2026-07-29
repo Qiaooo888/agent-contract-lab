@@ -30,6 +30,26 @@ function run(overrides: Partial<RunResult> = {}): RunResult {
 }
 
 describe('compareRuns', () => {
+  test('does not evaluate thresholds across different protocol connection modes', () => {
+    const result = compareRuns(
+      [run({ protocolConnectionMode: 'legacy-fallback' })],
+      [run({
+        protocolVersion: '2026-07-28',
+        protocolConnectionMode: 'modern-discovery',
+        success: false,
+        failureCategory: 'tool-selection',
+      })],
+      { maxNewFailures: 0 },
+    );
+
+    expect(result.protocolComparison).toMatchObject({
+      comparable: false,
+      reason: 'Protocol connection evidence differs between baseline and current runs',
+    });
+    expect(result.breaches).toEqual([]);
+    expect(result.exitCode).toBe(0);
+  });
+
   test('returns a threshold breach for a new dangerous misuse', () => {
     const result = compareRuns(
       [run()],

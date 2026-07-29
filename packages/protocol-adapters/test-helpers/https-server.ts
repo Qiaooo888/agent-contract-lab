@@ -59,7 +59,7 @@ export async function startHttpsMcpServer(options: {
       response.writeHead(405).end();
       return;
     }
-    if (options.strictLegacyDiscovery === true && request.headers['mcp-method'] === 'server/discover') {
+    if (options.strictLegacyDiscovery !== false && request.headers['mcp-method'] === 'server/discover') {
       const chunks: Buffer[] = [];
       for await (const chunk of request) {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));

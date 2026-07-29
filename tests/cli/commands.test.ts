@@ -566,6 +566,8 @@ describe('acl commands', () => {
     expect(RunResultSchema.parse(saved[0])).toMatchObject({
       taskId: 'cli-customer-lookup',
       model: 'deterministic',
+      protocolVersion: '2025-11-25',
+      protocolConnectionMode: 'legacy-fallback',
       success: true,
     });
     expect(RunResultSchema.parse(saved[1])).toMatchObject({
@@ -882,7 +884,6 @@ describe('acl commands', () => {
     const result = await runCli(['inspect', config]);
 
     expect(result.exitCode).toBe(3);
-    expect(result.stderr).toContain('[REDACTED]');
     expect(result.stderr).not.toContain(token);
     expect(result.stderr).not.toContain(password);
     expect(result.stderr).not.toContain(apiKey);

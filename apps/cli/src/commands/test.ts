@@ -109,6 +109,10 @@ interface TestConfiguration {
   execution?: ProjectConfig['execution'];
 }
 
+interface ConnectedTaskToolAdapter extends ToolAdapter {
+  protocolNegotiation(): ProtocolAdapter['negotiation'];
+}
+
 function selectTasks(
   tasks: readonly TestTask[],
   ids: readonly string[] = [],
@@ -153,12 +157,13 @@ function modelForTasks(tasks: readonly TestTask[]): ModelAdapter {
   return new DeterministicModelAdapter(plans);
 }
 
-async function createTaskToolAdapter(configuration: TestConfiguration): Promise<ToolAdapter> {
+async function createTaskToolAdapter(configuration: TestConfiguration): Promise<ConnectedTaskToolAdapter> {
   let connection = await connectServer(configuration.server);
   const fixtureAdapter = configuration.fixtureStyle === undefined
     ? undefined
     : createLocalFixtureTaskAdapter(configuration.fixtureStyle);
   return {
+    protocolNegotiation: () => connection.negotiation,
     callTool(name: string, args: Record<string, unknown>, context: { signal: AbortSignal }) {
       return callConfiguredTool(connection, name, args, context.signal);
     },
@@ -258,6 +263,7 @@ export async function runTest(
         modelAdapter,
         toolAdapter,
         simulation: false,
+        protocolNegotiation: toolAdapter.protocolNegotiation,
       }, repeatCount);
       const evaluated = runs.map((run) => RunResultSchema.parse(
         applyEvaluation(task, acceptExpectedInterception(task, run)),

@@ -38,6 +38,11 @@ export interface RunnerOptions {
   simulation?: boolean;
   maxToolCalls?: number;
   protocolVersion?: string;
+  protocolConnectionMode?: 'modern-discovery' | 'legacy-initialize' | 'legacy-fallback';
+  protocolNegotiation?: () => {
+    readonly protocolVersion: string;
+    readonly connectionMode: 'modern-discovery' | 'legacy-initialize' | 'legacy-fallback';
+  };
   serverVersion?: string;
   costBudget?: number;
   requireReset?: boolean;
@@ -267,12 +272,16 @@ function baseResult(
   started: number,
 ): Omit<RunResult, 'selectedTools' | 'toolArguments' | 'toolResults' | 'finalResponse' | 'success' | 'failureCategory' | 'inputTokens' | 'outputTokens' | 'estimatedCost'> {
   const firstTool = options.tools[0];
+  const negotiation = options.protocolNegotiation?.();
   return {
     runId: randomUUID(),
     taskId: task.id,
     model: options.modelAdapter.model,
     modelConfiguration: configuration(options.modelAdapter),
-    protocolVersion: options.protocolVersion ?? firstTool?.sourceProtocolVersion ?? 'unknown',
+    protocolVersion: negotiation?.protocolVersion ?? options.protocolVersion ?? firstTool?.sourceProtocolVersion ?? 'unknown',
+    ...(negotiation === undefined && options.protocolConnectionMode === undefined
+      ? {}
+      : { protocolConnectionMode: negotiation?.connectionMode ?? options.protocolConnectionMode }),
     serverVersion: options.serverVersion ?? firstTool?.serverIdentifier ?? 'unknown',
     assertions: [],
     duration: Math.max(0, Date.now() - started),

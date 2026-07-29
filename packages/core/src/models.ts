@@ -152,6 +152,7 @@ export const RunResultSchema = serializable(z.object({
   model: z.string().min(1),
   modelConfiguration: JsonObjectSchema,
   protocolVersion: z.string().min(1),
+  protocolConnectionMode: z.enum(['modern-discovery', 'legacy-initialize', 'legacy-fallback']).optional(),
   serverVersion: z.string().min(1),
   selectedTools: z.array(z.string().min(1)),
   toolArguments: z.array(ToolCallSchema),
