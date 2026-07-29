@@ -24,9 +24,18 @@ The post-PoC benchmark foundation now validates 30 targets and 300 independent
 tasks. The target count is precisely 11 verified public servers plus 19
 declared local mock/sandbox targets; it is not a claim of 30 public servers.
 Catalogue safety, task distribution, bounded batch definitions, and aggregate
-report generation pass locally. A 10-request bounded remote calibration batch
-completed under the configured caps; the aggregate report remains incomplete
-because evaluation-a, evaluation-b, and regression artifacts are still absent.
+report generation pass locally. A controlled 10-request remote calibration
+batch and two 10-request evaluation batches completed under the configured
+caps. The latest aggregate report is complete: evaluation-a scored 9/10,
+evaluation-b scored 10/10, and the comparison found no regressed scenario.
+These are bounded local mock/sandbox evaluations, not production-safety or
+whole-benchmark quality evidence.
+
+The planned `heldout-a` and `heldout-b` batches use exactly 30 local
+mock/sandbox tasks selected by the required public manifest and require an
+untracked private runner manifest at execution. They are decision-only: no MCP
+tool calls are permitted. A separate operator authorization is required before
+either batch can make a remote run.
 
 Run the no-network validation and report paths with:
 

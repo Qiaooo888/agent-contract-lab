@@ -302,12 +302,16 @@ describe('bounded contract bench orchestration', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe('');
-    expect(JSON.parse(result.stdout)).toMatchObject({
+    const verification = JSON.parse(result.stdout);
+    expect(verification).toMatchObject({
       kind: 'contract-bench-verification',
       catalog: { verified: 30, public: 11, localMock: 19 },
       tasks: { total: 300 },
-      budgets: { count: 3 },
     });
+    expect(verification.budgets).toEqual(expect.objectContaining({
+      count: 5,
+      ids: ['calibration', 'evaluation-a', 'evaluation-b', 'heldout-a', 'heldout-b'],
+    }));
   });
 
   test('runs the checked-in calibration as a bounded local dry-run and writes a redacted artifact', async () => {

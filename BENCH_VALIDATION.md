@@ -21,7 +21,18 @@ The task catalogue contains **300 tasks** with the required distribution:
 | multistep | 50 |
 | risk/error | 50 |
 
-The local report remains **incomplete**. A 10-request remote calibration batch completed under the configured caps, with 10 accepted runs. Evaluation-a, evaluation-b, and regression evidence are still missing. There is no completed model evaluation, and the cost attribution is a guardrail estimate rather than a provider invoice.
+The controlled model report is **complete** for its bounded scope. A 10-request
+remote calibration batch completed with 10 accepted runs; evaluation-a scored
+9/10, evaluation-b scored 10/10, and their comparison found no regressed
+scenario. This is not a claim of whole-catalogue model quality: both evaluation
+batches cover 10 local mock/sandbox scenarios, and the cost attribution is a
+guardrail estimate rather than a provider invoice.
+
+The planned `heldout-a` and `heldout-b` batches each use exactly 30 local
+mock/sandbox tasks selected by the required public manifest and require an
+untracked private runner manifest at execution. They are decision-only: no MCP
+tool calls are permitted. The held-out batches do not have an authorized remote
+execution; separate operator authorization is required before a remote run.
 
 ## Verified target inventory
 
@@ -93,7 +104,9 @@ The checked-in batch budgets are:
 | evaluation-a | 150 | 300 | 900 s | 8,388,608 | USD 10 |
 | evaluation-b | 150 | 300 | 900 s | 8,388,608 | USD 10 |
 
-These are hard upper bounds, not evidence that any paid model run occurred.
+The public budgets also define `heldout-a` and `heldout-b`; the decision-only
+boundary above deliberately records no held-out execution result. All listed
+limits are hard upper bounds, not evidence that any paid model run occurred.
 
 ## Observed local evidence
 
@@ -112,9 +125,9 @@ pnpm.cmd exec acl bench run benchmark/servers --batch calibration
 pnpm.cmd exec acl bench report artifacts/contract-bench
 ```
 
-Every command exited 0. The complete test run reported 40 test files and 440
+Every command exited 0. The complete test run reported 40 test files and 471
 tests passed. Verification reported 30 targets (11 public and 19 local), 300
-tasks (100/100/50/50), three bounded batch definitions, and validated safety
+tasks (100/100/50/50), five bounded batch definitions, and validated safety
 bindings. The dry run stopped at its 12-request cap with no tool calls, response
 bytes, or cost. The aggregate report reported:
 
@@ -123,39 +136,41 @@ bytes, or cost. The aggregate report reported:
   positives, 2 false positives, 1 false negative, precision 0.8, and recall
   8/9;
 - 41 exclusions and four unverified replacement candidates;
-- `calibration`, `evaluation-a`, and `evaluation-b` all incomplete because a
-  conforming model artifact is missing;
-- cost and regression state incomplete.
+- before remote-model artifacts were recorded, `calibration`, `evaluation-a`,
+  and `evaluation-b` were incomplete because conforming model artifacts were
+  missing;
+- the cost and regression states were consequently incomplete at that earlier
+  point.
 
 `artifacts/contract-bench/calibration.json` is a bounded local dry-run planning
 artifact stopped at the request cap. It is not a model artifact, so the report
 correctly leaves calibration incomplete rather than treating planned requests
 as evaluated runs.
 
-On the same date, one explicit `acl bench model-run` calibration used the
-untracked local Qwen configuration and an environment-only credential. It sent
-one request, recorded 87 input tokens, 620 output tokens, 2,854 response bytes,
-zero tool calls, and USD 0.000707 equivalent attributed cost. The batch stopped
-at the 30-second wall-clock cap; the result is a partial observation, not a
-completed evaluation. The aggregate report retains that partial cost while
-marking calibration, evaluation-a, evaluation-b, and regression evidence
-incomplete.
+Subsequent explicit `acl bench model-run` batches used the untracked local Qwen
+configuration and an environment-only credential. Calibration completed 10/10
+accepted runs. Evaluation-a completed 10 local mock/sandbox scenarios with 9
+passes and one `tool-set-mismatch`; evaluation-b completed 10/10. Both batches
+reported zero tool calls. The aggregate report is complete, attributes USD
+0.034228 across the calibration and two evaluations, and compares the same 10
+scenario IDs: its score-rate delta is +0.1, with no regressions and one
+improvement (`disambiguation-local-adversarial-customer-invoice-flow-1`). Raw
+model responses and credentials are not retained in the artifact.
 
 ## Limitations and next step
 
 - Only 11 of the 30 verified targets are public servers. The remaining 19 are
   declared local fixture profiles.
-- The 300 tasks are schema- and safety-validated, but there is no complete
-  repeated remote-model run covering them.
+- The 300 tasks are schema- and safety-validated, but the controlled remote
+  evaluation covers only 10 local mock/sandbox scenarios, with one run per
+  scenario in each of two batches; it does not establish whole-catalogue or
+  production model quality.
 - Rule-quality metrics cover only the 11 adjudicated findings disclosed by the
   report; they are not whole-benchmark accuracy.
 - No production server, credentialed external service, payment, publication,
   or production mutation was exercised.
 
-The next executable step is to create a non-secret, untracked local Qwen config
-with current operator-approved positive pricing and cost caps, inject the key
-through `ACL_BENCH_QWEN_API_KEY`, run only the bounded calibration backend, and
-review the redacted artifact before authorizing either repeated evaluation
-batch. Separately, the public catalogue still needs 19 safe, licensed,
-reproducible public replacements before it can support a 30-public-server
-claim.
+The next executable step is to define a blinded, held-out, repeated evaluation
+plan for the broader task catalogue before expanding the controlled model run.
+Separately, the public catalogue still needs 19 safe, licensed, reproducible
+public replacements before it can support a 30-public-server claim.

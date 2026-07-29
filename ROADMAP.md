@@ -9,10 +9,17 @@ Phase 1 PoC tag.
 Post-PoC work now provides a schema-validated 30-target catalogue, 300 tasks,
 bounded dry-run and controlled-model backend contracts, explicit adjudication
 metrics, and a redacted aggregate reporter. The 30 targets are exactly 11
-verified public servers plus 19 declared local mock/sandbox targets. The local
-acceptance report is intentionally incomplete: a 10-request bounded remote
-calibration batch completed under the configured caps, while evaluation-a,
-evaluation-b, and regression artifacts remain absent. See [BENCH_VALIDATION.md](BENCH_VALIDATION.md).
+verified public servers plus 19 declared local mock/sandbox targets. One
+controlled remote calibration plus two 10-request evaluation batches are
+complete under the configured caps: evaluation-a scored 9/10, evaluation-b
+scored 10/10, and no scenario regressed. This is evidence only for the bounded
+local mock/sandbox batch; see [BENCH_VALIDATION.md](BENCH_VALIDATION.md).
+
+The next planned `heldout-a` and `heldout-b` batches each use exactly 30 local
+mock/sandbox tasks selected by the required public manifest and require an
+untracked private runner manifest at execution. They are decision-only, with no
+MCP tool calls permitted, and need separate operator authorization before a
+remote run.
 
 ## Deferred validation
 
@@ -24,13 +31,12 @@ evaluation-b, and regression artifacts remain absent. See [BENCH_VALIDATION.md](
    300 tasks, documented server selection, repeat policy, and redacted
    reproducible evidence. Until those replacements exist, every aggregate
    report must disclose the 11-public/19-local composition.
-2. Run blinded, repeated evaluations against at least one explicitly selected
-   real model/provider, capturing model version, usage, pricing, variance,
-   timeouts, and cost caps. Begin with a non-secret local config containing
-   current positive pricing and cost caps, then review the bounded calibration
-   artifact before authorizing either evaluation batch. The deterministic
-   30-task result and local 300-task catalogue validation must not be used as a
-   substitute for a completed model run.
+2. Extend the initial bounded Qwen evaluation into blinded, repeated model
+   evaluations that cover the full task catalogue, capture model version,
+   usage, pricing, variance, timeouts, and cost caps, and use independently
+   held-out scenarios. The deterministic 30-task result and local 300-task
+   catalogue validation must not be used as a substitute for that broader model
+   evidence.
 3. Perform production safety validation, including security review and
    OS-level isolation or an equivalent control for untrusted stdio commands.
 

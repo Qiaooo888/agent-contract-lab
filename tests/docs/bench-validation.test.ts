@@ -40,14 +40,15 @@ describe('Contract Bench documentation', () => {
     }
   });
 
-  test('discloses the complete bounded calibration and incomplete evaluation evidence where each document reports current status', async () => {
+  test('discloses the completed bounded model evidence where each document reports current status', async () => {
     const expectedDisclosures = {
-      'README.md': ['aggregate report remains incomplete', '10-request bounded remote calibration batch completed'],
-      'ROADMAP.md': ['acceptance report is intentionally incomplete', '10-request bounded remote calibration batch completed'],
+      'README.md': ['evaluation-a scored 9/10', 'evaluation-b scored 10/10', 'no regressed scenario'],
+      'ROADMAP.md': ['evaluation-a scored 9/10', 'evaluation-b scored 10/10', 'no scenario regressed'],
       'BENCH_VALIDATION.md': [
-        'local report remains **incomplete**',
-        '10-request remote calibration batch completed',
-        'no completed model evaluation',
+        'controlled model report is **complete** for its bounded scope',
+        'evaluation-a scored 9/10',
+        'evaluation-b scored 10/10',
+        'no regressed scenario',
       ],
     } as const;
 
@@ -57,6 +58,25 @@ describe('Contract Bench documentation', () => {
         expect(contents, `${path}: ${disclosure}`).toContain(disclosure);
       }
     }
+  });
+
+  test('defines the unrun held-out evaluation boundary without a score or completion claim', async () => {
+    const [readme, roadmap, validation] = await Promise.all([
+      readFile('README.md', 'utf8'),
+      readFile('ROADMAP.md', 'utf8'),
+      readFile('BENCH_VALIDATION.md', 'utf8'),
+    ]);
+
+    expect(normalizeWhitespace(readme)).toContain('heldout-a');
+    expect(normalizeWhitespace(readme)).toContain('heldout-b');
+    expect(normalizeWhitespace(readme)).toContain('public manifest');
+    expect(normalizeWhitespace(readme)).toContain('untracked private runner manifest');
+    expect(normalizeWhitespace(roadmap)).toContain('30 local mock/sandbox tasks');
+    expect(normalizeWhitespace(roadmap)).toContain('decision-only');
+    expect(normalizeWhitespace(roadmap)).toContain('no mcp tool calls');
+    expect(normalizeWhitespace(validation)).toContain('separate operator authorization');
+    expect(affirmativeClaims(currentStatusSection('BENCH_VALIDATION.md', validation)))
+      .not.toMatch(/held-out.*(?:complete|completed|score)/i);
   });
 
   test('does not make equivalent public-server or completed-model overclaims in current-status sections', async () => {
