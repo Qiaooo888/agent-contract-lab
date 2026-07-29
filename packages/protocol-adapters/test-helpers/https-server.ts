@@ -27,6 +27,7 @@ function createFixtureServer(toolError?: string): McpServer {
 export async function startHttpsMcpServer(options: {
   echoAuthorization?: boolean;
   echoHeader?: string;
+  modernDiscovery?: boolean;
   strictLegacyDiscovery?: boolean;
 } = {}): Promise<{
   url: string;
@@ -57,6 +58,33 @@ export async function startHttpsMcpServer(options: {
   }, async (request, response) => {
     if (request.url !== '/mcp' || request.method !== 'POST') {
       response.writeHead(405).end();
+      return;
+    }
+    if (options.modernDiscovery === true) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const message = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      response.writeHead(200, { 'content-type': 'application/json' });
+      if (message.method === 'server/discover') {
+        response.end(JSON.stringify({
+          jsonrpc: '2.0', id: message.id,
+          result: { supportedVersions: ['2026-07-28'], capabilities: { tools: {} } },
+        }));
+        return;
+      }
+      if (message.method === 'tools/list') {
+        response.end(JSON.stringify({
+          jsonrpc: '2.0', id: message.id,
+          result: { tools: [], resultType: 'complete', ttlMs: 0, cacheScope: 'private' },
+        }));
+        return;
+      }
+      response.end(JSON.stringify({
+        jsonrpc: '2.0', id: message.id,
+        error: { code: -32601, message: 'Method not found' },
+      }));
       return;
     }
     if (options.strictLegacyDiscovery !== false && request.headers['mcp-method'] === 'server/discover') {

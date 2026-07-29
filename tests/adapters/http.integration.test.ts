@@ -3,6 +3,30 @@ import { connectServer } from '@acl/protocol-adapters';
 import { startHttpsMcpServer } from '../../packages/protocol-adapters/test-helpers/https-server.js';
 
 describe('Streamable HTTP protocol adapter', () => {
+  test('uses strict modern discovery before connecting to a modern HTTPS server', async () => {
+    const server = await startHttpsMcpServer({ modernDiscovery: true });
+    try {
+      const adapter = await connectServer({
+        transport: 'streamable-http',
+        url: server.url,
+      }, {
+        timeoutMs: 2_000,
+        tlsCa: server.ca,
+      });
+      try {
+        await expect(adapter.discoverTools()).resolves.toEqual([]);
+        expect(adapter.negotiation).toEqual({
+          protocolVersion: '2026-07-28',
+          connectionMode: 'modern-discovery',
+        });
+      } finally {
+        await adapter.close();
+      }
+    } finally {
+      await server.close();
+    }
+  });
+
   test('discovers normalized tools over HTTPS with an explicitly trusted test CA', async () => {
     const server = await startHttpsMcpServer({ strictLegacyDiscovery: true });
     try {
