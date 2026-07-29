@@ -27,6 +27,7 @@ function createFixtureServer(toolError?: string): McpServer {
 export async function startHttpsMcpServer(options: {
   echoAuthorization?: boolean;
   echoHeader?: string;
+  strictLegacyDiscovery?: boolean;
 } = {}): Promise<{
   url: string;
   ca: string;
@@ -56,6 +57,20 @@ export async function startHttpsMcpServer(options: {
   }, async (request, response) => {
     if (request.url !== '/mcp' || request.method !== 'POST') {
       response.writeHead(405).end();
+      return;
+    }
+    if (options.strictLegacyDiscovery === true && request.headers['mcp-method'] === 'server/discover') {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const message = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({
+        jsonrpc: '2.0',
+        id: message.id,
+        error: { code: -32601, message: 'Method not found' },
+      }));
       return;
     }
 

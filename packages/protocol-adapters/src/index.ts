@@ -27,6 +27,8 @@ export type {
 } from './negotiation.js';
 export { probeStdioServer } from './strict-stdio-probe.js';
 export type { StrictDiscoveryVerdict } from './strict-stdio-probe.js';
+export { probeHttpServer } from './strict-http-probe.js';
+export type { StrictHttpDiscoveryVerdict } from './strict-http-probe.js';
 export { normalizeCallToolResult } from './tool-result.js';
 
 const DEFAULT_TIMEOUT_MS = 10_000;

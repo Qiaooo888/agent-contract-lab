@@ -4,7 +4,7 @@ import { startHttpsMcpServer } from '../../packages/protocol-adapters/test-helpe
 
 describe('Streamable HTTP protocol adapter', () => {
   test('discovers normalized tools over HTTPS with an explicitly trusted test CA', async () => {
-    const server = await startHttpsMcpServer();
+    const server = await startHttpsMcpServer({ strictLegacyDiscovery: true });
     try {
       const adapter = await connectServer({
         transport: 'streamable-http',
@@ -22,6 +22,10 @@ describe('Streamable HTTP protocol adapter', () => {
           serverIdentifier: 'good-https-server',
           sourceProtocolVersion: '2025-11-25',
           annotations: { readOnlyHint: true },
+        });
+        expect(adapter.negotiation).toEqual({
+          protocolVersion: '2025-11-25',
+          connectionMode: 'legacy-fallback',
         });
         await expect(adapter.callTool('customer_get', { id: 'cus-9' })).resolves.toEqual({
           id: 'cus-9',
@@ -44,6 +48,21 @@ describe('Streamable HTTP protocol adapter', () => {
       }, {
         timeoutMs: 2_000,
       })).rejects.toThrow(/certificate|self.signed/i);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('fails closed when a legacy HTTP endpoint does not explicitly reject modern discovery', async () => {
+    const server = await startHttpsMcpServer();
+    try {
+      await expect(connectServer({
+        transport: 'streamable-http',
+        url: server.url,
+      }, {
+        timeoutMs: 2_000,
+        tlsCa: server.ca,
+      })).rejects.toThrow(/modern discovery probe.*HTTP 400/i);
     } finally {
       await server.close();
     }
