@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BenchTaskSchema, type BenchTask } from '@acl/bench-catalog';
 import { z } from 'zod';
-import { expectedStructuredAnswer, type StructuredCalibrationAnswer } from './bench.js';
+import { expectedStructuredAnswer } from './bench.js';
 import { ValidationError, errorMessage } from '../errors.js';
 
 const taskFiles = [
