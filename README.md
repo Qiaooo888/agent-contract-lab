@@ -18,6 +18,18 @@ or production safety. Read [POC_VALIDATION.md](POC_VALIDATION.md) for the
 recorded results and limits, [DEPENDENCIES.md](DEPENDENCIES.md) for the
 protocol/SDK decision, and [ROADMAP.md](ROADMAP.md) for deferred work.
 
+## Current MCP compatibility validation
+
+The frozen tag above remains MCP `2025-11-25` evidence. The current branch
+adds a local-only compatibility PoC for MCP `2025-11-25` and `2026-07-28` on
+stdio and HTTPS Streamable HTTP. It probes `server/discover` first and falls
+back only after a matching JSON-RPC `-32601`; certificate, credentials,
+timeouts, malformed responses, and process exits fail closed. New run
+artifacts record the actual protocol version and connection mode. Comparisons
+between different identities are marked **not comparable** and issue no
+threshold verdict. This is fixture evidence only, not a claim about Claude,
+an external MCP server, or production readiness.
+
 ## MCP Contract Bench evidence
 
 The post-PoC benchmark foundation now validates 30 targets and 300 independent

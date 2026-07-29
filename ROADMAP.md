@@ -47,10 +47,11 @@ remote run.
    select a registry/access policy, and publish only through an approved
    operator release. Phase 2 provides a source-installable emitted CLI but did
    not publish it.
-5. Review the MCP specification, registry guidance, and SDK release line
-   before considering any protocol or SDK upgrade. Retain MCP `2025-11-25`
-   and `@modelcontextprotocol/sdk` `1.29.0` until that review and its complete
-   regression/acceptance validation are approved.
+5. Promote the current local MCP `2025-11-25`/`2026-07-28` compatibility PoC
+   only after the v2 client package leaves beta, upstream protocol guidance is
+   reviewed, and external-server plus production acceptance evidence is
+   approved. Until then, retain the exact legacy SDK `1.29.0`, beta client
+   `2.0.0-beta.5`, strict failure-closed negotiation, and fixture-only claim.
 6. Publish the composite Action only after an approved immutable release tag
    is pushed and remote workflow validation succeeds. The checked-in Action
    and example workflow are local repository artifacts, not a hosted Action or

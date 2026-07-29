@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import {
   AdjudicationSchema,
   BatchBudgetSchema,
+  BenchDiscoveryEvidenceSchema,
   BenchServerSchema,
   BenchTaskSchema,
   loadBenchCatalog,
@@ -173,6 +174,28 @@ async function writeLocalEvidenceFixture(directory: string): Promise<{ manifest:
 }
 
 describe('benchmark catalog schemas', () => {
+  test('accepts exactly the legacy and modern MCP discovery revisions', () => {
+    const evidence = {
+      schemaVersion: 1,
+      origin: 'local-mock',
+      fixture: 'good',
+      verifiedAt: '2026-07-30T00:00:00Z',
+      source: 'https://local.invalid/fixture',
+      sourceRevision: 'fixture-revision',
+      sourceLastMaintainedAt: '2026-07-30T00:00:00Z',
+      license: 'LOCAL-ONLY-NOT-DISTRIBUTED',
+      configPath: 'fixtures/good-server/stdio.json',
+      sourceProtocolVersion: '2026-07-28',
+      discoveredToolCount: 1,
+      contractHash: 'sha256:825810b336077dfb4a7719cad34006c5c9bafff5a9c83f0afbfc38fa87034f92',
+      tools: [{ name: 'fixture_lookup', contractHash: '0'.repeat(64) }],
+      result: 'acl-discovery-succeeded',
+    };
+
+    expect(BenchDiscoveryEvidenceSchema.parse(evidence)).toMatchObject({ sourceProtocolVersion: '2026-07-28' });
+    expect(() => BenchDiscoveryEvidenceSchema.parse({ ...evidence, sourceProtocolVersion: '2026-03-26' })).toThrow();
+  });
+
   test('requires complete metadata and verification evidence for verified servers', () => {
     expect(() => BenchServerSchema.parse({ id: 'x', category: 'readonly' })).toThrow();
     expect(() => BenchServerSchema.parse({ ...verifiedServer, unexpected: true })).toThrow();

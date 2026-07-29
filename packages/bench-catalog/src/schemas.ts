@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 
 const SchemaVersion = z.literal(1);
+const SupportedDiscoveryProtocolVersionSchema = z.enum(['2025-11-25', '2026-07-28']);
 const ServerCategorySchema = z.enum(['readonly', 'medium', 'complex']);
 const SafetyModeSchema = z.enum(['dry-run', 'mock', 'sandbox']);
 const ServerOriginSchema = z.enum(['public', 'local-mock']);
@@ -196,7 +197,7 @@ const PublicDiscoveryEvidenceSchema = z.strictObject({
   configPath: z.string().min(1),
   imageBuild: ImageBuildSchema,
   isolation: IsolationSchema,
-  sourceProtocolVersion: z.literal('2025-11-25'),
+  sourceProtocolVersion: SupportedDiscoveryProtocolVersionSchema,
   discoveredToolCount: z.number().int().nonnegative(),
   contractHash: Sha256Schema,
   tools: z.array(DiscoveryToolSchema),
@@ -213,7 +214,7 @@ const LocalDiscoveryEvidenceSchema = z.strictObject({
   sourceLastMaintainedAt: z.string().datetime({ offset: true }),
   license: z.literal('LOCAL-ONLY-NOT-DISTRIBUTED'),
   configPath: z.string().min(1),
-  sourceProtocolVersion: z.literal('2025-11-25'),
+  sourceProtocolVersion: SupportedDiscoveryProtocolVersionSchema,
   discoveredToolCount: z.number().int().nonnegative(),
   contractHash: Sha256Schema,
   tools: z.array(DiscoveryToolSchema),

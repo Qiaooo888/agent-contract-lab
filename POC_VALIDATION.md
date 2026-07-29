@@ -13,6 +13,11 @@ The frozen compatibility baseline is MCP `2025-11-25` with
 implementations over stdio and HTTPS Streamable HTTP. It does not claim legacy
 HTTP+SSE, a public server, or a production endpoint was validated.
 
+Later current-branch work may validate additional local compatibility paths,
+but it does not change this frozen record. In particular, any MCP
+`2026-07-28` beta-client fixture evidence is documented separately as a
+local-only PoC and must not be read back into the `v0.1.0-poc` claim.
+
 ## Recorded acceptance evidence
 
 The following are historical facts from the validated `ca8947d` acceptance

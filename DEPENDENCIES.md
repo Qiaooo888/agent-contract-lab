@@ -51,3 +51,26 @@ The 2026-07-27 frozen install audit ran with Node `v24.18.0` and pnpm
 date, and exited 0. Lint, typecheck, the no-emit build, and emitted CLI build
 also exited 0. These are observed local results, not a guarantee for another
 platform or dependency revision.
+
+## Current-branch local MCP compatibility validation
+
+The frozen Phase 1 record above remains unchanged. This current branch adds a
+strict local-validation PoC for MCP `2025-11-25` and `2026-07-28` over stdio
+and HTTPS Streamable HTTP. The legacy server SDK remains exactly
+`@modelcontextprotocol/sdk` `1.29.0`; the client boundary uses the exact
+`@modelcontextprotocol/client` `2.0.0-beta.5` package. The beta package is an
+approved local validation exception, not a stable-SDK, production, Claude, or
+external-server compatibility claim.
+
+ACL sends a bounded `server/discover` probe before connecting. It uses the
+modern path only after a valid modern discovery response and falls back to
+legacy initialization only after the matching JSON-RPC `-32601` response. TLS
+errors, authorization failures, timeouts, process exit, malformed JSON, and
+generic HTTP failures are never fallback evidence. The v2 automatic version
+negotiator is deliberately not used.
+
+Every newly produced run records the actual protocol revision and connection
+mode. `acl compare` still displays metrics from different protocol identities,
+but marks them not comparable and does not issue a threshold verdict. Apps,
+Tasks, Roots, Sampling, Logging, legacy HTTP+SSE, and production deployment
+remain outside this PoC.
