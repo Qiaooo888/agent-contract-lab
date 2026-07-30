@@ -28,6 +28,7 @@ export async function startHttpsMcpServer(options: {
   echoAuthorization?: boolean;
   echoHeader?: string;
   modernDiscovery?: boolean;
+  tasks?: boolean;
   strictLegacyDiscovery?: boolean;
 } = {}): Promise<{
   url: string;
@@ -70,7 +71,12 @@ export async function startHttpsMcpServer(options: {
       if (message.method === 'server/discover') {
         response.end(JSON.stringify({
           jsonrpc: '2.0', id: message.id,
-          result: { supportedVersions: ['2026-07-28'], capabilities: { tools: {} } },
+          result: {
+            supportedVersions: ['2026-07-28'],
+            capabilities: options.tasks === true
+              ? { tools: {}, extensions: { 'io.modelcontextprotocol/tasks': {} } }
+              : { tools: {} },
+          },
         }));
         return;
       }

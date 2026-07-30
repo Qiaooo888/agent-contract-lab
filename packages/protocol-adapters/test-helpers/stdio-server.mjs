@@ -30,6 +30,7 @@ if (mode === 'hang') {
   'older-protocol',
   'create-target-on-list',
   'modern-discovery',
+  'modern-tasks',
   'modern-unsupported',
   'modern-malformed',
   'modern-timeout',
@@ -46,13 +47,15 @@ if (mode === 'hang') {
   input.on('line', async (line) => {
     const message = JSON.parse(line);
     if (message.method === 'server/discover') {
-      if (mode === 'modern-discovery') {
+      if (mode === 'modern-discovery' || mode === 'modern-tasks') {
         process.stdout.write(JSON.stringify({
           jsonrpc: '2.0',
           id: message.id,
           result: {
             supportedVersions: ['2026-07-28'],
-            capabilities: { tools: {} },
+            capabilities: mode === 'modern-tasks'
+              ? { tools: {}, extensions: { 'io.modelcontextprotocol/tasks': {} } }
+              : { tools: {} },
           },
         }) + '\n');
       } else if (mode === 'modern-unsupported') {

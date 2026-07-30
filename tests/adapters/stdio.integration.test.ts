@@ -5,6 +5,24 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
 import { connectServer } from '@acl/protocol-adapters';
 
+type TaskStatus = 'working' | 'input_required' | 'completed' | 'cancelled' | 'failed';
+
+interface TaskState {
+  taskId: string;
+  status: TaskStatus;
+  inputRequests?: Record<string, unknown>;
+  result?: Record<string, unknown>;
+  error?: Record<string, unknown>;
+}
+
+interface TaskClient {
+  startTask(name: string, args?: Record<string, unknown>): Promise<TaskState>;
+  getTask(taskId: string): Promise<TaskState>;
+  updateTask(taskId: string, inputResponses: Record<string, unknown>): Promise<void>;
+  cancelTask(taskId: string): Promise<void>;
+  waitForTask(taskId: string, options?: { signal?: AbortSignal; deadlineMs?: number }): Promise<TaskState>;
+}
+
 const stdioServerPath = fileURLToPath(new URL(
   '../../packages/protocol-adapters/test-helpers/stdio-server.mjs',
   import.meta.url,
@@ -16,6 +34,12 @@ function stdioConfig(mode: string, ...extraArgs: string[]) {
     command: process.execPath,
     args: [stdioServerPath, mode, ...extraArgs],
   };
+}
+
+function tasksFor(adapter: Awaited<ReturnType<typeof connectServer>>): TaskClient {
+  const tasks = (adapter as unknown as { tasks?: TaskClient }).tasks;
+  expect(tasks, 'modern task-enabled connections expose a task client').toBeDefined();
+  return tasks!;
 }
 
 async function waitForFile(path: string, timeoutMs = 2_000): Promise<void> {
@@ -193,5 +217,101 @@ describe('stdio protocol adapter', () => {
       timeoutMs: 2_000,
       maxOutputBytes: 1_024,
     })).rejects.toThrow(/exit code 23.*fixture exploded/i);
+  });
+
+  test('starts a server-created task instead of manufacturing an identifier', async () => {
+    const adapter = await connectServer(stdioConfig('modern-tasks'), { timeoutMs: 2_000 });
+    try {
+      await expect(tasksFor(adapter).startTask('task_complete', { customerId: 'cus-7' }))
+        .resolves.toMatchObject({ taskId: 'stdio-complete', status: 'working' });
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('reads every server-supported task state', async () => {
+    const adapter = await connectServer(stdioConfig('modern-tasks'), { timeoutMs: 2_000 });
+    try {
+      const tasks = tasksFor(adapter);
+      await expect(tasks.getTask('stdio-working')).resolves.toMatchObject({ status: 'working' });
+      await expect(tasks.getTask('stdio-input')).resolves.toMatchObject({
+        status: 'input_required',
+        inputRequests: { approval: expect.any(Object) },
+      });
+      await expect(tasks.getTask('stdio-completed')).resolves.toMatchObject({
+        status: 'completed', result: { content: expect.any(Array) },
+      });
+      await expect(tasks.getTask('stdio-cancelled')).resolves.toMatchObject({ status: 'cancelled' });
+      await expect(tasks.getTask('stdio-failed')).resolves.toMatchObject({
+        status: 'failed', error: { code: -32603, message: 'fixture task failed' },
+      });
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('returns input_required without submitting input until the caller explicitly updates', async () => {
+    const adapter = await connectServer(stdioConfig('modern-tasks'), { timeoutMs: 2_000 });
+    try {
+      const tasks = tasksFor(adapter);
+      await expect(tasks.waitForTask('stdio-input')).resolves.toMatchObject({
+        status: 'input_required',
+        inputRequests: { approval: expect.any(Object) },
+      });
+      await expect(tasks.updateTask('stdio-input', {
+        approval: { action: 'accept', content: { approved: true } },
+      })).resolves.toBeUndefined();
+      await expect(tasks.getTask('stdio-input')).resolves.toMatchObject({ status: 'completed' });
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('acknowledges cancellation and stops polling on every terminal task state', async () => {
+    const adapter = await connectServer(stdioConfig('modern-tasks'), { timeoutMs: 2_000 });
+    try {
+      const tasks = tasksFor(adapter);
+      await expect(tasks.cancelTask('stdio-working')).resolves.toBeUndefined();
+      await expect(tasks.waitForTask('stdio-completed')).resolves.toMatchObject({ status: 'completed' });
+      await expect(tasks.waitForTask('stdio-cancelled')).resolves.toMatchObject({ status: 'cancelled' });
+      await expect(tasks.waitForTask('stdio-failed')).resolves.toMatchObject({ status: 'failed' });
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('rejects malformed server task handles and statuses', async () => {
+    const adapter = await connectServer(stdioConfig('modern-tasks'), { timeoutMs: 2_000 });
+    try {
+      const tasks = tasksFor(adapter);
+      await expect(tasks.startTask('task_malformed')).rejects.toThrow(/task/i);
+      await expect(tasks.getTask('stdio-malformed')).rejects.toThrow(/task.*status|status.*task/i);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('honors caller aborts and deadlines while waiting for a non-terminal task', async () => {
+    const adapter = await connectServer(stdioConfig('modern-tasks'), { timeoutMs: 2_000 });
+    try {
+      const tasks = tasksFor(adapter);
+      const controller = new AbortController();
+      controller.abort(new Error('caller stopped waiting'));
+      await expect(tasks.waitForTask('stdio-never', { signal: controller.signal }))
+        .rejects.toThrow(/abort|caller stopped/i);
+      await expect(tasks.waitForTask('stdio-never', { deadlineMs: 20 }))
+        .rejects.toThrow(/deadline|timed out/i);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test('rejects task operations after legacy negotiation', async () => {
+    const adapter = await connectServer(stdioConfig('good'), { timeoutMs: 2_000 });
+    try {
+      await expect(tasksFor(adapter).getTask('stdio-completed')).rejects.toThrow(/2026-07-28|tasks.*unsupported/i);
+    } finally {
+      await adapter.close();
+    }
   });
 });
