@@ -1,23 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { connectServer } from '@acl/protocol-adapters';
+import { connectServer, type TaskClient } from '@acl/protocol-adapters';
 import { startHttpsMcpServer } from '../../packages/protocol-adapters/test-helpers/https-server.js';
 
-interface TaskState {
-  taskId: string;
-  status: 'working' | 'input_required' | 'completed' | 'cancelled' | 'failed';
-  inputRequests?: Record<string, unknown>;
-}
-
-interface TaskClient {
-  startTask(name: string, args?: Record<string, unknown>): Promise<TaskState>;
-  getTask(taskId: string): Promise<TaskState>;
-  updateTask(taskId: string, inputResponses: Record<string, unknown>): Promise<void>;
-  cancelTask(taskId: string): Promise<void>;
-  waitForTask(taskId: string, options?: { signal?: AbortSignal; deadlineMs?: number }): Promise<TaskState>;
-}
-
 function tasksFor(adapter: Awaited<ReturnType<typeof connectServer>>): TaskClient {
-  const tasks = (adapter as unknown as { tasks?: TaskClient }).tasks;
+  const tasks = adapter.tasks;
   expect(tasks, 'modern task-enabled connections expose a task client').toBeDefined();
   return tasks!;
 }
@@ -156,7 +142,7 @@ describe('Streamable HTTP protocol adapter', () => {
         tlsCa: server.ca,
       });
       try {
-        expect((adapter as unknown as { tasks?: unknown }).tasks).toBeUndefined();
+        expect(adapter.tasks).toBeUndefined();
       } finally {
         await adapter.close();
       }

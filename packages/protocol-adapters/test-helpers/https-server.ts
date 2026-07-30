@@ -101,6 +101,18 @@ export async function startHttpsMcpServer(options: {
         }));
         return;
       }
+      if (
+        options.tasks === true
+        && typeof message.method === 'string'
+        && message.method.startsWith('tasks/')
+        && request.headers['mcp-name'] !== message.params?.taskId
+      ) {
+        response.end(JSON.stringify({
+          jsonrpc: '2.0', id: message.id,
+          error: { code: -32602, message: 'Missing task routing name' },
+        }));
+        return;
+      }
       if (options.tasks === true && message.method === 'tasks/get') {
         const taskId = message.params?.taskId;
         const result = taskId === 'https-input' ? inputResolved
@@ -114,7 +126,8 @@ export async function startHttpsMcpServer(options: {
         return;
       }
       if (options.tasks === true && (message.method === 'tasks/update' || message.method === 'tasks/cancel')) {
-        taskRequests.push({ method: message.method, params: message.params });
+        const { _meta: _requestEnvelope, ...taskParams } = message.params ?? {};
+        taskRequests.push({ method: message.method, params: taskParams });
         if (message.method === 'tasks/update') inputResolved = true;
         response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { resultType: 'complete' } }));
         return;

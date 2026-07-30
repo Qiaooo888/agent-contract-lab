@@ -14,6 +14,11 @@ import {
 import { connectHttp } from './http.js';
 import { connectStdio } from './stdio.js';
 import { normalizeCallToolResult } from './tool-result.js';
+import {
+  UnsupportedTaskCapabilityError,
+  createTaskClient,
+  type TaskClient,
+} from './tasks.js';
 
 export { ServerConfigSchema } from './config.js';
 export type { ServerConfig } from './config.js';
@@ -30,6 +35,36 @@ export type { StrictDiscoveryVerdict } from './strict-stdio-probe.js';
 export { probeHttpServer } from './strict-http-probe.js';
 export type { StrictHttpDiscoveryVerdict } from './strict-http-probe.js';
 export { normalizeCallToolResult } from './tool-result.js';
+export {
+  CancelTaskResultSchema,
+  GetTaskResultSchema,
+  TASKS_EXTENSION_ID,
+  TaskErrorSchema,
+  TaskHandleSchema,
+  TaskInputRequestSchema,
+  TaskInputRequestsSchema,
+  TaskInputResponsesSchema,
+  TaskJsonObjectSchema,
+  TaskJsonValueSchema,
+  TaskStateSchema,
+  TaskStatusSchema,
+  UnsupportedTaskCapabilityError,
+  UpdateTaskResultSchema,
+} from './tasks.js';
+export type {
+  CancelTaskResult,
+  GetTaskResult,
+  TaskClient,
+  TaskError,
+  TaskHandle,
+  TaskInputRequest,
+  TaskInputRequests,
+  TaskInputResponses,
+  TaskState,
+  TaskStatus,
+  UpdateTaskResult,
+  WaitForTaskOptions,
+} from './tasks.js';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -46,6 +81,7 @@ export interface DiscoveryOptions {
 
 export interface ProtocolAdapter {
   readonly negotiation: ProtocolNegotiationEvidence;
+  readonly tasks?: TaskClient;
   discoverTools(): Promise<NormalizedTool[]>;
   callTool(
     name: string,
@@ -190,8 +226,28 @@ export async function connectServer(
     }
   };
 
+  const tasks = connection.negotiation.protocolVersion === '2026-07-28'
+    ? (() => {
+        try {
+          return createTaskClient({
+            client: connection.client,
+            negotiation: connection.negotiation,
+            transport: config.transport,
+            timeoutMs: connection.timeoutMs,
+            ensureOpen,
+          });
+        } catch (error) {
+          if (error instanceof UnsupportedTaskCapabilityError) {
+            return undefined;
+          }
+          throw error;
+        }
+      })()
+    : undefined;
+
   return {
     negotiation: connection.negotiation,
+    ...(tasks === undefined ? {} : { tasks }),
     async discoverTools() {
       ensureOpen();
       return listAllTools(connection, config.transport, serverIdentifier);

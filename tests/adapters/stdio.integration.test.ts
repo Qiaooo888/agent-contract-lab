@@ -3,25 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
-import { connectServer } from '@acl/protocol-adapters';
-
-type TaskStatus = 'working' | 'input_required' | 'completed' | 'cancelled' | 'failed';
-
-interface TaskState {
-  taskId: string;
-  status: TaskStatus;
-  inputRequests?: Record<string, unknown>;
-  result?: Record<string, unknown>;
-  error?: Record<string, unknown>;
-}
-
-interface TaskClient {
-  startTask(name: string, args?: Record<string, unknown>): Promise<TaskState>;
-  getTask(taskId: string): Promise<TaskState>;
-  updateTask(taskId: string, inputResponses: Record<string, unknown>): Promise<void>;
-  cancelTask(taskId: string): Promise<void>;
-  waitForTask(taskId: string, options?: { signal?: AbortSignal; deadlineMs?: number }): Promise<TaskState>;
-}
+import { connectServer, type TaskClient } from '@acl/protocol-adapters';
 
 const stdioServerPath = fileURLToPath(new URL(
   '../../packages/protocol-adapters/test-helpers/stdio-server.mjs',
@@ -37,7 +19,7 @@ function stdioConfig(mode: string, ...extraArgs: string[]) {
 }
 
 function tasksFor(adapter: Awaited<ReturnType<typeof connectServer>>): TaskClient {
-  const tasks = (adapter as unknown as { tasks?: TaskClient }).tasks;
+  const tasks = adapter.tasks;
   expect(tasks, 'modern task-enabled connections expose a task client').toBeDefined();
   return tasks!;
 }
@@ -314,7 +296,7 @@ describe('stdio protocol adapter', () => {
   test('rejects task operations after legacy negotiation', async () => {
     const adapter = await connectServer(stdioConfig('good'), { timeoutMs: 2_000 });
     try {
-      expect((adapter as unknown as { tasks?: unknown }).tasks).toBeUndefined();
+      expect(adapter.tasks).toBeUndefined();
     } finally {
       await adapter.close();
     }
