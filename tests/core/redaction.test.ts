@@ -77,4 +77,29 @@ describe('run-result redaction', () => {
     expect(redacted.assertions[0]?.message).toBe('[REDACTED] failed');
     expect(redacted.assertions[0]?.actual).toBe('[REDACTED]');
   });
+
+  test('redacts final task result and error evidence', () => {
+    const source = RunResultSchema.parse({
+      ...runWithCategoryLikeEvidence(),
+      taskEvidence: {
+        taskId: 'server-task-1',
+        stateTransitions: ['working', 'failed'],
+        cancellationRequested: false,
+        cancellationAcknowledged: false,
+        finalResult: { credential: 'task-lifecycle-secret' },
+        finalError: { code: -32603, message: 'task-lifecycle-secret failed' },
+      },
+    });
+
+    const redacted = redactRunResult(source, { sensitiveValues: ['task-lifecycle-secret'] });
+
+    expect(redacted.taskEvidence).toEqual({
+      taskId: 'server-task-1',
+      stateTransitions: ['working', 'failed'],
+      cancellationRequested: false,
+      cancellationAcknowledged: false,
+      finalResult: { credential: '[REDACTED]' },
+      finalError: { code: -32603, message: '[REDACTED] failed' },
+    });
+  });
 });

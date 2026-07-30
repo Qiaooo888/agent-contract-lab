@@ -3,6 +3,8 @@ import { dirname, resolve } from 'node:path';
 import {
   BaselineArtifactSchema,
   RunResultSchema,
+  assertJsonSerializable,
+  type JsonValue,
   type RunResult,
 } from '@acl/core';
 import {
@@ -40,6 +42,24 @@ async function readJson(path: string, label: string): Promise<unknown> {
 
 function plainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && !Array.isArray(value) && typeof value === 'object';
+}
+
+export function parseJsonObjectInput(source: string, label: string): Record<string, JsonValue> {
+  let value: unknown;
+  try {
+    value = JSON.parse(source) as unknown;
+  } catch {
+    throw new ValidationError(`${label} must be valid JSON`);
+  }
+  try {
+    assertJsonSerializable(value);
+  } catch {
+    throw new ValidationError(`${label} must contain only JSON-safe values`);
+  }
+  if (!plainObject(value)) {
+    throw new ValidationError(`${label} must be a JSON object`);
+  }
+  return value as Record<string, JsonValue>;
 }
 
 const sensitiveName = /authorization|cookie|credential|key|password|secret|token/i;

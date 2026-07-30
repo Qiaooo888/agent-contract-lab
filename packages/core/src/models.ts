@@ -146,6 +146,29 @@ export const AssertionResultSchema = serializable(z.object({
 
 export type AssertionResult = z.infer<typeof AssertionResultSchema>;
 
+export const TaskLifecycleStatusSchema = z.enum([
+  'working',
+  'input_required',
+  'completed',
+  'cancelled',
+  'failed',
+]);
+
+export const TaskEvidenceSchema = serializable(z.object({
+  taskId: z.string().min(1),
+  stateTransitions: z.array(TaskLifecycleStatusSchema),
+  cancellationRequested: z.boolean(),
+  cancellationAcknowledged: z.boolean(),
+  finalResult: JsonValueSchema.optional(),
+  finalError: serializable(z.object({
+    code: z.number().int(),
+    message: z.string(),
+    data: JsonValueSchema.optional(),
+  })).optional(),
+}));
+
+export type TaskEvidence = z.infer<typeof TaskEvidenceSchema>;
+
 export const RunResultSchema = serializable(z.object({
   runId: z.string().min(1),
   taskId: z.string().min(1),
@@ -169,6 +192,7 @@ export const RunResultSchema = serializable(z.object({
   startedAt: z.string().datetime(),
   repeatGroupId: z.string().min(1).optional(),
   repeatIndex: z.number().int().nonnegative().optional(),
+  taskEvidence: TaskEvidenceSchema.optional(),
 }));
 
 export type RunResult = z.infer<typeof RunResultSchema>;

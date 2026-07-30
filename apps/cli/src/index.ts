@@ -19,6 +19,14 @@ import {
 import { runInit } from './commands/init.js';
 import { runReport, type ReportFormat } from './commands/report.js';
 import { runTest } from './commands/test.js';
+import {
+  runTaskCancel,
+  runTaskInput,
+  runTaskInspect,
+  runTaskStart,
+  runTaskWait,
+  type TaskServerSelection,
+} from './commands/tasks.js';
 import { loadProjectConfig } from './config.js';
 import { ValidationError, errorMessage, redactError } from './errors.js';
 import { loadServerConfig } from './io.js';
@@ -86,6 +94,7 @@ Command syntax:
   acl baseline <run-result> --config <project-config> --output <path>
   acl compare <baseline> <current>
   acl report <run-result> --format <json|markdown>
+  acl task <start|inspect|input|cancel|wait>
   acl bench verify <catalog>\n  acl bench run <catalog> --batch <id>\n  acl bench report <artifact-directory>
   acl bench model-run <catalog> --batch <id> --model <path>
 
@@ -184,6 +193,52 @@ Local fixture examples:
       setExitCode(await runReport(path, options.format));
     });
 
+  const task = program.command('task')
+    .description('Operate server-issued MCP Tasks with redacted JSON evidence.')
+    .addHelpText('after', '\nSelect exactly one configured server with --server or --config.\n');
+
+  const selectTaskServer = (command: Command): Command => command
+    .option('--server <path>', 'server configuration JSON path')
+    .option('--config <path>', 'validated ACL project configuration path');
+
+  selectTaskServer(task.command('start'))
+    .description('Invoke a tool in task-aware mode; the server issues the task id.')
+    .argument('<tool>', 'task-aware MCP tool name')
+    .option('--args <json>', 'JSON object containing tool arguments', '{}')
+    .action(async (tool: string, options: TaskServerSelection & { args: string }) => {
+      setExitCode(await runTaskStart(tool, options, options.args));
+    });
+
+  selectTaskServer(task.command('inspect'))
+    .description('Inspect the current state of a server-issued task.')
+    .argument('<task-id>', 'server-issued task id')
+    .action(async (taskId: string, options: TaskServerSelection) => {
+      setExitCode(await runTaskInspect(taskId, options));
+    });
+
+  selectTaskServer(task.command('input'))
+    .description('Explicitly provide responses requested by an input_required task.')
+    .argument('<task-id>', 'server-issued task id')
+    .requiredOption('--responses <json>', 'JSON object keyed by requested input id')
+    .action(async (taskId: string, options: TaskServerSelection & { responses: string }) => {
+      setExitCode(await runTaskInput(taskId, options, options.responses));
+    });
+
+  selectTaskServer(task.command('cancel'))
+    .description('Request cancellation of a server-issued task.')
+    .argument('<task-id>', 'server-issued task id')
+    .action(async (taskId: string, options: TaskServerSelection) => {
+      setExitCode(await runTaskCancel(taskId, options));
+    });
+
+  selectTaskServer(task.command('wait'))
+    .description('Wait for a terminal or input_required state without automatic input.')
+    .argument('<task-id>', 'server-issued task id')
+    .option('--deadline <milliseconds>', 'positive local wait deadline in milliseconds', positiveInteger)
+    .action(async (taskId: string, options: TaskServerSelection & { deadline?: number }) => {
+      setExitCode(await runTaskWait(taskId, options, options.deadline));
+    });
+
   const bench = program.command('bench')
     .description('Validate or dry-run the bounded MCP Contract Bench.')
     .addHelpText('after', `\n${examples.bench}\n`);
@@ -253,6 +308,21 @@ Local fixture examples:
 
 async function secretsForArguments(args: readonly string[]): Promise<string[]> {
   const command = args[0];
+  if (command === 'task') {
+    const optionValue = (name: string): string | undefined => {
+      const index = args.indexOf(name);
+      if (index >= 0) return args[index + 1];
+      return args.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
+    };
+    const projectPath = optionValue('--config');
+    const serverPath = optionValue('--server');
+    try {
+      if (projectPath !== undefined) return (await loadProjectConfig(projectPath)).secrets;
+      if (serverPath !== undefined) return (await loadServerConfig(serverPath)).secrets;
+    } catch {
+      return [];
+    }
+  }
   if (command === 'test' || command === 'baseline') {
     const configIndex = args.indexOf('--config');
     const equalsConfig = args.find((argument) => argument.startsWith('--config='));

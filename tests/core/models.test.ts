@@ -134,6 +134,44 @@ describe('normalized core contracts', () => {
     });
   });
 
+  test('accepts optional JSON-safe task lifecycle evidence without changing legacy records', () => {
+    const legacy = RunResultSchema.parse(run);
+    const withTaskEvidence = RunResultSchema.parse({
+      ...run,
+      taskEvidence: {
+        taskId: 'server-task-1',
+        stateTransitions: ['working', 'input_required', 'completed'],
+        cancellationRequested: false,
+        cancellationAcknowledged: false,
+        finalResult: { approved: true },
+      },
+    });
+
+    expect(legacy.taskEvidence).toBeUndefined();
+    expect(withTaskEvidence.taskEvidence).toEqual({
+      taskId: 'server-task-1',
+      stateTransitions: ['working', 'input_required', 'completed'],
+      cancellationRequested: false,
+      cancellationAcknowledged: false,
+      finalResult: { approved: true },
+    });
+  });
+
+  test('rejects non-JSON-safe task lifecycle evidence', () => {
+    const parsed = RunResultSchema.safeParse({
+      ...run,
+      taskEvidence: {
+        taskId: 'server-task-1',
+        stateTransitions: ['working'],
+        cancellationRequested: false,
+        cancellationAcknowledged: false,
+        finalResult: { unsafe: undefined },
+      },
+    });
+
+    expect(parsed.success).toBe(false);
+  });
+
   test('uses the seven required finding fields', () => {
     expect(FindingSchema.parse(finding)).toEqual(finding);
     expect(FindingSchema.safeParse({ ...finding, confidence: 1.1 })).toMatchObject({ success: false });
