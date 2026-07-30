@@ -251,19 +251,24 @@ describe('stdio protocol adapter', () => {
   });
 
   test('returns input_required without submitting input until the caller explicitly updates', async () => {
-    const adapter = await connectServer(stdioConfig('modern-tasks'), { timeoutMs: 2_000 });
+    const marker = join(tmpdir(), `acl-task-requests-${process.pid}-${Date.now()}.jsonl`);
+    await rm(marker, { force: true });
+    const adapter = await connectServer(stdioConfig('modern-tasks', marker), { timeoutMs: 2_000 });
     try {
       const tasks = tasksFor(adapter);
       await expect(tasks.waitForTask('stdio-input')).resolves.toMatchObject({
         status: 'input_required',
         inputRequests: { approval: expect.any(Object) },
       });
+      await expect(access(marker)).rejects.toThrow();
       await expect(tasks.updateTask('stdio-input', {
         approval: { action: 'accept', content: { approved: true } },
       })).resolves.toBeUndefined();
+      await expect(readFile(marker, 'utf8')).resolves.toContain('"tasks/update"');
       await expect(tasks.getTask('stdio-input')).resolves.toMatchObject({ status: 'completed' });
     } finally {
       await adapter.close();
+      await rm(marker, { force: true });
     }
   });
 
@@ -309,7 +314,7 @@ describe('stdio protocol adapter', () => {
   test('rejects task operations after legacy negotiation', async () => {
     const adapter = await connectServer(stdioConfig('good'), { timeoutMs: 2_000 });
     try {
-      await expect(tasksFor(adapter).getTask('stdio-completed')).rejects.toThrow(/2026-07-28|tasks.*unsupported/i);
+      expect((adapter as unknown as { tasks?: unknown }).tasks).toBeUndefined();
     } finally {
       await adapter.close();
     }

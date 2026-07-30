@@ -33,8 +33,16 @@ export async function startHttpsMcpServer(options: {
 } = {}): Promise<{
   url: string;
   ca: string;
+  taskRequests: Array<{ method: string; params: unknown }>;
   close(): Promise<void>;
 }> {
+  const taskRequests: Array<{ method: string; params: unknown }> = [];
+  let inputResolved = false;
+  const task = (taskId: string, status: string, extra: Record<string, unknown> = {}) => ({
+    resultType: 'complete', taskId, status,
+    createdAt: '2026-07-30T00:00:00.000Z', lastUpdatedAt: '2026-07-30T00:00:01.000Z',
+    ttlMs: 60_000, pollIntervalMs: 1, ...extra,
+  });
   const certificate = generate(
     [{ name: 'commonName', value: 'localhost' }],
     {
@@ -85,6 +93,30 @@ export async function startHttpsMcpServer(options: {
           jsonrpc: '2.0', id: message.id,
           result: { tools: [], resultType: 'complete', ttlMs: 0, cacheScope: 'private' },
         }));
+        return;
+      }
+      if (options.tasks === true && message.method === 'tools/call') {
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id,
+          result: task(message.params?.name === 'task_input' ? 'https-input' : 'https-complete', 'working', { resultType: 'task' }),
+        }));
+        return;
+      }
+      if (options.tasks === true && message.method === 'tasks/get') {
+        const taskId = message.params?.taskId;
+        const result = taskId === 'https-input' ? inputResolved
+          ? task(taskId, 'completed', { result: { content: [{ type: 'text', text: 'approved' }] } })
+          : task(taskId, 'input_required', { inputRequests: { approval: { method: 'elicitation/create', params: { message: 'Approve?' } } } })
+          : taskId === 'https-completed' ? task(taskId, 'completed', { result: { content: [] } })
+          : taskId === 'https-cancelled' ? task(taskId, 'cancelled')
+          : taskId === 'https-failed' ? task(taskId, 'failed', { error: { code: -32603, message: 'fixture task failed' } })
+          : task(taskId, 'working');
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+        return;
+      }
+      if (options.tasks === true && (message.method === 'tasks/update' || message.method === 'tasks/cancel')) {
+        taskRequests.push({ method: message.method, params: message.params });
+        if (message.method === 'tasks/update') inputResolved = true;
+        response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { resultType: 'complete' } }));
         return;
       }
       response.end(JSON.stringify({
@@ -153,6 +185,7 @@ export async function startHttpsMcpServer(options: {
   return {
     url: `https://localhost:${address.port}/mcp`,
     ca: certificate.cert,
+    taskRequests,
     close: () => new Promise<void>((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve());
       server.closeAllConnections();

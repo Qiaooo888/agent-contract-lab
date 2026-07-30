@@ -43,6 +43,17 @@ if (mode === 'hang') {
     installTerminationMarker();
   }
   let page = 0;
+  let inputResolved = false;
+  const task = (taskId, status, extra = {}) => ({
+    resultType: 'complete', taskId, status,
+    createdAt: '2026-07-30T00:00:00.000Z', lastUpdatedAt: '2026-07-30T00:00:01.000Z',
+    ttlMs: 60_000, pollIntervalMs: 1, ...extra,
+  });
+  const recordTaskRequest = (message) => {
+    if (mode === 'modern-tasks' && marker) {
+      appendFileSync(marker, `${JSON.stringify({ method: message.method, params: message.params })}\n`, 'utf8');
+    }
+  };
   const input = createInterface({ input: process.stdin });
   input.on('line', async (line) => {
     const message = JSON.parse(line);
@@ -101,6 +112,33 @@ if (mode === 'hang') {
           serverInfo: { name: `raw-${mode}-server`, version: '1.0.0' },
         },
       })}\n`);
+      return;
+    }
+    if (mode === 'modern-tasks' && message.method === 'tools/call') {
+      const tool = message.params?.name;
+      const taskId = tool === 'task_malformed' ? '' : tool === 'task_input' ? 'stdio-input' : 'stdio-complete';
+      process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: task(taskId, 'working', {
+        resultType: 'task',
+      }) })}\n`);
+      return;
+    }
+    if (mode === 'modern-tasks' && message.method === 'tasks/get') {
+      const taskId = message.params?.taskId;
+      const result = taskId === 'stdio-working' || taskId === 'stdio-never' ? task(taskId, 'working')
+        : taskId === 'stdio-input' ? inputResolved
+          ? task(taskId, 'completed', { result: { content: [{ type: 'text', text: 'approved' }] } })
+          : task(taskId, 'input_required', { inputRequests: { approval: { method: 'elicitation/create', params: { message: 'Approve?' } } } })
+        : taskId === 'stdio-completed' ? task(taskId, 'completed', { result: { content: [{ type: 'text', text: 'done' }] } })
+        : taskId === 'stdio-cancelled' ? task(taskId, 'cancelled')
+        : taskId === 'stdio-failed' ? task(taskId, 'failed', { error: { code: -32603, message: 'fixture task failed' } })
+        : task(taskId, 'unknown-status');
+      process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result })}\n`);
+      return;
+    }
+    if (mode === 'modern-tasks' && (message.method === 'tasks/update' || message.method === 'tasks/cancel')) {
+      recordTaskRequest(message);
+      if (message.method === 'tasks/update') inputResolved = true;
+      process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { resultType: 'complete' } })}\n`);
       return;
     }
     if (message.method !== 'tools/list') {

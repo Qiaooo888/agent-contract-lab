@@ -127,10 +127,16 @@ describe('Streamable HTTP protocol adapter', () => {
           status: 'input_required',
           inputRequests: { approval: expect.any(Object) },
         });
+        expect(server.taskRequests).toEqual([]);
         await expect(tasks.updateTask('https-input', {
           approval: { action: 'accept', content: { approved: true } },
         })).resolves.toBeUndefined();
+        expect(server.taskRequests).toContainEqual({
+          method: 'tasks/update',
+          params: { taskId: 'https-input', inputResponses: { approval: { action: 'accept', content: { approved: true } } } },
+        });
         await expect(tasks.cancelTask('https-working')).resolves.toBeUndefined();
+        expect(server.taskRequests).toContainEqual({ method: 'tasks/cancel', params: { taskId: 'https-working' } });
         await expect(tasks.waitForTask('https-completed')).resolves.toMatchObject({ status: 'completed' });
         await expect(tasks.waitForTask('https-cancelled')).resolves.toMatchObject({ status: 'cancelled' });
         await expect(tasks.waitForTask('https-failed')).resolves.toMatchObject({ status: 'failed' });
@@ -150,8 +156,7 @@ describe('Streamable HTTP protocol adapter', () => {
         tlsCa: server.ca,
       });
       try {
-        await expect(tasksFor(adapter).getTask('https-completed'))
-          .rejects.toThrow(/tasks.*unsupported|extension/i);
+        expect((adapter as unknown as { tasks?: unknown }).tasks).toBeUndefined();
       } finally {
         await adapter.close();
       }
