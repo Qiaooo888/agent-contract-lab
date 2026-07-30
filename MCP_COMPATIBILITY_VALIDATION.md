@@ -40,10 +40,10 @@ protocol-equivalence evidence.
 
 No public or production MCP server was used. If an operator supplies an
 approved URL and non-secret local configuration, the only proposed real-server
-probe is:
+probe is the read-only evidence command:
 
 ```bash
-acl inspect <operator-supplied-server-config.json> --format json
+acl probe <operator-supplied-server-config.json>
 ```
 
 The placeholder must be replaced by the operator; it is not an instruction to
@@ -53,7 +53,10 @@ probe is limited to discovery and tool-capability inspection. It performs no
 MCP tool call and must not run `acl task start`, `acl task input`, or `acl task
 cancel`; it therefore makes no task update or cancellation request. A Tasks
 advertisement is capability evidence only, not authorization to operate a
-task.
+task. Its redacted JSON evidence records the negotiated protocol version,
+protocol connection mode, and whether modern discovery returned an
+`io.modelcontextprotocol/tasks` advertisement, alongside the normalized tool
+list.
 
 The operator checklist and evidence template are documented in
 [`docs/operations/real-mcp-tasks-probe.md`](docs/operations/real-mcp-tasks-probe.md).
