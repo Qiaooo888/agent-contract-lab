@@ -27,6 +27,11 @@ acl test [<server-config>] [--config <project-config>] [--suite <directory>]
 acl baseline <run-result> --config <project-config> --output <path>
 acl compare <baseline> <current>
 acl report <run-result> --format <json|markdown>
+acl task start <tool> --server <server-config> [--args <json>]
+acl task inspect <server-issued-task-id> --server <server-config>
+acl task input <server-issued-task-id> --server <server-config> --responses <json>
+acl task cancel <server-issued-task-id> --server <server-config>
+acl task wait <server-issued-task-id> --server <server-config> [--deadline <milliseconds>]
 ```
 
 See the repository root README for configuration, safety, exit-code, and
@@ -36,6 +41,20 @@ The release-foundation CLI is deterministic-only and rejects
 `openai-compatible` project configurations until provider pricing and repeat
 policy have an audited CLI contract. The task-runner library adapter remains
 available to callers that supply those policies explicitly.
+
+## MCP beta and Tasks
+
+The current client is `@modelcontextprotocol/client` `2.0.0-beta.5`; it is a
+beta dependency, not a stable v2 release. `acl task` is available only after a
+valid `2026-07-28` `server/discover` response advertises the
+`io.modelcontextprotocol/tasks` extension. The legacy `2025-11-25` path has no
+Tasks support and returns a redacted invalid-input error instead of guessing.
+
+Use a server-issued task id with `inspect` or `wait` for read-only state
+evidence. `start` invokes a server tool, `input` issues `tasks/update`, and
+`cancel` issues `tasks/cancel`; these mutating operations require explicit
+operator authorization. See the root README for the supported-protocol matrix
+and the operator-supplied discovery/capability-only real-server probe.
 
 ## License
 

@@ -30,6 +30,24 @@ between different identities are marked **not comparable** and issue no
 threshold verdict. This is fixture evidence only, not a claim about Claude,
 an external MCP server, or production readiness.
 
+### Current beta and Tasks support
+
+The current client boundary is **`@modelcontextprotocol/client`
+`2.0.0-beta.5`**. It is a beta dependency, not a stable MCP v2 release. ACL
+does not claim that stable v2 exists, nor that this local fixture evidence
+establishes external-server compatibility. The legacy server SDK remains
+`@modelcontextprotocol/sdk` `1.29.0`.
+
+| Negotiated protocol | Discovery path | MCP Tasks CLI | Evidence boundary |
+| --- | --- | --- | --- |
+| `2025-11-25` | legacy initialization after the exact `server/discover` `-32601` fallback signal | Unsupported; `acl task …` exits with invalid input | Local legacy fixtures only |
+| `2026-07-28` | valid `server/discover` response (`modern-discovery`) | Supported only when discovery advertises `io.modelcontextprotocol/tasks` | Local stdio and HTTPS Streamable HTTP fixtures only |
+
+Tasks are never inferred from a protocol version alone: the extension must be
+advertised by modern discovery. Apps, Roots, Sampling, Logging, legacy
+HTTP+SSE, automatic v2 negotiation, and production deployment are outside the
+PoC.
+
 ## MCP Contract Bench evidence
 
 The post-PoC benchmark foundation now validates 30 targets and 300 independent
@@ -155,6 +173,49 @@ default: creating an already-existing path fails unless an operator explicitly
 uses `--overwrite`.
 All CLI-generated output paths reject symbolic-link directory components and
 use same-directory atomic replacement or exclusive creation.
+
+### Task lifecycle CLI
+
+The task CLI is for a server-issued task id; it never accepts a client-created
+id. Select exactly one local configuration with `--server <server-config>` or
+`--config <project-config>`. These placeholders are intentionally non-routable:
+
+```bash
+acl task start <task-aware-tool> --server <server-config.json> --args '{"example":"value"}'
+acl task inspect <server-issued-task-id> --server <server-config.json>
+acl task wait <server-issued-task-id> --server <server-config.json> --deadline <milliseconds>
+acl task input <server-issued-task-id> --server <server-config.json> --responses '{"request-id":"response"}'
+acl task cancel <server-issued-task-id> --server <server-config.json>
+```
+
+`inspect` and `wait` are read-only task-state operations. `start` invokes a
+tool, `input` sends `tasks/update`, and `cancel` sends `tasks/cancel`; use
+those three only with explicit operator authorization. Output is redacted JSON
+evidence. A non-advertising or legacy server is rejected rather than treated as
+task-capable.
+
+### Operator-supplied real-server discovery probe
+
+No real server was contacted for this repository. An operator who owns the
+endpoint and configuration may run the discovery/capability-only probe below
+after replacing every placeholder with an approved URL and non-secret local
+config path:
+
+```bash
+acl inspect <operator-supplied-server-config.json> --format json
+```
+
+For Streamable HTTP, the operator-supplied config must contain its approved
+`https://…` URL and inject credentials outside version control. This probe
+performs connection discovery and `tools/list` capability inspection only; do
+not use `acl test`, `acl task start`, `acl task input`, or `acl task cancel` as
+part of this probe. It is not permission to contact a server, run a tool,
+update a task, or cancel a task. Record the actual negotiated protocol and
+connection mode, then treat the result as operator-specific evidence rather
+than a general compatibility claim.
+
+The complete authorization checklist and evidence template are in
+[`docs/operations/real-mcp-tasks-probe.md`](docs/operations/real-mcp-tasks-probe.md).
 
 Exit codes are stable across commands:
 

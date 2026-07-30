@@ -10,6 +10,10 @@ The current local PoC uses `@modelcontextprotocol/client` `2.0.0-beta.5` with
 the legacy server SDK `1.29.0`. The client package is beta-only and this is
 not a production, Claude, Anthropic, or external-server compatibility claim.
 
+This is specifically `@modelcontextprotocol/client` `2.0.0-beta.5`, not a
+stable MCP v2 client or evidence that a stable v2 release exists. The retained
+server SDK is `@modelcontextprotocol/sdk` `1.29.0`.
+
 ## Verified local fixture scenarios
 
 | Transport | Scenario | Observed result |
@@ -26,16 +30,43 @@ New run artifacts record `protocolVersion` and `protocolConnectionMode`.
 it does not issue a regression threshold verdict. This is not
 protocol-equivalence evidence.
 
+## Tasks capability matrix and safe operator procedure
+
+| Protocol path | Tasks availability | Permitted real-server probe action |
+| --- | --- | --- |
+| `2025-11-25` legacy fallback | Not supported | None beyond the bounded discovery outcome |
+| `2026-07-28` modern discovery without `io.modelcontextprotocol/tasks` | Not supported | Discovery and tool capability inspection only |
+| `2026-07-28` modern discovery with `io.modelcontextprotocol/tasks` | Available to the explicit task CLI | Discovery and tool capability inspection only for this procedure |
+
+No public or production MCP server was used. If an operator supplies an
+approved URL and non-secret local configuration, the only proposed real-server
+probe is:
+
+```bash
+acl inspect <operator-supplied-server-config.json> --format json
+```
+
+The placeholder must be replaced by the operator; it is not an instruction to
+contact any server. For HTTPS, the operator config supplies an approved
+`https://…` URL and credentials are injected outside version control. The
+probe is limited to discovery and tool-capability inspection. It performs no
+MCP tool call and must not run `acl task start`, `acl task input`, or `acl task
+cancel`; it therefore makes no task update or cancellation request. A Tasks
+advertisement is capability evidence only, not authorization to operate a
+task.
+
+The operator checklist and evidence template are documented in
+[`docs/operations/real-mcp-tasks-probe.md`](docs/operations/real-mcp-tasks-probe.md).
+
 ## Commands and observed results
 
 | Command | Observed result |
 | --- | --- |
-| `node_modules/.bin/eslint.cmd .` | Exit 0 |
-| `node_modules/.bin/tsc.cmd --build --pretty false` | Exit 0 |
-| local TypeScript/esbuild CLI bundle command | Exit 0; `apps/cli/dist/index.js` emitted |
-| `node_modules/.bin/vitest.cmd run tests/adapters/strict-http-probe.test.ts tests/adapters/http.integration.test.ts` | 2 files, 6 tests passed |
-| `node_modules/.bin/vitest.cmd run tests/fixtures/catalog.test.ts tests/adapters/stdio.integration.test.ts` | 2 files, 16 tests passed |
-| serial full Vitest run with an ephemeral pnpm 10.15.1 PATH wrapper | 46 files, 513 tests passed |
+| `pnpm build` | Exit 0 |
+| `pnpm test` | 47 files, 542 tests passed |
+| `pnpm typecheck` | Exit 0 |
+| `pnpm lint` | Exit 0 |
+| `pnpm exec vitest run tests/cli/tasks.test.ts tests/cli/help.test.ts` | 2 files, 22 tests passed |
 
 The PATH-provided global `pnpm.cmd` is pnpm 11 while this project requires
 10.15.1. For the final offline package-build and full-suite check, the test
@@ -47,5 +78,7 @@ local dependency set.
 ## Exclusions
 
 No public or production MCP server, remote model, account credential, Claude
-integration, MCP Apps, Tasks, Roots, Sampling, Logging, or legacy HTTP+SSE
-endpoint was exercised. Automatic v2 version negotiation was not used.
+integration, MCP Apps, Roots, Sampling, Logging, or legacy HTTP+SSE endpoint
+was exercised. Tasks lifecycle evidence came only from controlled local stdio
+and HTTPS fixtures; no real-server tool call, task update, or cancellation was
+made. Automatic v2 version negotiation was not used.

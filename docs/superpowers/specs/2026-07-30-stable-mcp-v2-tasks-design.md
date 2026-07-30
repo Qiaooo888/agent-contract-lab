@@ -71,10 +71,10 @@ new task evidence optional.
 
 ## Verification
 
-Local modern stdio and HTTPS fixtures will cover completed, input-required,
-update, cancelled, failed, deadline, malformed, and legacy-rejection paths.
-The suite will retain strict 2025/2026 negotiation checks and test that no
-input-required action is auto-submitted. A separate real public MCP probe is
-read-only: it records advertised protocol and Tasks extension capability only,
-does not create, update, or cancel tasks, and requires an operator-supplied
-public URL.
+Local modern stdio and HTTPS fixtures cover completed, input-required, update,
+cancelled, failed, deadline, malformed, and legacy-rejection paths. The suite
+retains strict 2025/2026 negotiation checks and proves that no input-required
+action is auto-submitted. Any real-server probe is separately operator
+controlled and requires a user-supplied approved URL and local configuration.
+It is limited to connection discovery and tool-capability inspection: it does
+not call a remote tool, create or update a task, or request cancellation.
