@@ -105,6 +105,32 @@ async function writeGoodFixtureConfig(
 }
 
 describe('acl commands', () => {
+  test('probe records negotiated modern Tasks capability evidence without issuing Tasks operations', async () => {
+    const directory = await temporaryDirectory();
+    const marker = join(directory, 'task-requests.log');
+    const config = await writeJson(directory, 'modern-tasks.json', {
+      transport: 'stdio',
+      command: process.execPath,
+      args: [
+        join(workspaceRoot, 'packages/protocol-adapters/test-helpers/stdio-server.mjs'),
+        'modern-tasks',
+        marker,
+      ],
+    });
+
+    const result = await runCli(['probe', config]);
+
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      kind: 'acl-read-only-probe',
+      operation: 'discovery-tools-list',
+      negotiation: { protocolVersion: '2026-07-28', connectionMode: 'modern-discovery' },
+      tasksExtensionAdvertised: true,
+      tools: [],
+    });
+    await expect(readFile(marker, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   test('inspect discovers a configured local MCP fixture and emits findings as JSON', async () => {
     const result = await runCli(['inspect', 'fixtures/adversarial-server/stdio.json']);
 

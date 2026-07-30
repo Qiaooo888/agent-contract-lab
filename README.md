@@ -202,7 +202,7 @@ after replacing every placeholder with an approved URL and non-secret local
 config path:
 
 ```bash
-acl inspect <operator-supplied-server-config.json> --format json
+acl probe <operator-supplied-server-config.json>
 ```
 
 For Streamable HTTP, the operator-supplied config must contain its approved
@@ -210,8 +210,9 @@ For Streamable HTTP, the operator-supplied config must contain its approved
 performs connection discovery and `tools/list` capability inspection only; do
 not use `acl test`, `acl task start`, `acl task input`, or `acl task cancel` as
 part of this probe. It is not permission to contact a server, run a tool,
-update a task, or cancel a task. Record the actual negotiated protocol and
-connection mode, then treat the result as operator-specific evidence rather
+update a task, or cancel a task. Its JSON output records the actual negotiated
+protocol, connection mode, and whether modern discovery advertised
+`io.modelcontextprotocol/tasks`; treat it as operator-specific evidence rather
 than a general compatibility claim.
 
 The complete authorization checklist and evidence template are in

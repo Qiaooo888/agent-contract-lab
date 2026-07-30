@@ -18,9 +18,9 @@ about only the supplied endpoint at the recorded time.
 
 ## Allowed and prohibited operations
 
-The allowed command is `acl inspect`. It connects, performs protocol
-discovery, lists tool capabilities, and inspects the returned tool contracts.
-It does not invoke a listed tool.
+The allowed command is `acl probe`. It connects, performs protocol discovery,
+lists tool capabilities, and emits the negotiated connection and Tasks
+advertisement evidence. It does not invoke a listed tool.
 
 For this procedure, do not run `acl test` or any `acl task` command. In
 particular, do not run `acl task start`, `acl task input`, or `acl task cancel`:
@@ -54,7 +54,7 @@ configuration.
 Replace the placeholder with the operator-supplied local path:
 
 ```bash
-acl inspect <operator-supplied-server-config.json> --format json
+acl probe <operator-supplied-server-config.json>
 ```
 
 Stop if the URL or configuration has not been supplied, the endpoint is not
@@ -71,7 +71,7 @@ Record the following without secrets:
 - ACL version and exact client version `2.0.0-beta.5`;
 - negotiated protocol and connection mode from the connection evidence;
 - whether modern discovery advertised `io.modelcontextprotocol/tasks`;
-- `acl inspect` exit code and redacted findings artifact; and
+- `acl probe` exit code and its redacted JSON evidence; and
 - an explicit statement that no tool call, task creation, `tasks/update`, or
   `tasks/cancel` request was made.
 

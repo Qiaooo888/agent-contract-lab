@@ -17,6 +17,7 @@ import {
   type InspectFormat,
 } from './commands/inspect.js';
 import { runInit } from './commands/init.js';
+import { runProbe } from './commands/probe.js';
 import { runReport, type ReportFormat } from './commands/report.js';
 import { runTest } from './commands/test.js';
 import {
@@ -92,6 +93,7 @@ export function createProgram(setExitCode: (code: number) => void): Command {
 Command syntax:
   acl init <server-config> --output <directory>
   acl inspect <server-config>
+  acl probe <server-config>
   acl test [<server-config>] [--config <project-config>] [--suite <directory>]
   acl baseline <run-result> --config <project-config> --output <path>
   acl compare <baseline> <current>
@@ -132,6 +134,13 @@ Local fixture examples:
       jsonOutput?: string;
     }) => {
       setExitCode(await runInspect(configPath, options));
+    });
+
+  program.command('probe')
+    .description('Record negotiated protocol, Tasks advertisement, and tool-list evidence without invoking tools.')
+    .argument('<server-config>', 'path to a local JSON server configuration')
+    .action(async (configPath: string) => {
+      setExitCode(await runProbe(configPath));
     });
 
   program.command('test')
@@ -352,7 +361,7 @@ async function secretsForArguments(args: readonly string[]): Promise<string[]> {
       }
     }
   }
-  if (command !== 'init' && command !== 'inspect' && command !== 'test') return [];
+  if (command !== 'init' && command !== 'inspect' && command !== 'probe' && command !== 'test') return [];
   const configPath = args[1];
   if (!configPath || configPath.startsWith('-')) return [];
   try {

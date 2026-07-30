@@ -23,6 +23,7 @@ installed package exposes it as `acl` and does not require `tsx` at runtime.
 ```text
 acl init <server-config> --output <directory>
 acl inspect <server-config>
+acl probe <server-config>
 acl test [<server-config>] [--config <project-config>] [--suite <directory>]
 acl baseline <run-result> --config <project-config> --output <path>
 acl compare <baseline> <current>
@@ -41,6 +42,11 @@ The release-foundation CLI is deterministic-only and rejects
 `openai-compatible` project configurations until provider pricing and repeat
 policy have an audited CLI contract. The task-runner library adapter remains
 available to callers that supply those policies explicitly.
+
+`acl probe <server-config>` is the read-only operator probe: it performs only
+protocol discovery and `tools/list`, then emits the negotiated protocol,
+connection mode, Tasks-extension advertisement, and redacted tool-list
+evidence. It never invokes a tool or sends any Tasks request.
 
 ## MCP beta and Tasks
 

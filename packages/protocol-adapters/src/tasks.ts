@@ -159,7 +159,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isTasksAdvertised(client: Client): boolean {
+export function isTasksExtensionAdvertised(client: Client): boolean {
   const capabilities = client.getDiscoverResult()?.capabilities;
   return isRecord(capabilities)
     && isRecord(capabilities.extensions)
@@ -529,7 +529,7 @@ function waitSignal(options: WaitForTaskOptions): {
 export function createTaskClient(connection: TaskConnection): TaskClient {
   if (
     connection.negotiation.protocolVersion !== '2026-07-28'
-    || !isTasksAdvertised(connection.client)
+    || !isTasksExtensionAdvertised(connection.client)
   ) {
     throw new UnsupportedTaskCapabilityError();
   }

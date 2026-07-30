@@ -17,6 +17,7 @@ import { normalizeCallToolResult } from './tool-result.js';
 import {
   UnsupportedTaskCapabilityError,
   createTaskClient,
+  isTasksExtensionAdvertised,
   type TaskClient,
   type TaskTransportOwner,
 } from './tasks.js';
@@ -51,6 +52,7 @@ export {
   TaskStatusSchema,
   UnsupportedTaskCapabilityError,
   UpdateTaskResultSchema,
+  isTasksExtensionAdvertised,
 } from './tasks.js';
 export type {
   CancelTaskResult,
@@ -82,6 +84,8 @@ export interface DiscoveryOptions {
 
 export interface ProtocolAdapter {
   readonly negotiation: ProtocolNegotiationEvidence;
+  /** True only when the live modern discovery result advertised MCP Tasks. */
+  readonly tasksExtensionAdvertised: boolean;
   readonly tasks?: TaskClient;
   discoverTools(): Promise<NormalizedTool[]>;
   callTool(
@@ -251,6 +255,7 @@ export async function connectServer(
 
   return {
     negotiation: connection.negotiation,
+    tasksExtensionAdvertised: isTasksExtensionAdvertised(connection.client),
     ...(tasks === undefined ? {} : { tasks }),
     async discoverTools() {
       ensureOpen();
