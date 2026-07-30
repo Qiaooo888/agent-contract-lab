@@ -18,6 +18,7 @@ import {
   UnsupportedTaskCapabilityError,
   createTaskClient,
   type TaskClient,
+  type TaskTransportOwner,
 } from './tasks.js';
 
 export { ServerConfigSchema } from './config.js';
@@ -106,6 +107,7 @@ interface InternalConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
   readonly negotiation: ProtocolNegotiationEvidence;
+  readonly taskTransport: TaskTransportOwner;
   readonly timeoutMs: number;
   run<T>(
     operation: Promise<T>,
@@ -218,6 +220,7 @@ export async function connectServer(
       return;
     }
     closed = true;
+    connection.taskTransport.shutdownTaskRequests();
     await connection.close();
   };
   const ensureOpen = () => {
@@ -233,6 +236,7 @@ export async function connectServer(
             client: connection.client,
             negotiation: connection.negotiation,
             transport: config.transport,
+            taskTransport: connection.taskTransport,
             timeoutMs: connection.timeoutMs,
             ensureOpen,
           });

@@ -44,3 +44,31 @@ GREEN:
 ## Concerns
 
 The only material concern is the temporary public-transport compatibility lane required by the current beta SDK. Late responses after a local request timeout are safely ignored by the adapter correlation layer, but the implementation should be simplified when the SDK's typed protocol registry supports the final Tasks extension.
+
+## Review fix round 1
+
+### Findings addressed
+
+- P1: task aborts and local request timeouts now abort a per-request `AbortController` passed through public `Transport.send({ requestSignal })`. `onRequestStreamEnd` settles streams that end without a result, and every reserved `acl-task:*` response remains adapter-owned after local settlement so late replies never reach `Client`.
+- P2: stdio and HTTP now wrap the concrete SDK transport before `Client.connect`. The concrete transport has one callback owner, the wrapper; `Client` exclusively owns the wrapper callbacks. No connected `Client` callback is replaced or snapshotted.
+- `ProtocolAdapter.close` synchronously drains the task requester before closing the connection. Each drained request removes correlation/listeners/timers and aborts its underlying per-request stream.
+
+### Failure evidence
+
+- The new real HTTPS/SSE test failed against the reviewed implementation after the caller promise aborted because the fixture never observed the underlying `https-stream-abort` response stream close.
+- A late-response mutation that only consumed currently pending IDs failed the real stdio test with the SDK error `Received a response for an unknown message ID` for `acl-task:1`; restoring reserved-namespace ownership removed the error while ordinary `listTools` traffic continued.
+- The slow-close stdio fixture verifies pending task work settles within 100 ms, before its transport process completes the delayed shutdown.
+
+### Integration coverage
+
+- Real HTTPS verifies caller abort and local timeout cancel in-flight POST/SSE streams, ordinary SDK discovery succeeds while a task stream is active, and adapter close cancels/drains a pending task stream.
+- Real child-process stdio verifies late reserved replies are consumed without SDK protocol errors, ordinary SDK list traffic continues on the same connection, and adapter close drains pending work before transport shutdown.
+- Existing strict negotiation, Zod validation, server-issued IDs, explicit input updates, `MCP-Name` routing, and redacted errors remain covered.
+
+### Final verification
+
+- Focused stdio/HTTP suite: 27/27 passed.
+- Adapter suite: 50/50 passed.
+- TypeScript project typecheck passed.
+- Targeted ESLint passed.
+- Full repository suite: 46 files, 526/526 tests passed. An initial parallel run had one unrelated 5-second CLI timing failure; that exact test passed alone in 3.0 seconds and the clean full rerun passed.

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
 import { connectServer, type TaskClient } from '@acl/protocol-adapters';
+import { connectStdio } from '../../packages/protocol-adapters/src/stdio.js';
+import { createTaskClient } from '../../packages/protocol-adapters/src/tasks.js';
 
 const stdioServerPath = fileURLToPath(new URL(
   '../../packages/protocol-adapters/test-helpers/stdio-server.mjs',
@@ -290,6 +292,53 @@ describe('stdio protocol adapter', () => {
         .rejects.toThrow(/deadline|timed out/i);
     } finally {
       await adapter.close();
+    }
+  });
+
+  test('consumes a late reserved task reply while ordinary SDK traffic continues', async () => {
+    const connection = await connectStdio(stdioConfig('modern-tasks'), 500);
+    const protocolErrors: Error[] = [];
+    connection.client.onerror = (error) => protocolErrors.push(error);
+    let closed = false;
+    const tasks = createTaskClient({
+      ...connection,
+      transport: 'stdio',
+      ensureOpen() {
+        if (closed) throw new Error('MCP adapter is closed');
+      },
+    });
+    try {
+      const pending = tasks.waitForTask('stdio-late', { deadlineMs: 20 });
+      await expect(pending).rejects.toThrow(/deadline/i);
+      await expect(connection.client.listTools({ cursor: '' })).resolves.toMatchObject({ tools: [] });
+      expect(protocolErrors).toEqual([]);
+    } finally {
+      closed = true;
+      connection.taskTransport.shutdownTaskRequests();
+      await connection.close();
+    }
+  });
+
+  test('closing the adapter immediately drains a pending stdio task request', async () => {
+    const marker = join(tmpdir(), `acl-pending-task-${process.pid}-${Date.now()}.jsonl`);
+    await rm(marker, { force: true });
+    const adapter = await connectServer(stdioConfig('modern-tasks', marker, '--slow-close'), { timeoutMs: 2_000 });
+    const pending = tasksFor(adapter).getTask('stdio-hang');
+    void pending.catch(() => undefined);
+    try {
+      await waitForFile(marker);
+      const closing = adapter.close();
+      await Promise.race([
+        expect(pending).rejects.toThrow(/closed/i),
+        new Promise<never>((_resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('Pending stdio task was not drained before transport close')), 100);
+          timer.unref();
+        }),
+      ]);
+      await closing;
+    } finally {
+      await adapter.close();
+      await rm(marker, { force: true });
     }
   });
 

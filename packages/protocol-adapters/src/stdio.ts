@@ -4,6 +4,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import type { StdioServerConfig } from './config.js';
 import { createProtocolNegotiationEvidence, type ProtocolNegotiationEvidence } from './negotiation.js';
 import { probeStdioServer } from './strict-stdio-probe.js';
+import { createTaskTransportOwner, type TaskTransportOwner } from './tasks.js';
 
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
 
@@ -130,6 +131,7 @@ export interface StdioConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
   readonly negotiation: ProtocolNegotiationEvidence;
+  readonly taskTransport: TaskTransportOwner;
   readonly timeoutMs: number;
   run<T>(
     operation: Promise<T>,
@@ -146,6 +148,7 @@ export async function connectStdio(
 ): Promise<StdioConnection> {
   const verdict = await probeStdioServer(config, timeoutMs);
   const transport = new ManagedStdioTransport(config, maxOutputBytes);
+  const taskTransport = createTaskTransportOwner(transport);
   const client = new Client({ name: 'agent-contract-lab', version: '0.1.0' });
 
   const run = async <T>(
@@ -179,7 +182,7 @@ export async function connectStdio(
         kind: 'modern' as const,
         discover: verdict.discover as unknown as DiscoverResult,
       };
-  await run(client.connect(transport, { prior }), 'MCP stdio connection');
+  await run(client.connect(taskTransport, { prior }), 'MCP stdio connection');
   const sourceProtocolVersion = client.getNegotiatedProtocolVersion();
   if (sourceProtocolVersion === undefined) {
     await client.close();
@@ -193,6 +196,7 @@ export async function connectStdio(
       sourceProtocolVersion,
       verdict.kind === 'legacy' ? 'legacy-fallback' : 'modern-discovery',
     ),
+    taskTransport,
     timeoutMs,
     run,
     async close() {

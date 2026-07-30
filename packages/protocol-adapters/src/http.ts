@@ -3,6 +3,7 @@ import { Agent, fetch as undiciFetch } from 'undici';
 import type { StreamableHttpServerConfig } from './config.js';
 import { createProtocolNegotiationEvidence, type ProtocolNegotiationEvidence } from './negotiation.js';
 import { probeHttpServer } from './strict-http-probe.js';
+import { createTaskTransportOwner, type TaskTransportOwner } from './tasks.js';
 
 function errorDetails(error: unknown): string {
   const messages: string[] = [];
@@ -19,6 +20,7 @@ export interface HttpConnection {
   readonly client: Client;
   readonly sourceProtocolVersion: string;
   readonly negotiation: ProtocolNegotiationEvidence;
+  readonly taskTransport: TaskTransportOwner;
   readonly timeoutMs: number;
   run<T>(
     operation: Promise<T>,
@@ -51,6 +53,7 @@ export async function connectHttp(
           ) as unknown as Promise<Response>,
         }),
   });
+  const taskTransport = createTaskTransportOwner(transport);
   const client = new Client({ name: 'agent-contract-lab', version: '0.1.0' });
 
   const run = async <T>(
@@ -82,7 +85,7 @@ export async function connectHttp(
     const prior = discovery.kind === 'legacy'
       ? { kind: 'legacy' as const }
       : { kind: 'modern' as const, discover: discovery.discover as unknown as DiscoverResult };
-    await run(client.connect(transport, { prior }), 'MCP Streamable HTTP connection');
+    await run(client.connect(taskTransport, { prior }), 'MCP Streamable HTTP connection');
   } catch (error) {
     await agent?.close();
     throw error;
@@ -101,6 +104,7 @@ export async function connectHttp(
       sourceProtocolVersion,
       discovery.kind === 'legacy' ? 'legacy-fallback' : 'modern-discovery',
     ),
+    taskTransport,
     timeoutMs,
     run,
     async close() {

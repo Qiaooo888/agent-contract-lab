@@ -42,8 +42,12 @@ if (mode === 'hang') {
   if (mode === 'legacy-hang') {
     installTerminationMarker();
   }
+  if (mode === 'modern-tasks' && process.argv.includes('--slow-close')) {
+    process.on('SIGTERM', () => setTimeout(() => process.exit(0), 500));
+  }
   let page = 0;
   let inputResolved = false;
+  let lateTaskResponse;
   const task = (taskId, status, extra = {}) => ({
     resultType: 'complete', taskId, status,
     createdAt: '2026-07-30T00:00:00.000Z', lastUpdatedAt: '2026-07-30T00:00:01.000Z',
@@ -124,6 +128,18 @@ if (mode === 'hang') {
     }
     if (mode === 'modern-tasks' && message.method === 'tasks/get') {
       const taskId = message.params?.taskId;
+      if (taskId === 'stdio-hang') {
+        recordTaskRequest(message);
+        return;
+      }
+      if (taskId === 'stdio-late') {
+        lateTaskResponse = JSON.stringify({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: task(taskId, 'completed', { result: { content: [] } }),
+        });
+        return;
+      }
       const result = taskId === 'stdio-working' || taskId === 'stdio-never' ? task(taskId, 'working')
         : taskId === 'stdio-input' ? inputResolved
           ? task(taskId, 'completed', { result: { content: [{ type: 'text', text: 'approved' }] } })
@@ -158,7 +174,7 @@ if (mode === 'hang') {
           inputSchema: { type: 'object', properties: {} },
         }]
       : [];
-    process.stdout.write(`${JSON.stringify({
+    const listResponse = JSON.stringify({
       jsonrpc: '2.0',
       id: message.id,
       result: {
@@ -172,7 +188,9 @@ if (mode === 'hang') {
             ? {}
             : { nextCursor: mode === 'repeat-pagination' ? 'same' : String(page) }),
       },
-    })}\n`);
+    });
+    process.stdout.write(`${lateTaskResponse === undefined ? '' : `${lateTaskResponse}\n`}${listResponse}\n`);
+    lateTaskResponse = undefined;
   });
 } else {
   const [

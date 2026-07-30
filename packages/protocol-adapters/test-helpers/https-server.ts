@@ -34,9 +34,11 @@ export async function startHttpsMcpServer(options: {
   url: string;
   ca: string;
   taskRequests: Array<{ method: string; params: unknown }>;
+  taskStreamSnapshot(): { opened: string[]; closed: string[] };
   close(): Promise<void>;
 }> {
   const taskRequests: Array<{ method: string; params: unknown }> = [];
+  const taskStreams = { opened: [] as string[], closed: [] as string[] };
   let inputResolved = false;
   const task = (taskId: string, status: string, extra: Record<string, unknown> = {}) => ({
     resultType: 'complete', taskId, status,
@@ -75,6 +77,17 @@ export async function startHttpsMcpServer(options: {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       }
       const message = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const streamTaskId = message.method === 'tasks/get' ? message.params?.taskId : undefined;
+      if (options.tasks === true && typeof streamTaskId === 'string' && streamTaskId.startsWith('https-stream-')) {
+        taskStreams.opened.push(streamTaskId);
+        response.once('close', () => taskStreams.closed.push(streamTaskId));
+        response.writeHead(200, {
+          'cache-control': 'no-cache',
+          'content-type': 'text/event-stream',
+        });
+        response.write(': task stream open\n\n');
+        return;
+      }
       response.writeHead(200, { 'content-type': 'application/json' });
       if (message.method === 'server/discover') {
         response.end(JSON.stringify({
@@ -199,6 +212,10 @@ export async function startHttpsMcpServer(options: {
     url: `https://localhost:${address.port}/mcp`,
     ca: certificate.cert,
     taskRequests,
+    taskStreamSnapshot: () => ({
+      opened: [...taskStreams.opened],
+      closed: [...taskStreams.closed],
+    }),
     close: () => new Promise<void>((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve());
       server.closeAllConnections();

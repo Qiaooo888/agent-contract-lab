@@ -3,6 +3,7 @@ import type {
   JSONRPCMessage,
   MessageExtraInfo,
   Transport,
+  TransportSendOptions,
 } from '@modelcontextprotocol/client';
 import { z } from 'zod';
 import type { JsonValue } from '@acl/core';
@@ -149,6 +150,7 @@ interface TaskConnection {
   readonly client: Client;
   readonly negotiation: ProtocolNegotiationEvidence;
   readonly transport: 'stdio' | 'streamable-http';
+  readonly taskTransport: TaskTransportOwner;
   readonly timeoutMs: number;
   ensureOpen(): void;
 }
@@ -178,8 +180,9 @@ interface PendingTaskRequest {
   readonly schema: z.ZodType<unknown>;
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: Error) => void;
-  readonly signal?: AbortSignal;
-  readonly onAbort?: () => void;
+  readonly callerSignal?: AbortSignal;
+  readonly onCallerAbort?: () => void;
+  readonly requestController: AbortController;
   readonly timer: NodeJS.Timeout;
 }
 
@@ -215,37 +218,136 @@ function taskEnvelope(
   };
 }
 
+const TASK_REQUEST_ID_PREFIX = 'acl-task:';
+
 /**
- * beta.5's public request funnel predates the Tasks extension: its modern
- * registry blocks tasks/* and rejects resultType "task" before a supplied
- * schema runs. Use the connected SDK's public Transport surface so the SDK
- * still owns framing, sessions, TLS, and HTTP header derivation, while this
- * extension client owns only its disjoint string IDs and strict schemas.
+ * Owns a concrete transport before Client.connect so Client can exclusively
+ * own this wrapper's callbacks while task correlation exclusively owns the
+ * concrete transport callbacks and its disjoint string response IDs.
  */
-function installTaskTransportRequester(
-  client: Client,
-  negotiation: ProtocolNegotiationEvidence,
-  connectionTimeoutMs: number,
-): TaskTransportRequester {
-  const transport = client.transport;
-  if (transport === undefined || transport.onmessage === undefined) {
-    throw new Error('MCP Tasks could not attach to the connected transport');
+export interface TaskTransportOwner extends Transport {
+  createTaskRequester(
+    negotiation: ProtocolNegotiationEvidence,
+    connectionTimeoutMs: number,
+  ): TaskTransportRequester;
+  shutdownTaskRequests(): void;
+}
+
+class OwnedTaskTransport implements TaskTransportOwner {
+  onclose?: () => void;
+  onerror?: (error: Error) => void;
+  onmessage?: <T extends JSONRPCMessage>(message: T, extra?: MessageExtraInfo) => void;
+
+  private readonly pending = new Map<string, PendingTaskRequest>();
+  private nextId = 1;
+  private closed = false;
+  private negotiation?: ProtocolNegotiationEvidence;
+  private connectionTimeoutMs?: number;
+
+  constructor(private readonly inner: Transport) {
+    inner.onmessage = (message, extra) => this.receive(message, extra);
+    inner.onerror = (error) => this.onerror?.(error);
+    inner.onclose = () => this.finishClose();
   }
 
-  const forward = transport.onmessage;
-  const forwardClose = transport.onclose;
-  const pending = new Map<string, PendingTaskRequest>();
-  let nextId = 1;
+  get hasPerRequestStream(): boolean | undefined {
+    return this.inner.hasPerRequestStream;
+  }
 
-  const settle = (id: string, error: Error | undefined, value?: unknown) => {
-    const request = pending.get(id);
+  get sessionId(): string | undefined {
+    return this.inner.sessionId;
+  }
+
+  set sessionId(value: string | undefined) {
+    this.inner.sessionId = value;
+  }
+
+  async start(): Promise<void> {
+    await this.inner.start();
+  }
+
+  async send(message: JSONRPCMessage, options?: TransportSendOptions): Promise<void> {
+    await this.inner.send(message, options);
+  }
+
+  async close(): Promise<void> {
+    this.shutdownTaskRequests();
+    await this.inner.close();
+    this.finishClose();
+  }
+
+  setProtocolVersion(version: string): void {
+    this.inner.setProtocolVersion?.(version);
+  }
+
+  setSupportedProtocolVersions(versions: string[]): void {
+    this.inner.setSupportedProtocolVersions?.(versions);
+  }
+
+  createTaskRequester(
+    negotiation: ProtocolNegotiationEvidence,
+    connectionTimeoutMs: number,
+  ): TaskTransportRequester {
+    if (this.negotiation !== undefined) {
+      throw new Error('MCP Tasks requester was already created');
+    }
+    this.negotiation = negotiation;
+    this.connectionTimeoutMs = connectionTimeoutMs;
+    return { request: this.requestTask.bind(this) };
+  }
+
+  shutdownTaskRequests(): void {
+    const error = new Error('MCP task request ended because the connection closed');
+    for (const id of [...this.pending.keys()]) {
+      this.settle(id, error, undefined, true);
+    }
+  }
+
+  private finishClose(): void {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.shutdownTaskRequests();
+    this.onclose?.();
+  }
+
+  private receive(message: JSONRPCMessage, extra?: MessageExtraInfo): void {
+    const id = 'id' in message && typeof message.id === 'string' ? message.id : undefined;
+    const isOwnedResponse = id?.startsWith(TASK_REQUEST_ID_PREFIX) === true
+      && ('result' in message || 'error' in message);
+    if (!isOwnedResponse || id === undefined) {
+      this.onmessage?.(message, extra);
+      return;
+    }
+
+    if ('error' in message) {
+      const code = isRecord(message.error) && Number.isSafeInteger(message.error.code)
+        ? message.error.code
+        : 'unknown';
+      this.settle(id, new Error(`MCP task request failed with protocol error ${code}`), undefined, true);
+    } else {
+      this.settle(id, undefined, message.result, true);
+    }
+  }
+
+  private settle(
+    id: string,
+    error: Error | undefined,
+    value: unknown,
+    abortRequest: boolean,
+  ): void {
+    const request = this.pending.get(id);
     if (request === undefined) {
       return;
     }
-    pending.delete(id);
+    this.pending.delete(id);
     clearTimeout(request.timer);
-    if (request.onAbort !== undefined) {
-      request.signal?.removeEventListener('abort', request.onAbort);
+    if (request.onCallerAbort !== undefined) {
+      request.callerSignal?.removeEventListener('abort', request.onCallerAbort);
+    }
+    if (abortRequest && !request.requestController.signal.aborted) {
+      request.requestController.abort(error);
     }
     if (error !== undefined) {
       request.reject(error);
@@ -257,91 +359,88 @@ function installTaskTransportRequester(
       return;
     }
     request.resolve(parsed.data);
-  };
+  }
 
-  transport.onmessage = (message: JSONRPCMessage, extra?: MessageExtraInfo) => {
-    const id = 'id' in message && typeof message.id === 'string' ? message.id : undefined;
-    if (id !== undefined && pending.has(id)) {
-      if ('error' in message) {
-        const code = isRecord(message.error) && Number.isSafeInteger(message.error.code)
-          ? message.error.code
-          : 'unknown';
-        settle(id, new Error(`MCP task request failed with protocol error ${code}`));
-      } else if ('result' in message) {
-        settle(id, undefined, message.result);
-      } else {
-        settle(id, new Error('MCP task request returned an invalid response'));
-      }
-      return;
+  private requestTask<T>(
+    method: string,
+    params: Record<string, unknown>,
+    resultSchema: z.ZodType<T>,
+    options: { signal?: AbortSignal; routingName?: string } = {},
+  ): Promise<T> {
+    const negotiation = this.negotiation;
+    const connectionTimeoutMs = this.connectionTimeoutMs;
+    if (this.closed || negotiation === undefined || connectionTimeoutMs === undefined) {
+      return Promise.reject(new Error('MCP task request ended because the connection closed'));
     }
-    forward(message, extra);
-  };
-
-  transport.onclose = () => {
-    for (const id of pending.keys()) {
-      settle(id, new Error('MCP task request ended because the connection closed'));
+    if (options.signal?.aborted === true) {
+      return Promise.reject(options.signal.reason instanceof Error
+        ? options.signal.reason
+        : new Error('MCP task request aborted'));
     }
-    forwardClose?.();
-  };
 
-  return {
-    request<T>(
-      method: string,
-      params: Record<string, unknown>,
-      resultSchema: z.ZodType<T>,
-      options: { signal?: AbortSignal; routingName?: string } = {},
-    ): Promise<T> {
-      const id = `acl-task:${nextId++}`;
-      if (options.signal?.aborted === true) {
-        return Promise.reject(options.signal.reason instanceof Error
-          ? options.signal.reason
-          : new Error('MCP task request aborted'));
-      }
-
-      return new Promise<T>((resolve, reject) => {
-        const onAbort = options.signal === undefined
-          ? undefined
-          : () => settle(id, options.signal?.reason instanceof Error
-            ? options.signal.reason
-            : new Error('MCP task request aborted'));
-        const timer = setTimeout(() => {
-          settle(id, new Error(`MCP task request timed out after ${connectionTimeoutMs} ms`));
-        }, connectionTimeoutMs);
-        timer.unref();
-        pending.set(id, {
-          label: method === 'tools/call'
-            ? 'MCP task handle'
-            : method === 'tasks/get'
-              ? 'MCP task status'
-              : method === 'tasks/update'
-                ? 'MCP task update'
-                : 'MCP task cancellation',
-          schema: resultSchema as z.ZodType<unknown>,
-          resolve: (value) => resolve(value as T),
-          reject,
-          signal: options.signal,
-          onAbort,
-          timer,
-        });
-        options.signal?.addEventListener('abort', onAbort!, { once: true });
-
-        const meta = {
-          ...taskEnvelope(negotiation),
-          ...(isRecord(params._meta) ? params._meta : {}),
-        };
-        const outboundParams = routedParams({ ...params, _meta: meta }, options.routingName);
-        const message = {
-          jsonrpc: '2.0' as const,
+    const id = `${TASK_REQUEST_ID_PREFIX}${this.nextId++}`;
+    return new Promise<T>((resolve, reject) => {
+      const requestController = new AbortController();
+      const onCallerAbort = options.signal === undefined
+        ? undefined
+        : () => this.settle(
+            id,
+            options.signal?.reason instanceof Error
+              ? options.signal.reason
+              : new Error('MCP task request aborted'),
+            undefined,
+            true,
+          );
+      const timer = setTimeout(() => {
+        this.settle(
           id,
-          method,
-          params: outboundParams,
-        };
-        void (transport as Transport).send(message).catch(() => {
-          settle(id, new Error('MCP task request could not be sent'));
-        });
+          new Error(`MCP task request timed out after ${connectionTimeoutMs} ms`),
+          undefined,
+          true,
+        );
+      }, connectionTimeoutMs);
+      timer.unref();
+      this.pending.set(id, {
+        label: method === 'tools/call'
+          ? 'MCP task handle'
+          : method === 'tasks/get'
+            ? 'MCP task status'
+            : method === 'tasks/update'
+              ? 'MCP task update'
+              : 'MCP task cancellation',
+        schema: resultSchema as z.ZodType<unknown>,
+        resolve: (value) => resolve(value as T),
+        reject,
+        callerSignal: options.signal,
+        onCallerAbort,
+        requestController,
+        timer,
       });
-    },
-  };
+      options.signal?.addEventListener('abort', onCallerAbort!, { once: true });
+
+      const meta = {
+        ...taskEnvelope(negotiation),
+        ...(isRecord(params._meta) ? params._meta : {}),
+      };
+      const outboundParams = routedParams({ ...params, _meta: meta }, options.routingName);
+      const message = { jsonrpc: '2.0' as const, id, method, params: outboundParams };
+      void this.inner.send(message, {
+        requestSignal: requestController.signal,
+        onRequestStreamEnd: () => this.settle(
+          id,
+          new Error('MCP task request stream ended before a response'),
+          undefined,
+          false,
+        ),
+      }).catch(() => {
+        this.settle(id, new Error('MCP task request could not be sent'), undefined, true);
+      });
+    });
+  }
+}
+
+export function createTaskTransportOwner(transport: Transport): TaskTransportOwner {
+  return new OwnedTaskTransport(transport);
 }
 
 function safeObject(value: unknown, label: string): Record<string, JsonValue> {
@@ -435,8 +534,7 @@ export function createTaskClient(connection: TaskConnection): TaskClient {
     throw new UnsupportedTaskCapabilityError();
   }
 
-  const requester = installTaskTransportRequester(
-    connection.client,
+  const requester = connection.taskTransport.createTaskRequester(
     connection.negotiation,
     connection.timeoutMs,
   );

@@ -8,6 +8,16 @@ function tasksFor(adapter: Awaited<ReturnType<typeof connectServer>>): TaskClien
   return tasks!;
 }
 
+async function waitForRecordedValue(values: () => string[], value: string): Promise<void> {
+  const deadline = Date.now() + 2_000;
+  while (!values().includes(value)) {
+    if (Date.now() >= deadline) {
+      throw new Error(`Timed out waiting for fixture event ${value}; observed ${JSON.stringify(values())}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 describe('Streamable HTTP protocol adapter', () => {
   test('uses strict modern discovery before connecting to a modern HTTPS server', async () => {
     const server = await startHttpsMcpServer({ modernDiscovery: true });
@@ -129,6 +139,64 @@ describe('Streamable HTTP protocol adapter', () => {
       } finally {
         await adapter.close();
       }
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('cancels in-flight task streams on caller abort and local timeout while SDK traffic continues', async () => {
+    const server = await startHttpsMcpServer({ modernDiscovery: true, tasks: true });
+    try {
+      const adapter = await connectServer({ transport: 'streamable-http', url: server.url }, {
+        timeoutMs: 300,
+        tlsCa: server.ca,
+      });
+      try {
+        const tasks = tasksFor(adapter);
+        const controller = new AbortController();
+        const aborted = tasks.waitForTask('https-stream-abort', { signal: controller.signal });
+        await Promise.race([
+          waitForRecordedValue(() => server.taskStreamSnapshot().opened, 'https-stream-abort'),
+          aborted.then(() => { throw new Error('Task stream unexpectedly completed'); }),
+        ]);
+
+        await expect(adapter.discoverTools()).resolves.toEqual([]);
+        controller.abort(new Error('caller cancelled task stream'));
+        await expect(aborted).rejects.toThrow(/abort|cancel/i);
+        await waitForRecordedValue(() => server.taskStreamSnapshot().closed, 'https-stream-abort');
+
+        const timedOut = tasks.getTask('https-stream-timeout');
+        await Promise.race([
+          waitForRecordedValue(() => server.taskStreamSnapshot().opened, 'https-stream-timeout'),
+          timedOut.then(() => { throw new Error('Task stream unexpectedly completed'); }),
+        ]);
+        await expect(timedOut).rejects.toThrow(/timed out/i);
+        await waitForRecordedValue(() => server.taskStreamSnapshot().closed, 'https-stream-timeout');
+      } finally {
+        await adapter.close();
+      }
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('closing the adapter aborts and drains a pending HTTP task stream', async () => {
+    const server = await startHttpsMcpServer({ modernDiscovery: true, tasks: true });
+    try {
+      const adapter = await connectServer({ transport: 'streamable-http', url: server.url }, {
+        timeoutMs: 2_000,
+        tlsCa: server.ca,
+      });
+      const pending = tasksFor(adapter).getTask('https-stream-close');
+      void pending.catch(() => undefined);
+      await Promise.race([
+        waitForRecordedValue(() => server.taskStreamSnapshot().opened, 'https-stream-close'),
+        pending.then(() => { throw new Error('Task stream unexpectedly completed'); }),
+      ]);
+
+      await adapter.close();
+      await expect(pending).rejects.toThrow(/closed/i);
+      await waitForRecordedValue(() => server.taskStreamSnapshot().closed, 'https-stream-close');
     } finally {
       await server.close();
     }
