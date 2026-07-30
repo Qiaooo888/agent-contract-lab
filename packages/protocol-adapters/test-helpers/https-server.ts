@@ -33,13 +33,14 @@ export async function startHttpsMcpServer(options: {
 } = {}): Promise<{
   url: string;
   ca: string;
-  taskRequests: Array<{ method: string; params: unknown }>;
+  taskRequests: Array<{ method: string; params: unknown; taskName?: string }>;
   taskStreamSnapshot(): { opened: string[]; closed: string[] };
   close(): Promise<void>;
 }> {
-  const taskRequests: Array<{ method: string; params: unknown }> = [];
+  const taskRequests: Array<{ method: string; params: unknown; taskName?: string }> = [];
   const taskStreams = { opened: [] as string[], closed: [] as string[] };
   let inputResolved = false;
+  const cancelledTaskIds = new Set<string>();
   const task = (taskId: string, status: string, extra: Record<string, unknown> = {}) => ({
     resultType: 'complete', taskId, status,
     createdAt: '2026-07-30T00:00:00.000Z', lastUpdatedAt: '2026-07-30T00:00:01.000Z',
@@ -77,6 +78,15 @@ export async function startHttpsMcpServer(options: {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       }
       const message = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (options.tasks === true && typeof message.method === 'string' && message.method.startsWith('tasks/')) {
+        const { _meta: _requestEnvelope, ...taskParams } = message.params ?? {};
+        const routedTaskName = request.headers['mcp-name'];
+        taskRequests.push({
+          method: message.method,
+          params: taskParams,
+          ...(typeof routedTaskName === 'string' ? { taskName: routedTaskName } : {}),
+        });
+      }
       const streamTaskId = message.method === 'tasks/get' ? message.params?.taskId : undefined;
       if (options.tasks === true && typeof streamTaskId === 'string' && streamTaskId.startsWith('https-stream-')) {
         taskStreams.opened.push(streamTaskId);
@@ -109,8 +119,17 @@ export async function startHttpsMcpServer(options: {
         return;
       }
       if (options.tasks === true && message.method === 'tools/call') {
+        const tool = message.params?.name;
+        const taskId = tool === 'task_malformed' ? ''
+          : tool === 'task_input' ? 'https-input'
+            : tool === 'task_immediate' ? 'https-immediate'
+              : 'https-complete';
+        const status = tool === 'task_immediate' ? 'completed' : 'working';
         response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id,
-          result: task(message.params?.name === 'task_input' ? 'https-input' : 'https-complete', 'working', { resultType: 'task' }),
+          result: task(taskId, status, {
+            resultType: 'task',
+            ...(status === 'completed' ? { result: { content: [{ type: 'text', text: 'done' }] } } : {}),
+          }),
         }));
         return;
       }
@@ -128,20 +147,23 @@ export async function startHttpsMcpServer(options: {
       }
       if (options.tasks === true && message.method === 'tasks/get') {
         const taskId = message.params?.taskId;
-        const result = taskId === 'https-input' ? inputResolved
+        const result = taskId === 'https-working' && cancelledTaskIds.has(taskId) ? task(taskId, 'cancelled')
+          : taskId === 'https-input' ? inputResolved
           ? task(taskId, 'completed', { result: { content: [{ type: 'text', text: 'approved' }] } })
           : task(taskId, 'input_required', { inputRequests: { approval: { method: 'elicitation/create', params: { message: 'Approve?' } } } })
           : taskId === 'https-completed' ? task(taskId, 'completed', { result: { content: [] } })
           : taskId === 'https-cancelled' ? task(taskId, 'cancelled')
           : taskId === 'https-failed' ? task(taskId, 'failed', { error: { code: -32603, message: 'fixture task failed' } })
-          : task(taskId, 'working');
+          : taskId === 'https-malformed' ? task(taskId, 'unknown-status')
+            : task(taskId, 'working');
         response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
         return;
       }
       if (options.tasks === true && (message.method === 'tasks/update' || message.method === 'tasks/cancel')) {
-        const { _meta: _requestEnvelope, ...taskParams } = message.params ?? {};
-        taskRequests.push({ method: message.method, params: taskParams });
         if (message.method === 'tasks/update') inputResolved = true;
+        if (message.method === 'tasks/cancel' && typeof message.params?.taskId === 'string') {
+          cancelledTaskIds.add(message.params.taskId);
+        }
         response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { resultType: 'complete' } }));
         return;
       }

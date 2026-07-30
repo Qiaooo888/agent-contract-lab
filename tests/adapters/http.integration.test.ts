@@ -117,25 +117,53 @@ describe('Streamable HTTP protocol adapter', () => {
       });
       try {
         const tasks = tasksFor(adapter);
+        await expect(tasks.startTask('task_immediate', { invoiceId: 'inv-7' }))
+          .resolves.toMatchObject({ taskId: 'https-immediate', status: 'completed' });
         await expect(tasks.startTask('task_input', { invoiceId: 'inv-7' }))
           .resolves.toMatchObject({ taskId: 'https-input', status: 'working' });
         await expect(tasks.waitForTask('https-input')).resolves.toMatchObject({
           status: 'input_required',
           inputRequests: { approval: expect.any(Object) },
         });
-        expect(server.taskRequests).toEqual([]);
+        expect(server.taskRequests).toEqual([{
+          method: 'tasks/get', taskName: 'https-input', params: { taskId: 'https-input' },
+        }]);
         await expect(tasks.updateTask('https-input', {
           approval: { action: 'accept', content: { approved: true } },
         })).resolves.toBeUndefined();
         expect(server.taskRequests).toContainEqual({
           method: 'tasks/update',
+          taskName: 'https-input',
           params: { taskId: 'https-input', inputResponses: { approval: { action: 'accept', content: { approved: true } } } },
         });
         await expect(tasks.cancelTask('https-working')).resolves.toBeUndefined();
-        expect(server.taskRequests).toContainEqual({ method: 'tasks/cancel', params: { taskId: 'https-working' } });
+        expect(server.taskRequests).toContainEqual({
+          method: 'tasks/cancel', taskName: 'https-working', params: { taskId: 'https-working' },
+        });
+        await expect(tasks.getTask('https-working')).resolves.toMatchObject({ status: 'cancelled' });
         await expect(tasks.waitForTask('https-completed')).resolves.toMatchObject({ status: 'completed' });
         await expect(tasks.waitForTask('https-cancelled')).resolves.toMatchObject({ status: 'cancelled' });
         await expect(tasks.waitForTask('https-failed')).resolves.toMatchObject({ status: 'failed' });
+      } finally {
+        await adapter.close();
+      }
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('rejects malformed HTTPS task responses and bounds never-terminal polling', async () => {
+    const server = await startHttpsMcpServer({ modernDiscovery: true, tasks: true });
+    try {
+      const adapter = await connectServer({ transport: 'streamable-http', url: server.url }, {
+        timeoutMs: 2_000,
+        tlsCa: server.ca,
+      });
+      try {
+        const tasks = tasksFor(adapter);
+        await expect(tasks.startTask('task_malformed')).rejects.toThrow(/task/i);
+        await expect(tasks.getTask('https-malformed')).rejects.toThrow(/task.*status|status.*task/i);
+        await expect(tasks.waitForTask('https-never', { deadlineMs: 20 })).rejects.toThrow(/deadline|timed out/i);
       } finally {
         await adapter.close();
       }

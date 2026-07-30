@@ -208,6 +208,8 @@ describe('stdio protocol adapter', () => {
     try {
       await expect(tasksFor(adapter).startTask('task_complete', { customerId: 'cus-7' }))
         .resolves.toMatchObject({ taskId: 'stdio-complete', status: 'working' });
+      await expect(tasksFor(adapter).startTask('task_immediate', { customerId: 'cus-7' }))
+        .resolves.toMatchObject({ taskId: 'stdio-immediate', status: 'completed' });
     } finally {
       await adapter.close();
     }
@@ -244,7 +246,7 @@ describe('stdio protocol adapter', () => {
         status: 'input_required',
         inputRequests: { approval: expect.any(Object) },
       });
-      await expect(access(marker)).rejects.toThrow();
+      await expect(readFile(marker, 'utf8')).resolves.not.toContain('"tasks/update"');
       await expect(tasks.updateTask('stdio-input', {
         approval: { action: 'accept', content: { approved: true } },
       })).resolves.toBeUndefined();
@@ -261,6 +263,7 @@ describe('stdio protocol adapter', () => {
     try {
       const tasks = tasksFor(adapter);
       await expect(tasks.cancelTask('stdio-working')).resolves.toBeUndefined();
+      await expect(tasks.getTask('stdio-working')).resolves.toMatchObject({ status: 'cancelled' });
       await expect(tasks.waitForTask('stdio-completed')).resolves.toMatchObject({ status: 'completed' });
       await expect(tasks.waitForTask('stdio-cancelled')).resolves.toMatchObject({ status: 'cancelled' });
       await expect(tasks.waitForTask('stdio-failed')).resolves.toMatchObject({ status: 'failed' });

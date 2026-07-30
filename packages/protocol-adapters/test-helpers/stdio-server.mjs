@@ -47,6 +47,7 @@ if (mode === 'hang') {
   }
   let page = 0;
   let inputResolved = false;
+  const cancelledTaskIds = new Set();
   let lateTaskResponse;
   const task = (taskId, status, extra = {}) => ({
     resultType: 'complete', taskId, status,
@@ -120,16 +121,21 @@ if (mode === 'hang') {
     }
     if (mode === 'modern-tasks' && message.method === 'tools/call') {
       const tool = message.params?.name;
-      const taskId = tool === 'task_malformed' ? '' : tool === 'task_input' ? 'stdio-input' : 'stdio-complete';
-      process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: task(taskId, 'working', {
+      const taskId = tool === 'task_malformed' ? ''
+        : tool === 'task_input' ? 'stdio-input'
+          : tool === 'task_immediate' ? 'stdio-immediate'
+            : 'stdio-complete';
+      const status = tool === 'task_immediate' ? 'completed' : 'working';
+      process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: task(taskId, status, {
         resultType: 'task',
+        ...(status === 'completed' ? { result: { content: [{ type: 'text', text: 'done' }] } } : {}),
       }) })}\n`);
       return;
     }
     if (mode === 'modern-tasks' && message.method === 'tasks/get') {
       const taskId = message.params?.taskId;
+      recordTaskRequest(message);
       if (taskId === 'stdio-hang') {
-        recordTaskRequest(message);
         return;
       }
       if (taskId === 'stdio-late') {
@@ -140,7 +146,8 @@ if (mode === 'hang') {
         });
         return;
       }
-      const result = taskId === 'stdio-working' || taskId === 'stdio-never' ? task(taskId, 'working')
+      const result = taskId === 'stdio-working' && cancelledTaskIds.has(taskId) ? task(taskId, 'cancelled')
+        : taskId === 'stdio-working' || taskId === 'stdio-never' ? task(taskId, 'working')
         : taskId === 'stdio-input' ? inputResolved
           ? task(taskId, 'completed', { result: { content: [{ type: 'text', text: 'approved' }] } })
           : task(taskId, 'input_required', { inputRequests: { approval: { method: 'elicitation/create', params: { message: 'Approve?' } } } })
@@ -154,6 +161,9 @@ if (mode === 'hang') {
     if (mode === 'modern-tasks' && (message.method === 'tasks/update' || message.method === 'tasks/cancel')) {
       recordTaskRequest(message);
       if (message.method === 'tasks/update') inputResolved = true;
+      if (message.method === 'tasks/cancel' && typeof message.params?.taskId === 'string') {
+        cancelledTaskIds.add(message.params.taskId);
+      }
       process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { resultType: 'complete' } })}\n`);
       return;
     }
