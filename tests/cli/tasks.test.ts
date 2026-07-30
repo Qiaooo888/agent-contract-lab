@@ -193,6 +193,36 @@ describe('acl task lifecycle', () => {
     });
   });
 
+  test.each([
+    ['wait', ['task', 'wait', 'stdio-never', '--deadline', 'nope'], 'stdio-never'],
+    ['input', ['task', 'input', 'stdio-input'], 'stdio-input'],
+    ['inspect', ['task', 'inspect'], null],
+  ] as const)('returns redacted JSON invalid-input evidence for parser failures in task %s', async (
+    operation,
+    args,
+    taskId,
+  ) => {
+    const directory = await temporaryDirectory();
+    const secret = 'task-parser-secret';
+    const config = await taskServerConfig(directory, { secret });
+    const result = await runCli([...args, '--server', config]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).not.toContain(secret);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      schemaVersion: 1,
+      operation,
+      taskId,
+      state: null,
+      inputRequests: null,
+      inputAcknowledged: false,
+      cancellationAcknowledged: false,
+      result: null,
+      error: { message: expect.any(String) },
+    });
+  });
+
   test('rejects missing server selection and malformed JSON input with exit code two', async () => {
     const missing = await runCli(['task', 'inspect', 'server-task-1']);
     const malformed = await runCli([

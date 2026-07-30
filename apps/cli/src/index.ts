@@ -25,6 +25,8 @@ import {
   runTaskInspect,
   runTaskStart,
   runTaskWait,
+  writeTaskErrorEvidence,
+  type TaskOperation,
   type TaskServerSelection,
 } from './commands/tasks.js';
 import { loadProjectConfig } from './config.js';
@@ -195,6 +197,7 @@ Local fixture examples:
 
   const task = program.command('task')
     .description('Operate server-issued MCP Tasks with redacted JSON evidence.')
+    .configureOutput({ writeErr: () => undefined })
     .addHelpText('after', '\nSelect exactly one configured server with --server or --config.\n');
 
   const selectTaskServer = (command: Command): Command => command
@@ -300,10 +303,22 @@ Local fixture examples:
       setExitCode(0);
     });
 
-  for (const command of program.commands) {
+  const installExitOverride = (command: Command): void => {
     command.exitOverride();
-  }
+    for (const child of command.commands) installExitOverride(child);
+  };
+  installExitOverride(program);
   return program;
+}
+
+function taskParserContext(args: readonly string[]): { operation: TaskOperation | null; taskId: string | null } {
+  const operation = args[1];
+  if (operation === 'start') return { operation, taskId: null };
+  if (operation === 'inspect' || operation === 'input' || operation === 'cancel' || operation === 'wait') {
+    const taskId = args[2];
+    return { operation, taskId: taskId === undefined || taskId.startsWith('-') ? null : taskId };
+  }
+  return { operation: null, taskId: null };
 }
 
 async function secretsForArguments(args: readonly string[]): Promise<string[]> {
@@ -364,6 +379,11 @@ export async function main(args = process.argv.slice(2)): Promise<number> {
     if (error instanceof CommanderError) {
       if (error.code === 'commander.helpDisplayed' || error.code === 'commander.version') {
         return 0;
+      }
+      if (args[0] === 'task') {
+        const secrets = await secretsForArguments(args);
+        const context = taskParserContext(args);
+        writeTaskErrorEvidence(context.operation, context.taskId, errorMessage(error), secrets);
       }
       return 2;
     }

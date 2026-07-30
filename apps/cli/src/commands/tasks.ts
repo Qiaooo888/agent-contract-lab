@@ -28,7 +28,7 @@ interface LoadedTaskServer {
 
 interface TaskEvidence {
   schemaVersion: 1;
-  operation: TaskOperation;
+  operation: TaskOperation | null;
   taskId: string | null;
   state: TaskState['status'] | null;
   inputRequests: TaskState['inputRequests'] | null;
@@ -53,7 +53,7 @@ async function loadTaskServer(selection: TaskServerSelection): Promise<LoadedTas
   return { config: loaded.config.server, secrets: loaded.secrets };
 }
 
-function emptyEvidence(operation: TaskOperation, taskId: string | null): TaskEvidence {
+function emptyEvidence(operation: TaskOperation | null, taskId: string | null): TaskEvidence {
   return {
     schemaVersion: 1,
     operation,
@@ -65,6 +65,18 @@ function emptyEvidence(operation: TaskOperation, taskId: string | null): TaskEvi
     result: null,
     error: null,
   };
+}
+
+export function writeTaskErrorEvidence(
+  operation: TaskOperation | null,
+  taskId: string | null,
+  message: string,
+  secrets: readonly string[],
+): void {
+  writeEvidence({
+    ...emptyEvidence(operation, taskId),
+    error: { message: redactError(message, secrets) },
+  }, secrets, process.stderr);
 }
 
 function stateEvidence(operation: TaskOperation, state: TaskState): TaskEvidence {
