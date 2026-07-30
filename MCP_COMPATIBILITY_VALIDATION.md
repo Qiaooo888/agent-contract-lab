@@ -35,15 +35,14 @@ protocol-equivalence evidence.
 | local TypeScript/esbuild CLI bundle command | Exit 0; `apps/cli/dist/index.js` emitted |
 | `node_modules/.bin/vitest.cmd run tests/adapters/strict-http-probe.test.ts tests/adapters/http.integration.test.ts` | 2 files, 6 tests passed |
 | `node_modules/.bin/vitest.cmd run tests/fixtures/catalog.test.ts tests/adapters/stdio.integration.test.ts` | 2 files, 16 tests passed |
-| serial full Vitest run before the final HTTPS test | 44 files, 510 of 511 tests passed; one package-build test timed out |
+| serial full Vitest run with an ephemeral pnpm 10.15.1 PATH wrapper | 46 files, 513 tests passed |
 
-The one remaining full-suite failure is the existing package-build test, which
-invokes the PATH-provided global `pnpm.cmd`. In this environment it is pnpm 11
-while the project requires pnpm 10.15.1; direct Corepack invocation also
-reported a registry-signature verification failure while trying to switch
-versions. The source lint, typecheck, local bundle, protocol tests, and all
-other full-suite tests above completed. This record therefore does not claim a
-complete package-install acceptance run.
+The PATH-provided global `pnpm.cmd` is pnpm 11 while this project requires
+10.15.1. For the final offline package-build and full-suite check, the test
+process alone placed a temporary wrapper for the locally cached pnpm 10.15.1
+ahead of PATH; no global shim, dependency, or project configuration was
+modified. This permits a complete package-install acceptance run on the locked
+local dependency set.
 
 ## Exclusions
 
