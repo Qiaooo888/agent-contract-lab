@@ -1,10 +1,11 @@
-# Stable MCP v2 and Tasks Lifecycle Design
+# Current MCP v2 Beta and Tasks Lifecycle Design
 
 ## Objective
 
-Upgrade Agent Contract Lab from the beta MCP v2 client to the stable v2 client
-line, preserve strict dual-protocol negotiation, and expose a complete Tasks
-extension lifecycle for MCP `2026-07-28` connections.
+Retain the current latest MCP v2 client beta (`2.0.0-beta.5`), preserve strict
+dual-protocol negotiation, and expose a complete Tasks extension lifecycle for
+MCP `2026-07-28` connections. No stable TypeScript v2 client is published at
+the time of this design.
 
 ## Scope
 
